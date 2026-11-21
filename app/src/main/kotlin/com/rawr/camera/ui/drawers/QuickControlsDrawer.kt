@@ -591,6 +591,11 @@ internal fun WhiteBalancePalette(
             Modifier.fillMaxWidth().heightIn(max = 262.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            // Arms the next viewfinder tap to neutralise that area and switch to Manual, then closes the palette.
+            QuickTile(
+                "wb_pick", if (state.whiteBalancePickArmed) "Pick: tap the view" else "Pick neutral", Modifier.fillMaxWidth(),
+                active = state.whiteBalancePickArmed, enabled = state.capabilities.manualWhiteBalanceSupported
+            ) { dispatch(ToggleWhiteBalancePick) }
             for (row in whiteBalanceChoices(state.capabilities.supportedWhiteBalanceModes).chunked(2)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     row.forEach { mode ->
