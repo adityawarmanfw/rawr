@@ -132,7 +132,7 @@ internal fun CaptureViewfinder(
                     .padding(horizontal = 10.dp, vertical = 6.dp)
                     .testTag(CaptureTestTags.WB_PICK_HINT)
             ) {
-                com.rawr.camera.ui.CaptureText("Tap a white or grey area to set the white balance", size = 12, orientation = state.orientation)
+                com.rawr.camera.ui.CaptureText("Tap something truly white or grey (not a cream wall)", size = 12, orientation = state.orientation)
             }
         }
         Box(Modifier.matchParentSize().then(if (popupOpen) Modifier else Modifier.zIndex(2f))) {
