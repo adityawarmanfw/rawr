@@ -350,6 +350,12 @@ rawr_test(dcp_render_test native/dcp_render_test.cpp
 target_include_directories(dcp_render_test PRIVATE "${RAWR_ROOT}/native/vk_common/testing")
 target_link_libraries(dcp_render_test PRIVATE Vulkan::Vulkan)
 
+# The native-RGB site chroma of the multiframe output must not tint noisy grey (few-frame shadows).
+add_subdirectory("${RAWR_ROOT}/native/multiframe/output" "${CMAKE_CURRENT_BINARY_DIR}/multiframe_output")
+rawr_test(multiframe_site_chroma_bias_vulkan_test native/multiframe_site_chroma_bias_vulkan_test.cpp)
+target_include_directories(multiframe_site_chroma_bias_vulkan_test PRIVATE "${RAWR_ROOT}/native/vk_common/testing")
+target_link_libraries(multiframe_site_chroma_bias_vulkan_test PRIVATE raw_multiframe_output Vulkan::Vulkan)
+
 rawr_test(raw_reader_drain_test
   "${RAWR_ROOT}/tests/native/raw_reader_drain_test.cpp"
   "${APP}/imaging/RawFrameIngress.cpp")

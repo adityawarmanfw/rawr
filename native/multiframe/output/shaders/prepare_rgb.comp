@@ -134,10 +134,10 @@ void siteChroma(ivec2 q, ivec2 t, bool alt, vec3 gCell, out vec3 resA, out vec3 
     resA = siteFinish(c0.rgb, gCell, dSA, wSA, dAA, wAA, loA, hiA);
     resB = alt ? siteFinish(vec3(c0.r, c0.w, c0.b), gCell, dSB, wSB, dAB, wAB, loB, hiB) : resA;
 }
-// White-balanced colour relative to green.
-float colourAmount(vec3 v, vec3 gCell) {
+// White-balanced colour of v (|R - G| + |B - G|), relative to den.
+float colourAmount(vec3 v, vec3 gCell, float den) {
     const vec3 u = v * gCell;
-    return (abs(u.r - u.g) + abs(u.b - u.g)) / (u.g + 1e-3);
+    return (abs(u.r - u.g) + abs(u.b - u.g)) / den;
 }
 void main() {
     // One pixel per invocation; the invocation at a cell's top-left pixel also writes the cell's clip state.
@@ -152,7 +152,9 @@ void main() {
     // by the sites' colour, while the pixel's own detail and noise stay (rebuilding the channel as green + difference would
     // copy green's pixel noise into it). The result is bounded by the nearest sites' differences. This runs with the merged
     // green and with prepare_green's re-estimated one (which differs only where the merge kept few frames); the less
-    // coloured of the two results is kept, as false colour only adds colour. Faded out where the cell's 6 x 6
+    // coloured of the two results is kept, as false colour only adds colour. Both are measured against the same green (the
+    // mean of the two): over each candidate's own green, the noisier, higher green looked less coloured, so noise picked it
+    // and few-frame shadows turned 2-5 % green. Faded out where the cell's 6 x 6
     // neighbourhood nears clipping (the difference to a clipped green is not the colour).
     const ivec2 tileOrigin = ivec2(gl_WorkGroupID.xy) * 16 - 2;
     if (siteOn) {   // uniform: every invocation reaches the barriers
@@ -201,7 +203,8 @@ void main() {
             const vec3 gCell = gainAt(cell * 2) * vec3(p.wbR, 1.0, p.wbB);
             vec3 a, b;
             siteChroma(q, l + 2, c.y > 0.5, gCell, a, b);
-            v = mix(v, colourAmount(b, gCell) < colourAmount(a, gCell) ? b : a, c.x);
+            const float den = 0.5 * (a.g + b.g) * gCell.g + 1e-3;
+            v = mix(v, colourAmount(b, gCell, den) < colourAmount(a, gCell, den) ? b : a, c.x);
         }
     }
     imageStore(outRgb, q, vec4(clamp(v, 0.0, 1.0) * gainAt(q), 1));
