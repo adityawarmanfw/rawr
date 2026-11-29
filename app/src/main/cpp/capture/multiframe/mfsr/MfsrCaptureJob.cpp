@@ -1021,6 +1021,10 @@ void MfsrCaptureJob::runStages(Published& published) {
                         // as without denoise.
                         renderedContext.denoiseNoiseThresholdUv = 0.75f;
                         renderedContext.denoiseGarrote = true;
+                        // The merged image reaching the render carries lens shading (prepareRgb / preparePackedCfa apply
+                        // renderedContext.lensShading): a corner with gain g holds g to g^2 times the noise variance the
+                        // burst model gives, and was left blotchy. Scale the model by the gain.
+                        renderedContext.denoiseShadingAware = true;
                         renderedContext.denoiseEdgeK = 0.2f;
                         renderedContext.denoiseNoiseA = a;
                         renderedContext.denoiseNoiseB = b;
