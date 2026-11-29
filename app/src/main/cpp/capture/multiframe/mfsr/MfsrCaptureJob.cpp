@@ -1014,7 +1014,10 @@ void MfsrCaptureJob::runStages(Published& published) {
                         renderedContext.denoiseStrength = 1.0f;
                         renderedContext.denoiseDetail = 1.0f;
                         renderedContext.denoiseForceY = 0.0f;
-                        renderedContext.denoiseMaxScale = 7;
+                        // 5 wavelet scales (about 1 to 32 px), not 7: the 64 and 128 px scales cost about half the denoise
+                        // (12 MP on the Mac: 142 -> 69 ms) and change nothing visible on 2-4 frame ISO 700-1300 bursts (large
+                        // flat areas 2-5 % more colour variation, chart noise within 3 %, colour kept and edges slightly better).
+                        renderedContext.denoiseMaxScale = 5;
                         // Colour axes of the white-balanced image on an exact VST: darktable's rows (built for
                         // white-balanced input) on this pre-WB image left pre-WB grey alone, magenta / green after
                         // white balance, so with luma untouched that noise survived at every scale as blotches.
