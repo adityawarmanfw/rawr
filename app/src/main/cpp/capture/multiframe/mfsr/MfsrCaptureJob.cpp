@@ -997,10 +997,17 @@ void MfsrCaptureJob::runStages(Published& published) {
                 if (mergedJpeg.develop.multiframeChromaDenoise) {
                     const auto& n = mergeResult->estimatedNoise;
                     // HDR+ Quality reports the frames' worth of averaging the merged image got: frames gated out of moving
-                    // tiles do not lower the noise there. Rexture divides by the whole burst.
-                    const float frames = mergeResult->effectiveFrames > 0.0f
-                                             ? std::max(mergeResult->effectiveFrames, 1.0f)
-                                             : float(std::max<std::uint32_t>(mergeResult->frameCount, 1u));
+                    // tiles do not lower the noise there. Rexture divides by the burst, but at most by
+                    // kRextureChromaModelFrames: its grain evening (rx_even) already holds the merged colour noise at one
+                    // level from about 4 frames on (a 12-frame burst left as much as a 4-frame one), so dividing by the
+                    // whole burst weakened this denoise 3x from 4 to 12 frames and 12-frame shots kept 2.6x the colour
+                    // noise of 4-frame ones. Capped, 8 and 12 frames come out as clean as 4 and keep more colour detail;
+                    // 2 and 4 frames are unchanged.
+                    constexpr std::uint32_t kRextureChromaModelFrames = 4u;
+                    const float frames =
+                        mergeResult->effectiveFrames > 0.0f
+                            ? std::max(mergeResult->effectiveFrames, 1.0f)
+                            : float(std::clamp<std::uint32_t>(mergeResult->frameCount, 1u, kRextureChromaModelFrames));
                     const float a = .5f * (n.slopeBySite[1] + n.slopeBySite[2]) / frames;
                     const float b = .5f * (n.offsetBySite[1] + n.offsetBySite[2]) / frames;
                     if (mergeResult->noiseEstimated && std::isfinite(a) && a > 0.0f && std::isfinite(b) && b >= 0.0f) {
