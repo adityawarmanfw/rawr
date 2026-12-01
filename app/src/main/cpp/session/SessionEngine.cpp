@@ -10,7 +10,9 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <limits>
 #include <future>
 #include <optional>
 #include <sstream>
@@ -29,6 +31,7 @@
 #include "geometry/LensDistortion.h"
 #include "capture/FullSizeFallbacks.h"
 #include "capture/BurstLimits.h"
+#include "capture/multiframe/FullSizeBaseFrame.h"
 #include "imaging/BinnedCorner.h"
 #include "imaging/CfaRemosaic.h"
 #include "imaging/FrameLimits.h"
@@ -724,6 +727,8 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
         imaging::RawFrameLease lease{imaging::AcquiredRawFrame{}};
         rawrcam::metadata::FrameMetadataSnapshot metadata;
         rawrcam::color::FrameColorTransform color;
+        // Bayer sharpness (multiframe::bayerSharpness) for the base choice; NaN when not measured (reduced bursts).
+        float sharpness = std::numeric_limits<float>::quiet_NaN();
     };
     std::vector<Frame> frames;
     uint32_t binnedCorners = 0;
@@ -938,6 +943,13 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
                               static_cast<unsigned long long>(tag), index + 1, context->cfaBlock,
                               capture::remosaicQualityName(capture::photoRemosaicQuality(*context)), onGpu ? 1 : 0);
         }
+        {
+            diagnostics::CaptureStageTimer sharpnessTiming("fullres_sharpness", tag, index + 1);
+            const auto& black = frames.back().metadata.blackLevelPhysicalRggb;
+            frames.back().sharpness = capture::multiframe::bayerSharpness(
+                reinterpret_cast<const uint16_t*>(packed.data()), width, height,
+                0.25f * (black[0] + black[1] + black[2] + black[3]));
+        }
         // The journal takes frames in order: the previous write finishes first, then this one runs beside the next
         // frame's copy and remosaic.
         if (overlapWrites) {
@@ -994,10 +1006,29 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
         pending->colors.push_back(f.color);
     }
     pending->acquiredJournal = std::move(journal);
-    // The first frame is the closest to the press (FrozenBurst::firstFrameBase); the frames are on the CPU, so
-    // there is no GPU sharpness scoring to pick among them.
-    pending->referenceIndex = 0;
-    pending->firstFrameBase = true;
+    // The sharpest frame just after the press is the base (FrozenBurst::pressWindowBase): the first frames are the
+    // closest to the moment, but the press can shake them.
+    std::vector<float> scores;
+    std::vector<int64_t> timestamps;
+    for (const auto& f : frames) {
+        scores.push_back(f.sharpness);
+        timestamps.push_back(static_cast<int64_t>(f.metadata.timestampNs));
+    }
+    pending->referenceIndex = capture::multiframe::pickFullSizeBase(scores, timestamps);
+    pending->pressWindowBase = true;
+    pending->pressWindowScores = scores;
+    {
+        std::string line = "FULL_SIZE_BASE tag=" + std::to_string(tag) + " base=" +
+                           std::to_string(pending->referenceIndex + 1) + " windowMs=" +
+                           std::to_string(capture::multiframe::kFullSizeBaseWindowNs / 1'000'000) + " frames=";
+        for (size_t i = 0; i < frames.size(); ++i) {
+            char item[48];
+            std::snprintf(item, sizeof item, "%s%zu@%lldms:%.4f", i ? "," : "", i + 1,
+                          static_cast<long long>((timestamps[i] - timestamps[0]) / 1'000'000), scores[i]);
+            line += item;
+        }
+        appendDiagnostic(line);
+    }
     pending->referenceMetadata = pending->metadata[pending->referenceIndex];
     pending->referenceColor = pending->colors[pending->referenceIndex];
     const auto prepared = static_cast<uint32_t>(pending->frames.size());
