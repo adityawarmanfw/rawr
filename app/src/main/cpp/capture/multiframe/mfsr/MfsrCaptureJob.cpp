@@ -1062,7 +1062,17 @@ void MfsrCaptureJob::runStages(Published& published) {
                     LOGI("DISTORTION_CORRECTION_APPLY model=rational source=profile merged=%ux%u",
                          renderedContext.width, renderedContext.height);
                 renderedContext.ultraHdrEnabled = mergedJpeg.output.ultraHdr.enabled;
-                renderedContext.gainmapParams = mergedJpeg.output.ultraHdr.toGainmapParams();
+                const auto& uh = mergedJpeg.output.ultraHdr;
+                renderedContext.gainmapParams = uh.toGainmapParams();
+                const auto& crop = job->referenceMetadata.cameraContext;
+                // Fit the same pixels the JPEG writer will encode. Diagnostics sample the original wide map.
+                const bool cropEdges = crop && (crop->cropLeft || crop->cropRight || crop->cropTop || crop->cropBottom);
+                const uint64_t pixels = uint64_t(renderedContext.width) * renderedContext.height;
+                if (tuning.mergeAlgorithm == kMergeAlgorithmRexture && uh.enabled && uh.fullResMap &&
+                    uh.gamma == 1.f && uh.gainMapMinLog2 == 0.f && uh.gainMapMaxLog2 > 0.f &&
+                    uh.offsetSdr > 0.f && uh.offsetHdr > 0.f &&
+                    !cropEdges && !renderedContext.diagnosticsEnabled && pixels <= 13'000'000)
+                    renderedContext.gainMapFitParams = uh;
                 // HDR gainmap input is camera RGB: same calibrated matrix the
                 // tonemap/film path uses (never the AP1->sRGB default).
                 renderedContext.gainmapCstRowMajor = job->referenceColor.cameraToLinearSrgbRowMajor;
@@ -1206,6 +1216,7 @@ void MfsrCaptureJob::runStages(Published& published) {
                                                                      ctx.rawHeight, cropL, cropT, cropR, cropB)
                                                     : KeptRgba8{};
                     if (mfUltraHdr) {
+                        jpegContext.output.fittedGainMap = renderedDone->fittedGainMap;
                         mfWriterAccepted = jpegWriter.startUltraHdr(
                             requestId, keptMain.data, keptMain.bytes, keptMain.width, keptMain.height, keptMap.data,
                             keptMap.bytes, keptMap.width, keptMap.height, std::move(jpegContext.output));
