@@ -144,12 +144,15 @@ void MfsrCaptureJob::runStages(Published& published) {
     // merges whole at full speed, one that does not is split into the tallest windows that do. The arena is sized
     // by the window geometry, not the frame count, so splitting is the only lever that shortens it. A 12 GB 17U at
     // 8160x6144 needs ~3.8 GB with ~2.8 GB available and was killed. debug.rawr.strip_mp (16..56 MP) overrides.
-    // Rexture streams: the base, the first frame of a pair, the one in flight, and from 16 MP up the prefetched next one
-    // (measured: 3 frame images resident at 50 MP before the prefetch, 4 with it).
-    const std::uint32_t streamedResident = std::uint64_t(ctx.rawWidth) * ctx.rawHeight >= 16'000'000u ? 4u : 3u;
-    const std::uint32_t residentFrames = job && work->tuning.mergeAlgorithm == 2u
-                                             ? std::uint32_t(job->frames.size())
-                                             : std::uint32_t(std::min<std::size_t>(streamedResident, job ? job->frames.size() : 0u));
+    const auto residentFrames = [&](std::uint32_t rows) -> std::size_t {
+        if (!job) return 0;
+        if (!job->loadFrame || work->tuning.mergeAlgorithm == kMergeAlgorithmHdrPlusQuality) return job->frames.size();
+        // Rexture holds the base, up to two companions for accumulation, and optionally one frame ahead.
+        const unsigned companions = rawr::raw_gpu_pipeline::rexturePrefetchEnabled(ctx.rawWidth, rows) ? 3u : 2u;
+        // The noise fit loads the base's neighbour before the first pair. It stays resident until its turn.
+        const unsigned noiseNeighbour = job->referenceIndex >= companions ? 1u : 0u;
+        return std::min<std::size_t>(job->frames.size(), 1u + companions + noiseNeighbour);
+    };
     std::uint64_t memAvailable = readMemAvailableBytes();
     std::uint64_t stripPixels = kStripMergePixels;
     const char* stripReason = "whole";
@@ -173,7 +176,7 @@ void MfsrCaptureJob::runStages(Published& published) {
             const std::uint64_t fit = memoryFitStripPixels(
                 ctx.rawWidth, ctx.rawHeight, kStripMergePixels, kMinStripPixels, budget, [&](std::uint32_t rows) {
                     return estimateMergeArenaBytes(ctx.rawWidth, rows, work->tuning.mergeAlgorithm) +
-                           std::uint64_t(ctx.rawWidth) * rows * sizeof(std::uint16_t) * residentFrames;
+                           std::uint64_t(ctx.rawWidth) * rows * sizeof(std::uint16_t) * residentFrames(rows);
                 });
             if (fit < kStripMergePixels) {
                 stripPixels = fit;
@@ -208,7 +211,7 @@ void MfsrCaptureJob::runStages(Published& published) {
              "arena1xMaxMB=%.0f residentFrameMB=%.0f availMB=%.0f",
              ctx.rawWidth, ctx.rawHeight, mergeRows, job->frames.size(), strips.size(), double(stripPixels) / 1e6,
              stripReason, double(arenaEstimate) / (1024.0 * 1024.0),
-             double(frameBytes * residentFrames) / (1024.0 * 1024.0), double(memAvailable) / (1024.0 * 1024.0));
+             double(frameBytes * residentFrames(mergeRows)) / (1024.0 * 1024.0), double(memAvailable) / (1024.0 * 1024.0));
     }
     // Both merges work on the RAW grid.
     const auto tuning = [&] {
