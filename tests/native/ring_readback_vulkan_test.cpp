@@ -20,27 +20,33 @@ std::atomic<bool> watch{false};
 std::atomic<int> transitions{0}, copies{0}, copiesOutsideGeneral{0}, copiesWithoutBarrier{0};
 thread_local bool madeVisible = false;  // the last barrier of this thread makes writes visible to a transfer read
 
-template <typename F> F real(const char* name) { return reinterpret_cast<F>(vkGetDeviceProcAddr(device, name)); }
+template <typename F>
+F real(const char* name) {
+    return reinterpret_cast<F>(vkGetDeviceProcAddr(device, name));
+}
 void require(bool ok, const char* what) {
     if (!ok) throw std::runtime_error(what);
 }
 }  // namespace
 
-extern "C" VKAPI_ATTR void VKAPI_CALL vkCmdPipelineBarrier(
-    VkCommandBuffer command, VkPipelineStageFlags src, VkPipelineStageFlags dst, VkDependencyFlags flags, uint32_t memories,
-    const VkMemoryBarrier* memory, uint32_t buffers, const VkBufferMemoryBarrier* buffer, uint32_t images,
-    const VkImageMemoryBarrier* image) {
+extern "C" VKAPI_ATTR void VKAPI_CALL vkCmdPipelineBarrier(VkCommandBuffer command, VkPipelineStageFlags src,
+                                                           VkPipelineStageFlags dst, VkDependencyFlags flags,
+                                                           uint32_t memories, const VkMemoryBarrier* memory,
+                                                           uint32_t buffers, const VkBufferMemoryBarrier* buffer,
+                                                           uint32_t images, const VkImageMemoryBarrier* image) {
     if (watch) {
         for (uint32_t i = 0; i < images; ++i) transitions += image[i].oldLayout != image[i].newLayout;
         for (uint32_t i = 0; i < memories; ++i)
-            madeVisible |= (memory[i].srcAccessMask & VK_ACCESS_TRANSFER_WRITE_BIT) && (src & VK_PIPELINE_STAGE_TRANSFER_BIT) &&
-                           (memory[i].dstAccessMask & VK_ACCESS_TRANSFER_READ_BIT) && (dst & VK_PIPELINE_STAGE_TRANSFER_BIT);
+            madeVisible |=
+                (memory[i].srcAccessMask & VK_ACCESS_TRANSFER_WRITE_BIT) && (src & VK_PIPELINE_STAGE_TRANSFER_BIT) &&
+                (memory[i].dstAccessMask & VK_ACCESS_TRANSFER_READ_BIT) && (dst & VK_PIPELINE_STAGE_TRANSFER_BIT);
     }
-    real<PFN_vkCmdPipelineBarrier>("vkCmdPipelineBarrier")(command, src, dst, flags, memories, memory, buffers, buffer, images,
-                                                           image);
+    real<PFN_vkCmdPipelineBarrier>("vkCmdPipelineBarrier")(command, src, dst, flags, memories, memory, buffers, buffer,
+                                                           images, image);
 }
-extern "C" VKAPI_ATTR void VKAPI_CALL vkCmdCopyImageToBuffer(VkCommandBuffer command, VkImage image, VkImageLayout layout,
-                                                             VkBuffer buffer, uint32_t count, const VkBufferImageCopy* region) {
+extern "C" VKAPI_ATTR void VKAPI_CALL vkCmdCopyImageToBuffer(VkCommandBuffer command, VkImage image,
+                                                             VkImageLayout layout, VkBuffer buffer, uint32_t count,
+                                                             const VkBufferImageCopy* region) {
     if (watch) {
         ++copies;
         copiesOutsideGeneral += layout != VK_IMAGE_LAYOUT_GENERAL;
@@ -68,9 +74,9 @@ int main() {
         VkCommandBuffer command{};
         vktest::ck(vkAllocateCommandBuffers(c.dev, &ai, &command), "command");
         // A frame in the ring, pushed as the viewfinder does.
-        auto source = vktest::mkImg(c.pd, c.dev, W, H, VK_FORMAT_R16_UINT,
-                                    VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-                                        VK_IMAGE_USAGE_STORAGE_BIT);
+        auto source = vktest::mkImg(
+            c.pd, c.dev, W, H, VK_FORMAT_R16_UINT,
+            VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
         auto ring = std::make_shared<rawr::zsl_ring::RawImageRing>(c.pd, c.dev, W, H, 2);
         VkCommandBufferBeginInfo begin{};
         begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -83,8 +89,8 @@ int main() {
         b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         b.image = source.i;
         b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-        vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0,
-                             nullptr, 1, &b);
+        vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr,
+                             0, nullptr, 1, &b);
         VkClearColorValue value{};
         value.uint32[0] = 777;
         vkCmdClearColorImage(command, source.i, VK_IMAGE_LAYOUT_GENERAL, &value, 1, &b.subresourceRange);
@@ -109,12 +115,13 @@ int main() {
         watch = true;
         const auto reader = [&] {
             rawr::raw_multiframe_output::MultiframeOutputAdapter adapter;
-            adapter.initialize(c.pd, c.dev, c.qf,
-                               [&](const VkSubmitInfo& info, VkFence fence) {
-                                   std::lock_guard lock(queue);
-                                   vktest::ck(vkQueueSubmit(c.q, 1, &info, fence), "reader submit");
-                               },
-                               W, H);
+            adapter.initialize(
+                c.pd, c.dev, c.qf,
+                [&](const VkSubmitInfo& info, VkFence fence) {
+                    std::lock_guard lock(queue);
+                    vktest::ck(vkQueueSubmit(c.q, 1, &info, fence), "reader submit");
+                },
+                W, H);
             const auto out = adapter.readBase(frame);
             require(out.pixels.size() == size_t(W) * H * sizeof(uint16_t), "readback size");
             for (size_t offset = 0; offset < out.pixels.size(); offset += sizeof(uint16_t)) {
