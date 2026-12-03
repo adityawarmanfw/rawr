@@ -62,7 +62,7 @@ void main() {
     if (!handled) return;                                   // uniform per workgroup
     const ivec2 size = imageSize(refI);
 #ifdef RX_LK_FINE
-    // One lane handles four pixels in the same column of the finest 16x16 tile.
+    // One lane handles four pixels in the same column of a 16x16 tile.
     const ivec2 q = t * 16 + l;
     vec3 ref0 = referenceSample(q, size);
     vec3 ref4 = referenceSample(q + ivec2(0, 4), size);

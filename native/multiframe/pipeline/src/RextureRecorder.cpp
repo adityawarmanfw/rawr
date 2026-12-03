@@ -402,8 +402,9 @@ void RextureRecorder::recordAlignmentLevel(VkCommandBuffer c, std::uint32_t l, b
         const std::uint32_t coarseTs = kTileSize[l - 1];
         CandPc p{std::int32_t((kUpsampleScale[l] * coarseTs) / 16u), float(kUpsampleScale[l]), std::int32_t(l),
                  config_.noiseAlpha, config_.noiseBeta, debug ? 1 : 0, debug ? 0 : 1};  // the verification build keeps the reference's integer shifts
-        executor_.record(c, debug ? ShaderId::RxCandSelect : ShaderId::RxCandSelectLean, {{ib(0, ref), ib(1, mov), ib(2, coarse), ib(3, flow)}, {}}, &p,
-                         sizeof(p), tx, ty);
+        DispatchBindings inputs{{ib(0, ref), ib(1, mov), ib(2, coarse), ib(3, flow)}, {}};
+        if (!debug) inputs.images.push_back(ib(4, tiles));
+        executor_.record(c, debug ? ShaderId::RxCandSelect : ShaderId::RxCandSelectLean, inputs, &p, sizeof(p), tx, ty);
         computeWriteBarrier(c);
     }
     if (mark_ && l > 0) mark_(kLevelMark[0][l]);
@@ -429,7 +430,8 @@ void RextureRecorder::recordAlignmentLevel(VkCommandBuffer c, std::uint32_t l, b
     // The verification build keeps the reference's half steps.
     LkPc lk{std::int32_t(kTileSize[l]), fillLevel ? 2 : 3, debug ? kLkIterations : kLkIterationsFullStep, float(kRadius[l]),
             kHessianEps, debug ? 1.0f : kLkFullStep};
-    const ShaderId lkId = l == 3u && !debug ? ShaderId::RxLkFine : ShaderId::RxLk;
+    // The four-pixels-per-lane LK kernel covers a 16x16 tile at any pyramid level.
+    const ShaderId lkId = kTileSize[l] == 16u && !debug ? ShaderId::RxLkFine : ShaderId::RxLk;
     executor_.record(c, lkId, {{ib(0, ref), ib(1, mov), ib(2, flow), ib(3, tiles)}, {}}, &lk, sizeof(lk), tx, ty);
     computeWriteBarrier(c);
     if (mark_) mark_(kLevelMark[2][l]);
