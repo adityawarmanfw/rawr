@@ -67,8 +67,9 @@ void fillDngExif(TinyDngWriteParams& p, const rawrcam::imaging::RawSnapshot& fra
     p.software = rawrcam::encoding::kSoftwareName;
     p.description = tiffAsciiDescription(captureContext.imageDescription.empty() ? rawrcam::encoding::kCapturedWith
                                                                                  : captureContext.imageDescription);
-    switch (rawrcam::geometry::presentationQuarterTurns(ctx.geometry.sensorOrientationDegrees,
-                                                        captureContext.deviceRotationDegrees)) {
+    switch (rawrcam::geometry::stillQuarterTurns(ctx.geometry.sensorOrientationDegrees,
+                                                 captureContext.deviceRotationDegrees,
+                                                 ctx.lensFacing == rawrcam::geometry::kLensFacingFront)) {
         case 1u:
             ex.orientation = 6;
             break;  // RightTop
