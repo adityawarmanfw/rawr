@@ -937,7 +937,7 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
                     appendDiagnostic("FULLRES_REMOSAIC_GPU_UNAVAILABLE tag=" + std::to_string(tag) + " error=" + e.what());
                 }
             }
-            const bool onGpu = capture::remosaicBlockCfaBuffer(packed, width, height, *context,
+            [[maybe_unused]] const bool onGpu = capture::remosaicBlockCfaBuffer(packed, width, height, *context,
                                                                frames.back().metadata.blackLevelPhysicalRggb,
                                                                gpuRemosaic.get(),
                                                                frames.back().metadata.effectiveWhiteLevel, &gainField);
