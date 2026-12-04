@@ -651,6 +651,7 @@ data class SettingsValues(
     val multiframeRextureNativeRgb: Boolean = true,
     /** Rexturation (Rexture's detail fit, native rx_fit pass; on by default): merged image, so it is in the DNG and the JPEG. */
     val multiframeRextureDetailRestore: Boolean = true,
+    val multiframeRextureLongFrame: Boolean = false,
     val multiframeTuning: MultiframeTuning = MultiframeTuning(),
     val customGpuDriverEnabled: Boolean = false,
     val customGpuDriverName: String? = null,

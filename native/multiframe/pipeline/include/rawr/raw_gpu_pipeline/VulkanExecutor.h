@@ -64,6 +64,8 @@ enum class ShaderId : std::uint32_t {
     RxFitMotion,
     RxMergedCfa,
     RxAccumulateFitUniformBlack,
+    RxRobustShadow,
+    RxAccumulateShadow,
     Count
 };
 struct ImageBinding {
