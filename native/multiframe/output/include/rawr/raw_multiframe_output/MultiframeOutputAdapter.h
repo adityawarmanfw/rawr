@@ -118,7 +118,7 @@ class MultiframeOutputAdapter final {
 
    private:
     std::uint32_t memoryType(std::uint32_t bits, VkMemoryPropertyFlags flags) const;
-    void recordReadback(VkImage source, bool sourceIsProjection);
+    void recordReadback(VkImage source);
     PackedRaw16 copyMapped() const;
     void prepare(VkImageView mergedView, std::uint32_t lscWidth, std::uint32_t lscHeight,
                  const std::vector<float>& lscGains, const SensorClipParams& sensorClip, bool packedCfa,

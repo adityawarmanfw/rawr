@@ -370,6 +370,10 @@ rawr_test(multiframe_site_chroma_bias_vulkan_test native/multiframe_site_chroma_
 target_include_directories(multiframe_site_chroma_bias_vulkan_test PRIVATE "${RAWR_ROOT}/native/vk_common/testing")
 target_link_libraries(multiframe_site_chroma_bias_vulkan_test PRIVATE raw_multiframe_output Vulkan::Vulkan)
 
+rawr_test(ring_readback_vulkan_test native/ring_readback_vulkan_test.cpp "${RAWR_ROOT}/native/zsl_ring/src/RawImageRing.cpp")
+target_include_directories(ring_readback_vulkan_test PRIVATE "${RAWR_ROOT}/native/vk_common/testing")
+target_link_libraries(ring_readback_vulkan_test PRIVATE raw_multiframe_output Vulkan::Vulkan)
+
 rawr_test(raw_reader_drain_test
   "${RAWR_ROOT}/tests/native/raw_reader_drain_test.cpp"
   "${APP}/imaging/RawFrameIngress.cpp")
