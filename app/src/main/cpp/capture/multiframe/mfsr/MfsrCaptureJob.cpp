@@ -860,8 +860,9 @@ void MfsrCaptureJob::runStages(Published& published) {
                     throw std::runtime_error("missing_camera_context");
                 }
                 const auto& camera = *job->referenceMetadata.cameraContext;
-                const uint32_t turns = rawrcam::geometry::presentationQuarterTurns(
-                    camera.geometry.sensorOrientationDegrees, mergedJpeg.output.deviceRotationDegrees);
+                const uint32_t turns = rawrcam::geometry::stillQuarterTurns(
+                    camera.geometry.sensorOrientationDegrees, mergedJpeg.output.deviceRotationDegrees,
+                    camera.lensFacing == rawrcam::geometry::kLensFacingFront);
                 mergedJpeg.output.exifOrientation = turns == 1u ? 6u : (turns == 2u ? 3u : (turns == 3u ? 8u : 1u));
                 mergedJpeg.output.exposureTimeNs = job->referenceMetadata.exposureTimeNs;
                 mergedJpeg.output.sensitivity = job->referenceMetadata.sensitivity;

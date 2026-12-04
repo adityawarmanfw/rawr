@@ -53,6 +53,7 @@ rawr_test(cfa_remosaic_test
   "${RAWR_ROOT}/tests/native/cfa_remosaic_test.cpp")
 rawr_test(phase_fit_test
   "${RAWR_ROOT}/tests/native/phase_fit_test.cpp")
+rawr_test(still_orientation_test native/still_orientation_test.cpp)
 rawr_test(still_binned_fallback_test
   "${RAWR_ROOT}/tests/native/still_binned_fallback_test.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/native/capture_stubs/BlockRemosaicGpuStub.cpp")
