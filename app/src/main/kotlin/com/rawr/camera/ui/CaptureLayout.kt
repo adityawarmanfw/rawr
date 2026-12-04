@@ -1,25 +1,47 @@
 package com.rawr.camera.ui
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.rawr.camera.architecture.CaptureDispatch
 import com.rawr.camera.architecture.CaptureFilmEvent
 import com.rawr.camera.architecture.CaptureQuickEvent
-import com.rawr.camera.model.ViewfinderQuickState
+import com.rawr.camera.architecture.CloseFocusSelector
+import com.rawr.camera.architecture.CloseTopBarPanels
+import com.rawr.camera.architecture.SelectLens
+import com.rawr.camera.architecture.SetExposureMode
+import com.rawr.camera.architecture.ToggleMonitorPanel
+import com.rawr.camera.architecture.ToggleWhiteBalancePanel
 import com.rawr.camera.model.CaptureControlLayout
+import com.rawr.camera.model.ViewfinderQuickState
 import com.rawr.camera.model.CaptureMode
 import com.rawr.camera.model.CaptureUiState
+import com.rawr.camera.model.ExposureMode
 import com.rawr.camera.model.FilmSimQuickState
 import com.rawr.camera.model.RenderProfileQuickState
-import com.rawr.camera.model.monitorProjection
+import com.rawr.camera.model.physicalLensGroups
 import com.rawr.camera.video.VideoResolutionMode
+import kotlin.math.roundToInt
 
 /**
  * Single physical capture hierarchy for every device posture. The Activity remains
@@ -31,7 +53,7 @@ internal fun PhysicalCaptureLayout(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
     preview: CapturePreview = CapturePreview(),
-    monitor: @Composable () -> Unit = { ExposureMonitor(state.monitorProjection()) },
+    monitor: @Composable () -> Unit,
     renderProfiles: RenderProfileQuickState,
     onSelectRenderProfile: (com.rawr.camera.model.RenderProfileSelection) -> Unit,
     onOpenSettings: () -> Unit,
@@ -49,94 +71,239 @@ internal fun PhysicalCaptureLayout(
     videoControls: VideoControlState = VideoControlState(),
     onToggleVideoRecording: () -> Unit = {}
 ) {
+    val prototype = state.captureLayout == CaptureControlLayout.Prototype
     val videoLocked = videoControls.busy || videoControls.recording
     val isVideo = state.captureMode == CaptureMode.Video
-    val compactControls = isVideo || state.captureLayout == CaptureControlLayout.Compact
-    // 16:9 viewfinders run past the photo frame and behind the shutter
-    // cluster; Open Gate is exactly the photo box, so nothing bleeds.
     val videoBleed = isVideo && state.videoResolution != VideoResolutionMode.OPEN_GATE
+    val lensGroups = remember(prototype, state.capabilities.lenses) {
+        if (prototype) physicalLensGroups(state.capabilities.lenses) else emptyList()
+    }
+    val selectedLensGroup = lensGroups.firstOrNull { group -> group.lenses.any { it.id == state.selectedLensId } }
+    var showViewfinderControls by rememberSaveable(prototype) { mutableStateOf(false) }
+    var prototypeRulers by rememberSaveable(prototype) { mutableStateOf(PrototypeRulerPanel.Exposure) }
+    var quickControlsOpen by remember { mutableStateOf(false) }
+    var lensPickerOpen by remember { mutableStateOf(false) }
+    var drawerHeightPx by remember { mutableIntStateOf(0) }
+    var pullDistance by remember { mutableStateOf<Float?>(null) }
+
+    fun openPrototypePanel(lenses: Boolean) {
+        dispatch(CloseTopBarPanels)
+        dispatch(CloseFocusSelector)
+        lensPickerOpen = lenses
+        quickControlsOpen = !lenses
+    }
+
+    fun closePrototypePanels() {
+        quickControlsOpen = false
+        lensPickerOpen = false
+        pullDistance = null
+    }
+
+    fun openViewfinderPanel(whiteBalance: Boolean) {
+        closePrototypePanels()
+        dispatch(if (whiteBalance) ToggleWhiteBalancePanel else ToggleMonitorPanel)
+    }
+
+    LaunchedEffect(prototype, videoLocked) {
+        if (!prototype) closePrototypePanels()
+        if (videoLocked) lensPickerOpen = false
+    }
+    BackHandler(prototype && (quickControlsOpen || lensPickerOpen || state.monitorPanelOpen || state.whiteBalancePanelOpen)) {
+        closePrototypePanels()
+        dispatch(CloseTopBarPanels)
+    }
+
+    val drag = pullDistance
+    val targetShift = when {
+        !prototype -> 0
+        drag != null -> drag.roundToInt().coerceIn(0, drawerHeightPx)
+        quickControlsOpen -> drawerHeightPx
+        else -> 0
+    }
+    val drawerShift by animateIntAsState(targetShift, if (drag == null) tween(220) else snap(), label = "quick controls")
+
     BoxWithConstraints(modifier) {
-        // Reserve the shutter/record area and both monitors before sizing the
-        // 3:4 viewfinder. A short display must not push the readout below nav.
-        val controlsHeight = if (state.captureLayout == CaptureControlLayout.Compact) {
-            CaptureDimens.CompactVideoControlsMinimumHeight
-        } else {
-            CaptureDimens.VideoControlsClassicHeight
+        val topMonitorHeight = if (prototype) 0.dp else CaptureDimens.MonitorHeight
+        val bottomMonitorHeight = CaptureDimens.MonitorHeight + if (prototype) 0.dp else CaptureDimens.VideoMonitorBottomInset
+        val controlsHeight = when (state.captureLayout) {
+            CaptureControlLayout.Prototype -> PrototypeControlsHeight
+            CaptureControlLayout.Compact -> CaptureDimens.CompactVideoControlsMinimumHeight
+            CaptureControlLayout.Classic -> CaptureDimens.VideoControlsClassicHeight
         }
-        val viewfinderMaxHeight = (maxHeight - CaptureDimens.TopBarHeight -
-            CaptureDimens.MonitorHeight * 2 - controlsHeight - CaptureDimens.VideoMonitorBottomInset)
-            .coerceAtLeast(1.dp)
+        val viewfinderMaxHeight = (maxHeight - CaptureDimens.TopBarHeight - topMonitorHeight -
+            bottomMonitorHeight - controlsHeight).coerceAtLeast(1.dp)
         val viewfinderWidth = minOf(maxWidth, viewfinderMaxHeight * .75f)
-        // The photo 3:4 frame anchors every mode: the bottom strip sits at its
-        // bottom edge and the shutter cluster directly below it, so photo,
-        // Open Gate, and 16:9 video share identical control geometry.
         val photoFrame = DpSize(viewfinderWidth, viewfinderWidth * 4f / 3f)
+        val maxDrawerHeight = (maxHeight - CaptureDimens.TopBarHeight - 100.dp).coerceIn(140.dp, 372.dp)
+
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            CaptureTopBar(state, dispatch, onOpenSettings, videoLocked = videoLocked)
-            monitor()
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                CaptureViewfinder(
-                    state = state,
-                    dispatch = dispatch,
-                    preview = preview,
-                    renderProfiles = renderProfiles.copy(locked = isVideo && videoLocked),
-                    onSelectRenderProfile = onSelectRenderProfile,
-                    modifier = Modifier.viewfinderFrame(videoBleed, viewfinderWidth)
-                        .align(Alignment.TopCenter),
-                    slotFrame = photoFrame,
-                    forceCompact = isVideo,
-                    forceTonemapStrip = isVideo,
-                    filmQuick = filmQuick,
-                    onFilmEvent = onFilmEvent,
-                    quick = quick.copy(locked = isVideo && videoLocked),
-                    onQuickEvent = onQuickEvent
-                )
-                if (isVideo && videoControls.recording) {
-                    VideoRecordTimer(
-                        status = videoControls.status,
-                        dropped = videoControls.timing?.dropped,
-                        orientation = state.orientation,
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp)
-                    )
-                }
-                // Shutter cluster starts at the photo frame bottom in every
-                // mode. 16:9 video floats it over the preview bleed; photo
-                // and Open Gate paint the surface color down to the monitor row.
-                Column(Modifier.fillMaxSize()) {
-                    Spacer(Modifier.height(photoFrame.height))
-                    CaptureControls(
+            CaptureTopBar(
+                state, dispatch, onOpenSettings, videoLocked = videoLocked,
+                onOpenPrototypeMonitoring = if (prototype) ({ openViewfinderPanel(whiteBalance = false) }) else null,
+                controlsEnabled = !quickControlsOpen && !lensPickerOpen
+            )
+            if (!prototype) {
+                Box(Modifier.background(CaptureColors.Surface)) { monitor() }
+            }
+            val body = Modifier.fillMaxWidth().weight(1f)
+            Box(if (prototype) body.clipToBounds().background(Color.Black) else body) {
+                val contentPosition = if (prototype) Modifier.offset { IntOffset(0, drawerShift) } else Modifier
+                val panelVisible = quickControlsOpen || lensPickerOpen
+                val bodySemantics = if (prototype && panelVisible) Modifier.semantics { hideFromAccessibility() } else Modifier
+                Box(Modifier.fillMaxSize().then(contentPosition).then(bodySemantics)) {
+                    CaptureViewfinder(
                         state = state,
                         dispatch = dispatch,
-                        latestImageUri = latestImageUri,
-                        onOpenLatestImage = onOpenLatestImage,
-                        onOpenRenderer = onOpenRenderer,
-                        onOpenFilmSimSettings = onOpenFilmSimSettings,
-                        onOpenMultiframeSettings = onOpenMultiframeSettings,
-                        onOpenLensSettings = onOpenLensSettings,
-                        dcp = quick.dcps.firstOrNull { it.lensId == state.selectedLensId },
-                        onSelectDcp = { file -> onQuickEvent(CaptureQuickEvent.SelectDcp(state.selectedLensId, file)) },
-                        videoControls = videoControls,
-                        onToggleVideoRecording = onToggleVideoRecording,
-                        overlay = videoBleed,
-                        modifier = if (compactControls) {
-                            Modifier.fillMaxWidth().weight(1f)
+                        preview = preview,
+                        renderProfiles = renderProfiles.copy(locked = isVideo && videoLocked),
+                        onSelectRenderProfile = onSelectRenderProfile,
+                        modifier = Modifier.viewfinderFrame(videoBleed, viewfinderWidth)
+                            .align(Alignment.TopCenter),
+                        slotFrame = photoFrame,
+                        forceCompact = isVideo,
+                        forceTonemapStrip = isVideo,
+                        filmQuick = filmQuick,
+                        onFilmEvent = onFilmEvent,
+                        quick = quick.copy(locked = isVideo && videoLocked),
+                        onQuickEvent = onQuickEvent,
+                        showControls = !prototype || showViewfinderControls,
+                        onCompactScrub = if (prototype) ({ prototypeRulers = it }) else null,
+                        onPullProgress = if (prototype) ({ pullDistance = it }) else null,
+                        onPullDown = if (prototype && !quickControlsOpen && !lensPickerOpen) {
+                            { openPrototypePanel(lenses = false) }
+                        } else null
+                    )
+                    if (isVideo && videoControls.recording) {
+                        VideoRecordTimer(
+                            status = videoControls.status,
+                            dropped = videoControls.timing?.dropped,
+                            orientation = state.orientation,
+                            modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
+                            showDropCount = !prototype
+                        )
+                    }
+                    // Anchor to the same photo frame in all modes. Standard Video extends behind the tray.
+                    Column(Modifier.fillMaxSize()) {
+                        Spacer(Modifier.height(photoFrame.height))
+                        val tray = Modifier.fillMaxWidth().weight(1f)
+                        if (prototype) {
+                            PrototypeCaptureControls(
+                                state = state,
+                                dispatch = dispatch,
+                                latestImageUri = latestImageUri,
+                                onOpenLatestImage = onOpenLatestImage,
+                                onOpenRenderer = onOpenRenderer,
+                                onOpenFilmSimSettings = onOpenFilmSimSettings,
+                                onOpenMultiframeSettings = onOpenMultiframeSettings,
+                                onOpenLensSettings = onOpenLensSettings,
+                                onOpenWhiteBalance = { openViewfinderPanel(whiteBalance = true) },
+                                videoControls = videoControls,
+                                onToggleVideoRecording = onToggleVideoRecording,
+                                overlay = videoBleed,
+                                selectedRulers = prototypeRulers,
+                                onSelectRulers = { prototypeRulers = it },
+                                showViewfinderControls = showViewfinderControls,
+                                onToggleViewfinderControls = {
+                                    showViewfinderControls = !showViewfinderControls
+                                    if (!showViewfinderControls) dispatch(CloseFocusSelector)
+                                },
+                                lensPickerOpen = lensPickerOpen,
+                                lensGroups = lensGroups,
+                                preferredLensVariants = quick.prototypeLensVariants,
+                                onOpenLensPicker = { openPrototypePanel(lenses = true) },
+                                onOpenQuickControls = { openPrototypePanel(lenses = false) },
+                                modifier = tray
+                            )
                         } else {
-                            Modifier.fillMaxWidth().height(CaptureDimens.VideoControlsClassicHeight)
+                            CaptureControls(
+                                state = state,
+                                dispatch = dispatch,
+                                latestImageUri = latestImageUri,
+                                onOpenLatestImage = onOpenLatestImage,
+                                onOpenRenderer = onOpenRenderer,
+                                onOpenFilmSimSettings = onOpenFilmSimSettings,
+                                onOpenMultiframeSettings = onOpenMultiframeSettings,
+                                onOpenLensSettings = onOpenLensSettings,
+                                dcp = quick.dcps.firstOrNull { it.lensId == state.selectedLensId },
+                                onSelectDcp = { file -> onQuickEvent(CaptureQuickEvent.SelectDcp(state.selectedLensId, file)) },
+                                videoControls = videoControls,
+                                onToggleVideoRecording = onToggleVideoRecording,
+                                overlay = videoBleed,
+                                modifier = if (!isVideo && state.captureLayout == CaptureControlLayout.Classic) {
+                                    Modifier.fillMaxWidth().height(controlsHeight)
+                                } else tray
+                            )
                         }
+                    }
+                }
+                if (prototype && (quickControlsOpen || lensPickerOpen || drawerShift > 0)) {
+                    Box(
+                        Modifier.matchParentSize().background(Color.Black.copy(alpha = .28f))
+                            .then(if (quickControlsOpen) Modifier.prototypeVerticalSwipe(false) { closePrototypePanels() } else Modifier)
+                            .captureClickable(
+                                shape = RectangleShape,
+                                onClick = { closePrototypePanels() }
+                            )
+                            .testTag(CaptureTestTags.prototypePanelItem("panel_scrim"))
+                            .semantics { contentDescription = "Close capture panel" }
+                    )
+                }
+                if (prototype && (quickControlsOpen || drag != null || drawerShift > 0)) {
+                    PrototypeQuickControls(
+                        state = state,
+                        dispatch = dispatch,
+                        videoLocked = videoLocked,
+                        onClose = { closePrototypePanels() },
+                        onAutoExposure = {
+                            dispatch(SetExposureMode(ExposureMode.Auto))
+                            prototypeRulers = PrototypeRulerPanel.Exposure
+                            closePrototypePanels()
+                        },
+                        onOpenWhiteBalance = { openViewfinderPanel(whiteBalance = true) },
+                        onOpenMonitoring = { openViewfinderPanel(whiteBalance = false) },
+                        onOpenSettings = { closePrototypePanels(); onOpenSettings() },
+                        onOpenRenderer = { closePrototypePanels(); onOpenRenderer() },
+                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().heightIn(max = maxDrawerHeight)
+                            .onSizeChanged { drawerHeightPx = it.height }
+                            .offset { IntOffset(0, drawerShift - drawerHeightPx) }
+                    )
+                }
+                if (prototype && lensPickerOpen && !videoLocked && selectedLensGroup != null) {
+                    PrototypeLensPicker(
+                        group = selectedLensGroup,
+                        selectedLensId = state.selectedLensId,
+                        onSelect = { lens ->
+                            onQuickEvent(CaptureQuickEvent.PreferLensVariant(lens))
+                            if (lens != state.selectedLensId) dispatch(SelectLens(lens))
+                            closePrototypePanels()
+                        },
+                        onClose = { closePrototypePanels() },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(bottom = PrototypeControlsHeight - 46.dp)
+                            .widthIn(max = 380.dp).fillMaxWidth()
                     )
                 }
             }
-            if (isVideo) {
-                VideoTimingMonitor(videoControls)
+            if (prototype) {
+                Box(Modifier.fillMaxWidth().height(CaptureDimens.MonitorHeight).background(Color.Black)) {
+                    if (isVideo && videoControls.recording) {
+                        VideoTimingMonitor(videoControls, showAudioMeter = false)
+                    } else {
+                        monitor()
+                    }
+                }
             } else {
-                // Same height and color as the video timing row, so nothing
-                // above it shifts between modes.
-                Spacer(
-                    Modifier.fillMaxWidth().height(CaptureDimens.MonitorHeight)
-                        .background(CaptureColors.Surface)
-                )
+                if (isVideo) {
+                    Box(Modifier.background(CaptureColors.Surface)) { VideoTimingMonitor(videoControls) }
+                } else {
+                    Spacer(
+                        Modifier.fillMaxWidth().height(CaptureDimens.MonitorHeight)
+                            .background(CaptureColors.Surface)
+                    )
+                }
+                Spacer(Modifier.height(CaptureDimens.VideoMonitorBottomInset))
             }
-            Spacer(Modifier.height(CaptureDimens.VideoMonitorBottomInset))
         }
     }
 }

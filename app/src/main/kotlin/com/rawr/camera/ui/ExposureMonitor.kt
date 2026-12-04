@@ -1,6 +1,5 @@
 package com.rawr.camera.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,7 +45,6 @@ internal fun ExposureMonitor(state: CaptureMonitorState) {
         Modifier
             .fillMaxWidth()
             .testTag(CaptureTestTags.EXPOSURE_MONITOR)
-            .background(CaptureColors.Surface)
             .height(CaptureDimens.MonitorHeight),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically

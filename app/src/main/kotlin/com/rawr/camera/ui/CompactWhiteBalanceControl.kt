@@ -27,7 +27,12 @@ import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.WhiteBalanceMode
 
 @Composable
-internal fun CompactWbButton(state: CaptureUiState, dispatch: CaptureDispatch, modifier: Modifier = Modifier) {
+internal fun CompactWbButton(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    modifier: Modifier = Modifier,
+    onScrub: () -> Unit = {}
+) {
     val haptics = LocalCaptureHaptics.current
     val manualSupported = state.capabilities.manualWhiteBalanceSupported
     val locked = CaptureTransitions.isWhiteBalanceLocked(state)
@@ -37,6 +42,7 @@ internal fun CompactWbButton(state: CaptureUiState, dispatch: CaptureDispatch, m
     val latestLocked by rememberUpdatedState(locked)
     val latestTemp by rememberUpdatedState(state.whiteBalanceTemperatureK)
     val latestTint by rememberUpdatedState(state.whiteBalanceTint)
+    val latestOnScrub by rememberUpdatedState(onScrub)
     val tempText = "${state.whiteBalanceTemperatureK}K"
     val tintText = if (state.whiteBalanceTint >= 0) "+${state.whiteBalanceTint}" else "${state.whiteBalanceTint}"
     val valueText = "$tempText $tintText"
@@ -82,9 +88,11 @@ internal fun CompactWbButton(state: CaptureUiState, dispatch: CaptureDispatch, m
                     },
                     onLongPress = {
                         if (!dragging && manualSupported && !latestLocked) {
+                            latestOnScrub()
                             haptics.longPress()
                             dispatch(LockWhiteBalance(latestTemp, latestTint))
                         } else if (!dragging) {
+                            if (manualSupported) latestOnScrub()
                             haptics.longPress()
                         }
                     }
@@ -95,6 +103,7 @@ internal fun CompactWbButton(state: CaptureUiState, dispatch: CaptureDispatch, m
                     Modifier.pointerInput(stepPxTemp, stepPxTint, touchSlopPx) {
                         detectDragGestures(
                             onDragStart = {
+                                latestOnScrub()
                                 dragging = true
                                 gestureTemp = latestTemp
                                 gestureTint = latestTint

@@ -125,6 +125,25 @@ class FocusLadderTest {
     }
 
     @Test
+    fun fineExposureStepsKeepTheTickTravelContinuousAcrossAnchorsAndDirectionChanges() {
+        var index = 8
+        var residual = 0f
+        var steppedDistance = 0f
+        var fingerDistance = 0f
+        for (delta in listOf(4f, 5f, 11f, 16f, -2f, -10f, -31f)) {
+            val result = detentScrub(index, residual, delta, 80, 3f, 6.75f, magnetic = true,
+                isAnchor = { it % 8 == 0 }) { _, _ -> }
+            index = result.index
+            residual = result.trackOffsetPx
+            steppedDistance += result.steppedDistancePx
+            fingerDistance += delta
+
+            assertEquals(fingerDistance, steppedDistance + residual, .001f)
+        }
+        assertTrue(index < 8)
+    }
+
+    @Test
     fun focusLabelUsesRequestedInManualAndAppliedInAuto() {
         val caps = CaptureFixtures.baseline().copy(
             manualFocus = ManualFocusCapability(supported = true, distanceReadoutTrustworthy = true, minimumFocusDistance = 5f)

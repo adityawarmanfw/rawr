@@ -41,6 +41,8 @@ data class SetCaptureLayout(val layout: CaptureControlLayout) : PresentationCapt
 
 data class SetCaptureMode(val mode: CaptureMode) : PresentationCaptureAction
 
+data class SetCaptureGrid(val mode: GridMode) : PresentationCaptureAction
+
 data object CycleVideoResolution : PresentationCaptureAction
 
 data object CycleVideoFps : PresentationCaptureAction

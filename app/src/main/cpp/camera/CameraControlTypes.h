@@ -70,6 +70,13 @@ struct RawrAeConfig {
     int metering = 0;  // rawr_ae::Metering id
 };
 
+struct CameraProfileLens {
+    std::string id;
+    std::string label;
+    std::string cameraId;
+    std::string physicalCameraId;
+};
+
 struct CameraControlCapabilities {
     uint64_t generation = 0;
     std::string cameraId;
@@ -80,9 +87,9 @@ struct CameraControlCapabilities {
     // equal to rawWidth/rawHeight when nothing is dropped. Open Gate size.
     int32_t keptWidth = 0;
     int32_t keptHeight = 0;
-    // Active camera profile and its UI lenses as (lensId, label).
+    // Active camera profile and the route used by each of its lenses.
     std::string cameraProfileId;
-    std::vector<std::pair<std::string, std::string>> profileLenses;
+    std::vector<CameraProfileLens> profileLenses;
 
     int32_t sensitivityMin = 0;
     int32_t sensitivityMax = 0;

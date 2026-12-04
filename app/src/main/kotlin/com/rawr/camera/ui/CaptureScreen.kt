@@ -6,10 +6,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import com.rawr.camera.architecture.CaptureDispatch
 import com.rawr.camera.architecture.CaptureFilmEvent
 import com.rawr.camera.architecture.CaptureQuickEvent
 import com.rawr.camera.model.ViewfinderQuickState
+import com.rawr.camera.model.CaptureControlLayout
 import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.FilmSimQuickState
 import com.rawr.camera.model.RenderProfileQuickState
@@ -44,7 +46,9 @@ fun CaptureScreen(
         LocalCaptureHaptics provides haptics
     ) {
         CaptureStateHaptics(state)
-        Surface(modifier.fillMaxSize(), color = CaptureColors.Background) {
+        val prototype = state.captureLayout == CaptureControlLayout.Prototype
+        val background = if (prototype) Color.Black else CaptureColors.Background
+        Surface(modifier.fillMaxSize(), color = background) {
             PhysicalCaptureLayout(
                 state = state,
                 dispatch = dispatch,

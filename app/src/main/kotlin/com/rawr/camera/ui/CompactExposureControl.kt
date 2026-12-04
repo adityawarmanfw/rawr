@@ -39,10 +39,11 @@ internal fun CompactExposureButton(
     parameter: ExposureParameter,
     state: CaptureUiState,
     dispatch: CaptureDispatch,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onScrub: () -> Unit = {}
 ) {
     if (parameter == ExposureParameter.Ev && CaptureTransitions.evAdjustsRenderExposure(state)) {
-        CompactRenderExposureButton(state, dispatch, modifier)
+        CompactRenderExposureButton(state, dispatch, modifier, onScrub)
         return
     }
     val capability = state.capabilities.capabilityFor(parameter)
@@ -50,6 +51,7 @@ internal fun CompactExposureButton(
     val index = state.requestedCandidateIndexFor(parameter)
     val latestRequestedId by rememberUpdatedState(requestedId)
     val latestMode by rememberUpdatedState(state.exposureControl.mode)
+    val latestOnScrub by rememberUpdatedState(onScrub)
     val haptics = LocalCaptureHaptics.current
     val isEv = parameter == ExposureParameter.Ev
     val isManualMeter = isEv && state.exposureControl.mode == ExposureMode.Manual
@@ -162,6 +164,7 @@ internal fun CompactExposureButton(
                         detectTapGestures(
                             onDoubleTap = {
                                 if (!dragging) {
+                                    latestOnScrub()
                                     CaptureTransitions.unlockModeFor(parameter, latestMode, latestSupportedModes)?.let {
                                         haptics.selection()
                                         dispatch(SetExposureMode(it))
@@ -170,6 +173,7 @@ internal fun CompactExposureButton(
                             },
                             onLongPress = {
                                 if (!dragging) {
+                                    latestOnScrub()
                                     CaptureTransitions.lockModeFor(parameter, latestMode, latestSupportedModes)?.let {
                                         haptics.longPress()
                                         dispatch(SetExposureMode(it))
@@ -191,6 +195,7 @@ internal fun CompactExposureButton(
                         val magneticReleasePx = if (magnetic) fineStepPx * 2.25f else fineStepPx
                         detectDragGestures(
                             onDragStart = {
+                                latestOnScrub()
                                 dragging = true
                                 gestureIndex = latestSeedIndex
                                 rawTrackOffsetPx = 0f
@@ -245,11 +250,13 @@ internal fun CompactExposureButton(
 private fun CompactRenderExposureButton(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onScrub: () -> Unit
 ) {
     val haptics = LocalCaptureHaptics.current
     val tenths = state.renderExposureTenths
     val latestTenths by rememberUpdatedState(tenths)
+    val latestOnScrub by rememberUpdatedState(onScrub)
     var dragging by remember { mutableStateOf(false) }
     val valueText = renderExposureLabel(tenths)
     CompactParamShell(
@@ -278,6 +285,7 @@ private fun CompactRenderExposureButton(
                 var residual = 0f
                 detectDragGestures(
                     onDragStart = {
+                        latestOnScrub()
                         dragging = true
                         gesture = latestTenths
                         residual = 0f

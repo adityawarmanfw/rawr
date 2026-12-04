@@ -81,6 +81,8 @@ object CaptureReducer {
             }
         }
 
+        is SetCaptureGrid -> state.copy(grid = action.mode)
+
         CycleVideoResolution -> {
             state.copy(videoResolution = state.videoResolution.next())
         }

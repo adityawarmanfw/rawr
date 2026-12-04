@@ -9,6 +9,7 @@ import com.rawr.camera.settings.model.RawrMetering
  */
 sealed interface CaptureQuickEvent {
     data class SelectDcp(val lensId: String, val file: String?) : CaptureQuickEvent
+    data class PreferLensVariant(val lensId: String) : CaptureQuickEvent
     data object ToggleRawrAe : CaptureQuickEvent
     data class SetMetering(val metering: RawrMetering) : CaptureQuickEvent
     data class SetHighlightMode(val mode: HighlightQuickMode) : CaptureQuickEvent

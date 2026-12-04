@@ -276,7 +276,7 @@ class NativeCaptureScreenController(
         CycleOutputFormat, ToggleWaveformMode -> true
         is ToggleOverlayArmed, is ToggleFalseColor, is ToggleScope -> true
         ToggleFilmSim, ToggleMultiframe -> true
-        is SetCaptureLayout -> true
+        is SetCaptureLayout, is SetCaptureGrid -> true
         is SetCaptureMode, CycleVideoResolution, CycleVideoFps, ToggleVideoLog -> true
         CycleSelfTimer, is SetCaptureSelfTimer -> true
         else -> false
@@ -363,7 +363,7 @@ class NativeCaptureScreenController(
         selfTimer.cancel()
         update { current ->
             val pending = CaptureTransitions.applyCameraCapabilities(
-                current, NativeCapabilityProjection.pending(current.capabilities.lenses)
+                current, NativeCapabilityProjection.pending(current.capabilities.lenses, current.capabilities.cameraProfileId)
             )
             CaptureTransitions.selectLens(pending, lensId).copy(
                 exposureApplied = ExposureAppliedState.pending(),

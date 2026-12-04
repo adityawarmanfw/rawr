@@ -51,7 +51,8 @@ internal fun CompactViewfinderStrip(
     quick: ViewfinderQuickState = ViewfinderQuickState(),
     onQuickEvent: (CaptureQuickEvent) -> Unit = {},
     /** Distance from the top of the control frame the rail must stay below (scopes). */
-    railTopLimit: Dp = 0.dp
+    railTopLimit: Dp = 0.dp,
+    onScrub: ((PrototypeRulerPanel) -> Unit)? = null
 ) {
     val density = LocalDensity.current
     val topLimitPx = with(density) { railTopLimit.roundToPx() }
@@ -63,7 +64,7 @@ internal fun CompactViewfinderStrip(
         val afColumn = paramsCellWidths(maxWidth - CaptureDimens.CompactParamRowEdgeInset * 2).last()
         Layout(
             content = {
-                CompactStripStack(state, dispatch, forceTonemapStrip, renderProfiles, onSelectRenderProfile, filmQuick, onFilmEvent)
+                CompactStripStack(state, dispatch, forceTonemapStrip, renderProfiles, onSelectRenderProfile, filmQuick, onFilmEvent, onScrub)
                 ViewfinderQuickRail(quick, state.spotAe.active, onQuickEvent, chipWidth = afColumn)
             },
             modifier = Modifier.fillMaxWidth()
@@ -92,7 +93,8 @@ private fun CompactStripStack(
     renderProfiles: RenderProfileQuickState,
     onSelectRenderProfile: (com.rawr.camera.model.RenderProfileSelection) -> Unit,
     filmQuick: FilmSimQuickState?,
-    onFilmEvent: (CaptureFilmEvent) -> Unit
+    onFilmEvent: (CaptureFilmEvent) -> Unit,
+    onScrub: ((PrototypeRulerPanel) -> Unit)?
 ) {
     // No scrim: legibility on bright and dark scenes comes from drop shadows
     // on every glyph instead of a background wash.
@@ -134,14 +136,21 @@ private fun CompactStripStack(
         CompactParamRow(
             state = state,
             dispatch = dispatch,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            onScrub = onScrub
         )
     }
 }
 
 @Composable
-internal fun CompactParamRow(state: CaptureUiState, dispatch: CaptureDispatch, modifier: Modifier = Modifier) {
+internal fun CompactParamRow(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    modifier: Modifier = Modifier,
+    onScrub: ((PrototypeRulerPanel) -> Unit)? = null
+) {
     val weights = CaptureDimens.CompactParamColumnWeights
+    val selectExposure: () -> Unit = { onScrub?.invoke(PrototypeRulerPanel.Exposure) }
     Row(
         modifier
             .fillMaxWidth()
@@ -150,10 +159,10 @@ internal fun CompactParamRow(state: CaptureUiState, dispatch: CaptureDispatch, m
             .testTag(CaptureTestTags.COMPACT_PARAM_ROW),
         horizontalArrangement = Arrangement.spacedBy(CaptureDimens.ControlGap)
     ) {
-        CompactExposureButton(ExposureParameter.Iso, state, dispatch, Modifier.weight(weights[0]).fillMaxHeight())
-        CompactExposureButton(ExposureParameter.Shutter, state, dispatch, Modifier.weight(weights[1]).fillMaxHeight())
-        CompactExposureButton(ExposureParameter.Ev, state, dispatch, Modifier.weight(weights[2]).fillMaxHeight())
-        CompactWbButton(state, dispatch, Modifier.weight(weights[3]).fillMaxHeight())
+        CompactExposureButton(ExposureParameter.Iso, state, dispatch, Modifier.weight(weights[0]).fillMaxHeight(), selectExposure)
+        CompactExposureButton(ExposureParameter.Shutter, state, dispatch, Modifier.weight(weights[1]).fillMaxHeight(), selectExposure)
+        CompactExposureButton(ExposureParameter.Ev, state, dispatch, Modifier.weight(weights[2]).fillMaxHeight(), selectExposure)
+        CompactWbButton(state, dispatch, Modifier.weight(weights[3]).fillMaxHeight()) { onScrub?.invoke(PrototypeRulerPanel.WhiteBalance) }
         CompactFocusButton(state, dispatch, Modifier.weight(weights[4]).fillMaxHeight())
     }
 }

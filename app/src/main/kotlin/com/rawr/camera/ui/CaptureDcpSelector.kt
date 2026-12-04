@@ -28,7 +28,7 @@ internal fun LensAndDcpSelector(
     enabled: Boolean = true,
     onOpenLensSettings: (String) -> Unit = {}
 ) {
-    Row(modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.height(CaptureDimens.LensSelectorHeight), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f, fill = false)) {
             LensSelector(state, dispatch, Modifier, enabled, onOpenLensSettings)
         }

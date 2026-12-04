@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.rawr.camera.ui.icons.Icons
 import com.rawr.camera.ui.icons.outlined.BurstMode
 import com.rawr.camera.ui.icons.outlined.MovieFilter
+import com.rawr.camera.ui.icons.rounded.Image as GalleryIcon
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -41,6 +43,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -214,40 +217,60 @@ private fun PhotoLookToggles(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CompactSidePill(
-            icon = Icons.Outlined.BurstMode,
-            label = when (state.multiframeAlgorithm) {
-                com.rawr.camera.settings.model.MultiframeMergeAlgorithm.HdrPlusQuality -> "HDR+ Q"
-                com.rawr.camera.settings.model.MultiframeMergeAlgorithm.Rexture -> "REXTURE"
-            },
-            active = state.experimentalMultiframeEnabled,
-            testTag = CaptureTestTags.COMPACT_MULTIFRAME,
-            contentDescription = if (state.experimentalMultiframeEnabled) {
-                "Multiframe on. Tap to turn off. Long press for settings."
-            } else {
-                "Multiframe off. Tap to turn on. Long press for settings."
-            },
-            onClick = { dispatch(ToggleMultiframe) },
-            onLongClick = onOpenMultiframeSettings,
-            onLongClickLabel = "Multiframe settings",
-            modifier = Modifier
-        )
-        CompactSidePill(
-            icon = Icons.Outlined.MovieFilter,
-            label = "FILM",
-            active = state.filmSimEnabled,
-            testTag = CaptureTestTags.COMPACT_FILMSIM,
-            contentDescription = if (state.filmSimEnabled) {
-                "Film simulation on. Tap to turn off. Long press for settings."
-            } else {
-                "Film simulation off. Tap to turn on. Long press for settings."
-            },
-            onClick = { dispatch(ToggleFilmSim) },
-            onLongClick = onOpenFilmSimSettings,
-            onLongClickLabel = "Film simulation settings",
-            modifier = Modifier
-        )
+        MultiframeAction(state, dispatch, onOpenMultiframeSettings, Modifier)
+        FilmSimAction(state, dispatch, onOpenFilmSimSettings, Modifier)
     }
+}
+
+@Composable
+internal fun MultiframeAction(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier
+) {
+    CaptureActionKey(
+        icon = Icons.Outlined.BurstMode.takeUnless { state.captureLayout == CaptureControlLayout.Prototype },
+        label = when (state.multiframeAlgorithm) {
+            com.rawr.camera.settings.model.MultiframeMergeAlgorithm.HdrPlusQuality -> "HDR+ Q"
+            com.rawr.camera.settings.model.MultiframeMergeAlgorithm.Rexture -> "REXTURE"
+        },
+        active = state.experimentalMultiframeEnabled,
+        testTag = CaptureTestTags.COMPACT_MULTIFRAME,
+        contentDescription = if (state.experimentalMultiframeEnabled) {
+            "Multiframe on. Tap to turn off. Long press for settings."
+        } else {
+            "Multiframe off. Tap to turn on. Long press for settings."
+        },
+        onClick = { dispatch(ToggleMultiframe) },
+        onLongClick = onOpenSettings,
+        onLongClickLabel = "Multiframe settings",
+        modifier = modifier
+    )
+}
+
+@Composable
+internal fun FilmSimAction(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier
+) {
+    CaptureActionKey(
+        icon = Icons.Outlined.MovieFilter.takeUnless { state.captureLayout == CaptureControlLayout.Prototype },
+        label = "FILM",
+        active = state.filmSimEnabled,
+        testTag = CaptureTestTags.COMPACT_FILMSIM,
+        contentDescription = if (state.filmSimEnabled) {
+            "Film simulation on. Tap to turn off. Long press for settings."
+        } else {
+            "Film simulation off. Tap to turn on. Long press for settings."
+        },
+        onClick = { dispatch(ToggleFilmSim) },
+        onLongClick = onOpenSettings,
+        onLongClickLabel = "Film simulation settings",
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -383,14 +406,21 @@ internal fun ModeSelectorStrip(
     }
 }
 
+private val ShutterFace = Brush.verticalGradient(listOf(Color(0xFFADB5B4), Color(0xFFD2D6CE)))
+private val ShutterFaceEdge = Brush.verticalGradient(
+    listOf(Color.White.copy(alpha = .27f), Color.Black.copy(alpha = .18f))
+)
+
 @Composable
 internal fun Shutter(
     dispatch: CaptureDispatch,
     modifier: Modifier,
     countingDown: Boolean = false,
-    longExposure: LongExposureUiState = LongExposureUiState()
+    longExposure: LongExposureUiState = LongExposureUiState(),
+    prototype: Boolean = false
 ) {
     val haptics = LocalCaptureHaptics.current
+    val visualDiameter = if (prototype) PrototypeShutterDiameter else CaptureDimens.ShutterOuter
     // The ring runs from the press over queue + exposure + readout: the HAL
     // can report capture start a full exposure late, so waiting for it would
     // show a spinner through the whole exposure and flash the ring.
@@ -419,14 +449,14 @@ internal fun Shutter(
     )
     Box(
         modifier
-            .size(CaptureDimens.ShutterOuter)
+            .size(if (prototype) PrototypeShutterTouchSize else CaptureDimens.ShutterOuter)
             .testTag(CaptureTestTags.SHUTTER)
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
                 alpha = pressAlpha
             }
-            .border(2.dp, Color.White.copy(alpha = .86f), CircleShape)
+            .then(if (prototype) Modifier else Modifier.border(2.dp, Color.White.copy(alpha = .86f), CircleShape))
             .semantics {
                 role = Role.Button
                 contentDescription = if (countingDown) "Cancel self timer" else "Shutter"
@@ -449,10 +479,19 @@ internal fun Shutter(
             },
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            Modifier.size(CaptureDimens.ShutterInner)
-                .background(Color(0xFFF5F5F5).copy(alpha = if (exposing) .35f else 1f), CircleShape)
-        )
+        if (prototype) {
+            Box(
+                Modifier.size(visualDiameter - 2.dp)
+                    .graphicsLayer { alpha = if (exposing) .35f else 1f }
+                    .background(ShutterFace, CircleShape)
+                    .border(.75.dp, ShutterFaceEdge, CircleShape)
+            )
+        } else {
+            Box(
+                Modifier.size(CaptureDimens.ShutterInner)
+                    .background(Color(0xFFF5F5F5).copy(alpha = if (exposing) .35f else 1f), CircleShape)
+            )
+        }
         if (exposing) {
             // Pending sensor start and very short waits (full-size switch at the
             // viewfinder exposure) use an indeterminate arc; real deferred
@@ -465,7 +504,7 @@ internal fun Shutter(
                     animationSpec = infiniteRepeatable(tween(durationMillis = 900, easing = LinearEasing)),
                     label = "shutterWaitAngle"
                 )
-                androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                androidx.compose.foundation.Canvas(Modifier.size(visualDiameter)) {
                     val stroke = 4.dp.toPx()
                     drawArc(
                         color = Color.White,
@@ -478,7 +517,7 @@ internal fun Shutter(
                 )
                 }
             } else {
-                androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                androidx.compose.foundation.Canvas(Modifier.size(visualDiameter)) {
                     val stroke = 4.dp.toPx()
                     drawArc(
                         color = Color.White,
@@ -496,7 +535,15 @@ internal fun Shutter(
 }
 
 @Composable
-internal fun Thumbnail(state: CaptureUiState, imageUri: Uri?, onClick: () -> Unit, modifier: Modifier, onLongClick: () -> Unit = {}) {
+internal fun Thumbnail(
+    state: CaptureUiState,
+    imageUri: Uri?,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    onLongClick: () -> Unit = {},
+    prototype: Boolean = false,
+    enabled: Boolean = true
+) {
     val context = LocalContext.current
     var thumbnail by remember(imageUri) { mutableStateOf<android.graphics.Bitmap?>(null) }
     LaunchedEffect(imageUri) {
@@ -512,7 +559,8 @@ internal fun Thumbnail(state: CaptureUiState, imageUri: Uri?, onClick: () -> Uni
                 }
             }
     }
-    val shape = RoundedCornerShape(12.dp)
+    val corner = if (prototype) PrototypeUtilityCorner else CaptureDimens.ThumbnailCorner
+    val shape = RoundedCornerShape(corner)
     // Layout-stable loader: the outer Box is always exactly Thumbnail size.
     // Processing/failed states only change border drawing + semantics, never
     // add/remove measured children, so the MERGED pill and shutter row can't shift.
@@ -535,6 +583,7 @@ internal fun Thumbnail(state: CaptureUiState, imageUri: Uri?, onClick: () -> Uni
             state.pendingCaptures.any {
                 it.phase == CaptureSavePhase.DngSaved || it.phase == CaptureSavePhase.JpegSaved
             }
+    val showFrame = imageUri != null || isProcessing || hasFailed || isSaved
     // Smooth state transitions: border color/width animate, glow overlays crossfade.
     val borderColor by animateColorAsState(
         targetValue =
@@ -542,7 +591,8 @@ internal fun Thumbnail(state: CaptureUiState, imageUri: Uri?, onClick: () -> Uni
                 hasFailed -> CaptureColors.Danger
                 isSaved -> CaptureColors.Success
                 isProcessing -> CaptureColors.Line.copy(alpha = .35f)
-                else -> CaptureColors.Line
+                !prototype || showFrame -> CaptureColors.Line
+                else -> Color.Transparent
             },
         animationSpec = tween<Color>(durationMillis = 250),
         label = "thumbnailBorderColor"
@@ -554,7 +604,7 @@ internal fun Thumbnail(state: CaptureUiState, imageUri: Uri?, onClick: () -> Uni
     )
 
     Box(
-        modifier.size(CaptureDimens.Thumbnail),
+        modifier.size(if (prototype) PrototypeUtilitySize else CaptureDimens.Thumbnail),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -562,9 +612,9 @@ internal fun Thumbnail(state: CaptureUiState, imageUri: Uri?, onClick: () -> Uni
                 .fillMaxSize()
                 .testTag(CaptureTestTags.THUMBNAIL)
                 .clip(shape)
-                .background(Color(0xFF65717A), shape)
+                .background(if (prototype) CaptureColors.ActionKey else Color(0xFF65717A), shape)
                 .border(width = borderWidth, color = borderColor, shape = shape)
-                .captureCombinedClickable(shape = shape, onClick = { if (imageUri != null) onClick() }, onLongClickLabel = "Open Renderer", onLongClick = onLongClick)
+                .captureCombinedClickable(shape = shape, enabled = enabled, onClick = { if (imageUri != null) onClick() }, onLongClickLabel = "Open Renderer", onLongClick = onLongClick)
                 .semantics {
                     role = Role.Button
                     contentDescription =
@@ -575,14 +625,23 @@ internal fun Thumbnail(state: CaptureUiState, imageUri: Uri?, onClick: () -> Uni
                             imageUri != null -> "Open last image"
                             else -> "No captured image yet"
                         }
-                }
+                },
+            contentAlignment = Alignment.Center
         ) {
-            thumbnail?.let { bitmap ->
+            val bitmap = thumbnail
+            if (bitmap != null) {
                 Image(
                     bitmap = bitmap.asImageBitmap(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
+                )
+            } else if (prototype) {
+                Icon(
+                    Icons.Rounded.GalleryIcon,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = .62f),
+                    modifier = Modifier.size(21.dp)
                 )
             }
         }
@@ -592,7 +651,7 @@ internal fun Thumbnail(state: CaptureUiState, imageUri: Uri?, onClick: () -> Uni
             exit = fadeOut(tween(300)),
             modifier = Modifier.fillMaxSize()
         ) {
-            ThumbnailProcessingGlow()
+            ThumbnailProcessingGlow(corner)
         }
         AnimatedVisibility(
             visible = isSaved,
@@ -600,7 +659,7 @@ internal fun Thumbnail(state: CaptureUiState, imageUri: Uri?, onClick: () -> Uni
             exit = fadeOut(tween(300)),
             modifier = Modifier.fillMaxSize()
         ) {
-            ThumbnailSuccessGlow()
+            ThumbnailSuccessGlow(corner)
         }
     }
 }
@@ -613,7 +672,7 @@ internal fun Thumbnail(state: CaptureUiState, imageUri: Uri?, onClick: () -> Uni
  * surrounding controls.
  */
 @Composable
-private fun ThumbnailProcessingGlow() {
+private fun ThumbnailProcessingGlow(cornerRadius: Dp) {
     val transition = rememberInfiniteTransition(label = "thumbnailProcessing")
     // Phase target is set per-frame from the measured perimeter (see below),
     // so seed the animation with a 0..1 progress and scale it in draw.
@@ -629,7 +688,7 @@ private fun ThumbnailProcessingGlow() {
             .testTag(CaptureTestTags.THUMBNAIL_PROCESSING)
             .drawBehind {
                 // Must match the Thumbnail clip shape above.
-                val corner = 12.dp.toPx()
+                val corner = cornerRadius.toPx()
                 val rect = Rect(Offset.Zero, size)
                 val path = Path().apply { addRoundRect(RoundRect(rect, CornerRadius(corner, corner))) }
                 // Exact outline length so the traveling segment loops seamlessly.
@@ -674,23 +733,22 @@ private fun ThumbnailProcessingGlow() {
  * the call site, so processing -> saved -> idle reads as one smooth transition.
  */
 @Composable
-private fun ThumbnailSuccessGlow() {
+private fun ThumbnailSuccessGlow(cornerRadius: Dp) {
     Box(
         Modifier
             .fillMaxSize()
             .testTag(CaptureTestTags.THUMBNAIL_SUCCESS)
             .drawBehind {
                 // Must match the Thumbnail clip shape above.
-                val corner = 12.dp.toPx()
-                val cornerRadius = CornerRadius(corner, corner)
+                val radius = CornerRadius(cornerRadius.toPx())
                 drawRoundRect(
                     color = CaptureColors.Success.copy(alpha = .22f),
-                    cornerRadius = cornerRadius,
+                    cornerRadius = radius,
                     style = Stroke(width = 5.dp.toPx())
                 )
                 drawRoundRect(
                     color = CaptureColors.Success,
-                    cornerRadius = cornerRadius,
+                    cornerRadius = radius,
                     style = Stroke(width = 2.dp.toPx())
                 )
             }

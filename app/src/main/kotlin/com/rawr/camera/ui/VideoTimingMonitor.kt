@@ -1,6 +1,5 @@
 package com.rawr.camera.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,17 +13,16 @@ import androidx.compose.ui.unit.dp
 
 /** Recording metrics in the same fixed-height, labeled format as the EV monitor. */
 @Composable
-internal fun VideoTimingMonitor(state: VideoControlState) {
+internal fun VideoTimingMonitor(state: VideoControlState, showAudioMeter: Boolean = true) {
     val timing = state.timing
     Row(
         Modifier.fillMaxWidth()
             .testTag(CaptureTestTags.VIDEO_TIMING_MONITOR)
-            .background(CaptureColors.Surface)
             .height(CaptureDimens.MonitorHeight),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AudioMeter(state.audio, recording = state.recording)
+        if (showAudioMeter) AudioMeter(state.audio, recording = state.recording)
         MonitorMetric("FPS", timing?.let { "${state.fps}/${"%.1f".format(it.actualFps)}" } ?: "${state.fps}/—")
         MonitorMetric("DROP", timing?.let { t -> t.dropReason?.let { "${t.dropped}·$it" } ?: "${t.dropped}" } ?: "—",
             valueColor = if (timing != null && timing.dropped > 0) CaptureColors.Danger else Color.White)

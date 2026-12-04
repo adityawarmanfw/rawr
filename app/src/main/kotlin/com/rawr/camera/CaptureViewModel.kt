@@ -265,6 +265,14 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         settingsEditor.update { c ->
             val video = c.isVideo
             when (event) {
+                is CaptureQuickEvent.PreferLensVariant -> {
+                    val capabilities = controller.state.value.capabilities
+                    val group = com.rawr.camera.model.physicalLensGroups(capabilities.lenses)
+                        .firstOrNull { group -> group.lenses.any { it.id == event.lensId } }
+                    if (group == null || capabilities.cameraProfileId.isBlank()) c
+                    else c.copy(prototypeLensVariants = c.prototypeLensVariants +
+                        (group.preferenceKey(capabilities.cameraProfileId) to event.lensId))
+                }
                 is CaptureQuickEvent.SelectDcp -> if (controller.state.value.selectedLensId != event.lensId) c else
                     c.copy(lensProfiles = c.effectiveLensProfiles(DeviceLensDefaults.lenses).map { lens ->
                         if (lens.name == event.lensId) lens.image { selectDcp(event.file) } else lens

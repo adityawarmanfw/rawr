@@ -391,7 +391,12 @@ private const val MF_RAIL_ANCHOR_SNAP = .015f
  * distance and applies deltas, so there is no jump to the finger position.
  */
 @Composable
-private fun MfExposureScrub(state: CaptureUiState, dispatch: CaptureDispatch, modifier: Modifier = Modifier) {
+internal fun MfExposureScrub(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    modifier: Modifier = Modifier,
+    prototype: Boolean = false
+) {
     val haptics = LocalCaptureHaptics.current
     val capability = state.capabilities.manualFocus
     // The rail stays interactive outside MF: touching it auto-enters MF
@@ -454,10 +459,7 @@ private fun MfExposureScrub(state: CaptureUiState, dispatch: CaptureDispatch, mo
             .height(CaptureDimens.ExposureControlHeight)
             .testTag(CaptureTestTags.FOCUS_SCRUB)
             .clip(RoundedCornerShape(CaptureDimens.ExposureCornerRadius))
-            .captureControlSurface(
-                shape = RoundedCornerShape(CaptureDimens.ExposureCornerRadius),
-                textureStrength = .9f
-            )
+            .captureRulerSurface(prototype)
             .then(if (interactive) Modifier else Modifier.graphicsLayer(alpha = .45f))
             .then(
                 if (interactive) {
@@ -534,7 +536,8 @@ private fun MfExposureScrub(state: CaptureUiState, dispatch: CaptureDispatch, mo
             atMinimum = mf <= capability.minNormalized + 1e-6f,
             atMaximum = mf >= capability.maxNormalized - 1e-6f,
             trackOffsetPx = renderedTrackOffsetPx,
-            modifier = Modifier.matchParentSize()
+            modifier = Modifier.matchParentSize(),
+            prototype = prototype
         )
     }
 }

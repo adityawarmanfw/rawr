@@ -28,10 +28,8 @@ typealias VideoControlState = com.rawr.camera.model.VideoControlState
 typealias VideoTimingState = com.rawr.camera.model.VideoTimingState
 
 /**
- * Record shutter at exactly the photo shutter size ([CaptureDimens.ShutterOuter]):
- * red ring + red dot idle, red ring + white STOP square while recording. The
- * running timer lives in the slot-top overlay ([VideoRecordTimer]), never in
- * this row, so photo/video rows measure identically.
+ * Record button shares its size with the photo shutter. The running timer lives
+ * in the slot-top overlay ([VideoRecordTimer]), so both rows measure identically.
  */
 @Composable
 internal fun VideoRecordButton(
@@ -39,13 +37,19 @@ internal fun VideoRecordButton(
     orientation: Orientation,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    countingDown: Boolean = false
+    countingDown: Boolean = false,
+    prototype: Boolean = false
 ) {
     val haptics = LocalCaptureHaptics.current
-    val ring = if (state.busy) CaptureColors.Muted else CaptureColors.Danger
+    val visualDiameter = if (prototype) PrototypeShutterDiameter else CaptureDimens.ShutterOuter
+    val ring = when {
+        state.busy -> CaptureColors.Muted
+        prototype && !state.recording -> CaptureColors.RecordIdle
+        else -> CaptureColors.Danger
+    }
     Box(
         modifier
-            .size(CaptureDimens.ShutterOuter)
+            .size(if (prototype) PrototypeShutterTouchSize else CaptureDimens.ShutterOuter)
             .testTag(CaptureTestTags.VIDEO_RECORD)
             .captureClickable(shape = CircleShape, enabled = !state.busy, onClick = {
                 haptics.capture()
@@ -62,7 +66,9 @@ internal fun VideoRecordButton(
         contentAlignment = Alignment.Center
     ) {
         Box(
-            Modifier.size(CaptureDimens.ShutterOuter).border(2.dp, ring, CircleShape),
+            Modifier.size(visualDiameter)
+                .then(if (prototype) Modifier.background(CaptureColors.ActionKey, CircleShape) else Modifier)
+                .border(2.dp, ring, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             if (state.recording) {
@@ -72,7 +78,8 @@ internal fun VideoRecordButton(
                 )
             } else {
                 Box(
-                    Modifier.size(CaptureDimens.ShutterInner).background(ring, CircleShape)
+                    Modifier.size(if (prototype) visualDiameter - 10.dp else CaptureDimens.ShutterInner)
+                        .background(ring, CircleShape)
                 )
             }
         }
@@ -89,7 +96,8 @@ internal fun VideoRecordTimer(
     status: String,
     dropped: Long?,
     orientation: Orientation,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showDropCount: Boolean = true
 ) {
     Row(
         modifier
@@ -99,7 +107,7 @@ internal fun VideoRecordTimer(
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
+        if (showDropCount) Text(
             dropped?.let { "DROP $it" } ?: "DROP —",
             color = CaptureColors.Danger,
             fontFamily = CaptureMono,

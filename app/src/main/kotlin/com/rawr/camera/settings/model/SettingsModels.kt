@@ -573,6 +573,7 @@ data class SettingsValues(
     val lensProfiles: List<LensProfile>? = null,
     /** Lens in use when the app last switched lenses; null = the profile's first lens. Shared by photo and video. */
     val lastLensId: String? = null,
+    val prototypeLensVariants: Map<String, String> = emptyMap(),
     val antiFlicker: AntiFlicker = AntiFlicker.Auto,
     val exposureStep: ExposureStep = ExposureStep.Third,
     val highlightProtection: HighlightProtection = HighlightProtection.High,

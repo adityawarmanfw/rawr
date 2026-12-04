@@ -1,6 +1,11 @@
 package com.rawr.camera.model
 
-data class LensCapability(val id: String, val displayName: String) {
+data class LensCapability(
+    val id: String,
+    val displayName: String,
+    val cameraId: String = "",
+    val physicalCameraId: String = ""
+) {
     init {
         require(id.isNotBlank()) { "Lens id must not be blank" }
         require(displayName.isNotBlank()) { "Lens display name must not be blank" }
@@ -81,7 +86,8 @@ data class CameraCapabilities(
     /** The lens's camera session never delivered a frame and recovery gave up. */
     val lensUnavailable: Boolean = false,
     /** Why the last lens profile was refused (the previous one stays in force); empty when none. */
-    val profileError: String = ""
+    val profileError: String = "",
+    val cameraProfileId: String = ""
 ) {
     init {
         require(lenses.isNotEmpty()) { "A usable camera capability snapshot must contain at least one lens" }

@@ -23,6 +23,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import org.json.JSONObject
 import com.rawr.camera.model.CaptureControlLayout
 import com.rawr.camera.model.ControlSurfaceStyle
 import com.rawr.camera.model.ImageToneState
@@ -563,6 +564,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
             userLutProfiles = LutProfileCodec.decode(p[Keys.userLutProfiles]),
             lensProfiles = LensProfileCodec.decode(p[Keys.lensProfiles])?.takeIf { it.isNotEmpty() },
             lastLensId = p[Keys.lastLensId]?.takeIf { it.isNotBlank() },
+            prototypeLensVariants = decodeLensVariants(p[Keys.prototypeLensVariants]),
             rawrBaseTone = rawrBaseTone,
             pipelineDiagnosticsEnabled = p[Keys.pipelineDiagnosticsEnabled] ?: d.pipelineDiagnosticsEnabled,
             experimentalZeroCopyEnabled = p[Keys.experimentalZeroCopyEnabled] ?: d.experimentalZeroCopyEnabled,
@@ -772,6 +774,8 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         if (lensProfiles == null) p.remove(Keys.lensProfiles) else p[Keys.lensProfiles] = LensProfileCodec.encode(lensProfiles)
         val lastLensId = v.lastLensId
         if (lastLensId == null) p.remove(Keys.lastLensId) else p[Keys.lastLensId] = lastLensId
+        if (v.prototypeLensVariants.isEmpty()) p.remove(Keys.prototypeLensVariants)
+        else p[Keys.prototypeLensVariants] = JSONObject(v.prototypeLensVariants).toString()
         p[Keys.rawrToneRenderExposure] = v.rawrBaseTone.renderExposure
         p[Keys.rawrToneBlacks] = v.rawrBaseTone.blacks
         p[Keys.rawrToneShadows] = v.rawrBaseTone.shadows
@@ -901,6 +905,16 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
 
     private inline fun <reified T : Enum<T>> enumOrDefault(raw: String?, default: T): T =
         raw?.let { value -> enumValues<T>().firstOrNull { it.name == value } } ?: default
+
+    private fun decodeLensVariants(raw: String?): Map<String, String> {
+        val variants = raw?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return emptyMap()
+        return buildMap {
+            for (key in variants.keys()) {
+                val id = variants.opt(key) as? String ?: continue
+                if (key.isNotBlank() && id.isNotBlank()) put(key, id)
+            }
+        }
+    }
 
     private fun decodeArmedOverlays(p: Preferences, default: Set<OverlayMode>): Set<OverlayMode> {
         val raw = p[Keys.armedOverlays]
@@ -1043,6 +1057,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         val bundledDcpVersion = intPreferencesKey("bundled_dcp_version")
         val lensProfiles = stringPreferencesKey("lens_profiles")
         val lastLensId = stringPreferencesKey("last_lens_id")
+        val prototypeLensVariants = stringPreferencesKey("prototype_lens_variants")
         val rawrToneRenderExposure = floatPreferencesKey("profile_tone_rawr_render_exposure")
         val rawrToneBlacks = floatPreferencesKey("profile_tone_rawr_blacks")
         val rawrToneShadows = floatPreferencesKey("profile_tone_rawr_shadows")

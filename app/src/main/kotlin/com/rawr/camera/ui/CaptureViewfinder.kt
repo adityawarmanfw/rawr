@@ -50,9 +50,14 @@ internal fun CaptureViewfinder(
     filmQuick: FilmSimQuickState? = null,
     onFilmEvent: (CaptureFilmEvent) -> Unit = {},
     quick: ViewfinderQuickState = ViewfinderQuickState(),
-    onQuickEvent: (CaptureQuickEvent) -> Unit = {}
+    onQuickEvent: (CaptureQuickEvent) -> Unit = {},
+    showControls: Boolean = true,
+    onCompactScrub: ((PrototypeRulerPanel) -> Unit)? = null,
+    onPullProgress: ((Float?) -> Unit)? = null,
+    onPullDown: (() -> Unit)? = null
 ) {
     val haptics = LocalCaptureHaptics.current
+    val prototype = state.captureLayout == CaptureControlLayout.Prototype
     Box(
         modifier
             .background(Color(0xFF263039))
@@ -71,7 +76,7 @@ internal fun CaptureViewfinder(
         // Focus selector swaps the bottom slot to focus controls instead of
         // overlaying them. Monitor/render/white-balance palettes remain modal.
         val focusOnly =
-            state.focus.selectorOpen && !state.monitorPanelOpen &&
+            showControls && state.focus.selectorOpen && !state.monitorPanelOpen &&
                 !state.whiteBalancePanelOpen
         val modalOpen = state.monitorPanelOpen || state.whiteBalancePanelOpen
         // The rail shares the right edge with the compact scopes; keep it below them.
@@ -113,6 +118,10 @@ internal fun CaptureViewfinder(
                         Modifier
                     }
                 )
+                .then(
+                    if (!popupOpen && onPullDown != null) Modifier.prototypeVerticalSwipe(true, onPullProgress, onPullDown)
+                    else Modifier
+                )
         )
 
         ScopeLayer(state, dispatch, preview)
@@ -131,7 +140,7 @@ internal fun CaptureViewfinder(
             controlFrameModifier
                 .then(if (focusOnly) Modifier.zIndex(21f) else Modifier)
         ) {
-            ViewfinderBottomSlot(
+            if (showControls) ViewfinderBottomSlot(
                 state = state,
                 dispatch = dispatch,
                 renderProfiles = renderProfiles,
@@ -150,7 +159,8 @@ internal fun CaptureViewfinder(
                 onFilmEvent = onFilmEvent,
                 quick = quick,
                 onQuickEvent = onQuickEvent,
-                railTopLimit = railTopLimit
+                railTopLimit = railTopLimit,
+                onCompactScrub = onCompactScrub
             )
         }
 
@@ -181,12 +191,18 @@ internal fun CaptureViewfinder(
             // Palettes share the photo control frame, even when the video preview
             // bleeds below it. Keep the wrapper above the full-preview dismiss scrim.
             Box(controlFrameModifier.zIndex(21f)) {
-                val paletteModifier = Modifier.topBarPaletteModifier(state, this)
-                if (state.monitorPanelOpen) {
-                    MonitorPanel(state, dispatch, paletteModifier)
-                }
-                if (state.whiteBalancePanelOpen) {
-                    WhiteBalancePanel(state, dispatch, paletteModifier)
+                if (prototype) {
+                    val paletteModifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(horizontal = 10.dp, vertical = 10.dp).widthIn(max = 380.dp).fillMaxWidth()
+                    if (state.monitorPanelOpen) {
+                        PrototypeMonitoringPanel(state, dispatch, { dispatch(ToggleMonitorPanel) }, paletteModifier)
+                    } else {
+                        PrototypeWhiteBalancePanel(state, dispatch, { dispatch(ToggleWhiteBalancePanel) }, paletteModifier)
+                    }
+                } else {
+                    val paletteModifier = Modifier.topBarPaletteModifier(state, this)
+                    if (state.monitorPanelOpen) MonitorPanel(state, dispatch, paletteModifier)
+                    if (state.whiteBalancePanelOpen) WhiteBalancePanel(state, dispatch, paletteModifier)
                 }
             }
         }
@@ -244,7 +260,8 @@ internal fun ViewfinderBottomSlot(
     onFilmEvent: (CaptureFilmEvent) -> Unit = {},
     quick: ViewfinderQuickState = ViewfinderQuickState(),
     onQuickEvent: (CaptureQuickEvent) -> Unit = {},
-    railTopLimit: Dp = 0.dp
+    railTopLimit: Dp = 0.dp,
+    onCompactScrub: ((PrototypeRulerPanel) -> Unit)? = null
 ) {
     Column(
         modifier,
@@ -255,7 +272,7 @@ internal fun ViewfinderBottomSlot(
             // rails + AMSI/SHD-HL are hidden and replaced by focus mode
             // buttons + MF rail. Same slot, same heights, no overlay.
             FocusBottomControls(state, dispatch, Modifier.fillMaxWidth())
-        } else if (forceCompact || state.captureLayout == CaptureControlLayout.Compact) {
+        } else if (forceCompact || state.captureLayout != CaptureControlLayout.Classic) {
             // V2: bare WB/SS/ISO/EV strip floats over the preview bottom
             // (scrimmed for legibility). Focus selector still swaps in
             // FocusBottomControls; scopes/overlays/targets are untouched.
@@ -270,7 +287,8 @@ internal fun ViewfinderBottomSlot(
                 onFilmEvent = onFilmEvent,
                 quick = quick,
                 onQuickEvent = onQuickEvent,
-                railTopLimit = railTopLimit
+                railTopLimit = railTopLimit,
+                onScrub = onCompactScrub
             )
         } else {
             QuickControlsRow(state, dispatch)

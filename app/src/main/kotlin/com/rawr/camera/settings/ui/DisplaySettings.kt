@@ -74,7 +74,7 @@ internal fun MonitoringSettings(state: SettingsUiState, dispatch: SettingsDispat
 @Composable
 internal fun ControlStyleSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
     val haptics = LocalSettingsHaptics.current
-    SettingsPageContainer {
+    SettingsPageContainer(testTag = SettingsTestTags.sectionRoot("ControlStyle")) {
         SettingsGroup(
             title = "Capture Layout",
             description = "Classic keeps SS/ISO/EV sliders in the viewfinder. Compact moves WB/SS/ISO/EV to scrubbable buttons by the shutter, with multiframe and film sim pills."
@@ -94,6 +94,16 @@ internal fun ControlStyleSettings(state: SettingsUiState, dispatch: SettingsDisp
                 onClick = {
                     haptics.detent()
                     dispatch.invoke(SetCaptureControlLayout(CaptureControlLayout.Compact))
+                }
+            )
+            SettingDivider()
+            SettingsSelectionRow(
+                title = "Prototype",
+                selected = state.values.captureControlLayout == CaptureControlLayout.Prototype,
+                testTag = SettingsTestTags.row("ControlStyle", "prototype"),
+                onClick = {
+                    haptics.detent()
+                    dispatch.invoke(SetCaptureControlLayout(CaptureControlLayout.Prototype))
                 }
             )
         }

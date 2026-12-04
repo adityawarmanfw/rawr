@@ -307,7 +307,9 @@ struct NativeCameraController::Impl final : CameraEventSink {
     void publishProfileLocked() {
         control.capabilities.cameraProfileId = profile.id;
         control.capabilities.profileLenses.clear();
-        for (const auto& lens : profile.lenses) control.capabilities.profileLenses.emplace_back(lens.lensId, lens.lensId);
+        for (const auto& lens : profile.lenses) {
+            control.capabilities.profileLenses.push_back({lens.lensId, lens.lensId, lens.cameraId, lens.physicalCameraId});
+        }
     }
 
     // Replaces the lens profile. Restarts the camera only when the running

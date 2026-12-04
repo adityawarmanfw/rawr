@@ -387,8 +387,8 @@ internal fun CompactParamShell(
 }
 
 @Composable
-internal fun CompactSidePill(
-    icon: ImageVector,
+internal fun CaptureActionKey(
+    icon: ImageVector?,
     label: String,
     active: Boolean,
     testTag: String,
@@ -399,13 +399,15 @@ internal fun CompactSidePill(
     onLongClickLabel: String? = null
 ) {
     val haptics = LocalCaptureHaptics.current
-    val contentColor = if (active) CaptureColors.Accent else Color.White.copy(alpha = .55f)
-    // Bare toggle styling (mirrors LensSelector): icon + label only, no card.
-    // Generous invisible touch target retained.
+    val contentColor = if (icon == null) {
+        if (active) Color.White else Color.White.copy(alpha = .66f)
+    } else {
+        if (active) CaptureColors.Accent else Color.White.copy(alpha = .55f)
+    }
     Box(
         modifier
-            .widthIn(min = CaptureDimens.CompactPillMinWidth)
-            .height(CaptureDimens.CompactPillHeight)
+            .widthIn(min = if (icon == null) 48.dp else CaptureDimens.CompactPillMinWidth)
+            .height(if (icon == null) 46.dp else CaptureDimens.CompactPillHeight)
             .testTag(testTag)
             .captureCombinedClickable(
                 shape = CapturePillRippleShape,
@@ -434,21 +436,31 @@ internal fun CompactSidePill(
             },
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        ) {
-            Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(20.dp))
+        if (icon == null) {
             Text(
                 label,
                 color = contentColor,
-                fontFamily = CaptureMono,
-                fontWeight = FontWeight.Bold,
-                fontSize = 7.sp,
-                letterSpacing = .5.sp,
-                maxLines = 1
+                style = CaptureActionLabelStyle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
+        } else {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(20.dp))
+                Text(
+                    label,
+                    color = contentColor,
+                    fontFamily = CaptureMono,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 7.sp,
+                    letterSpacing = .5.sp,
+                    maxLines = 1
+                )
+            }
         }
     }
 }

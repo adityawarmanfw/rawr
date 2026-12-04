@@ -192,7 +192,7 @@ data class CaptureUiState(
     val thumbnailRevision: Int = 0,
     val captureFlash: Boolean = false,
     val controlSurfaceStyle: ControlSurfaceStyle = ControlSurfaceStyle.Basic,
-    /** V1 rails vs V2 compact buttons. Presentation-only; persisted via settings. */
+    /** Presentation-only arrangement persisted via settings. */
     val captureLayout: CaptureControlLayout = CaptureControlLayout.Compact,
     /** Self-timer delay; Off means immediate shutter. Persisted via settings. */
     val selfTimer: com.rawr.camera.settings.model.SelfTimer =
