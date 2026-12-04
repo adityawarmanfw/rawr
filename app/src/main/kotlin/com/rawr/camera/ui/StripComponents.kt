@@ -440,7 +440,7 @@ internal fun CaptureActionKey(
             Text(
                 label,
                 color = contentColor,
-                style = CaptureActionLabelStyle,
+                style = PrototypeLabelStyle.copy(fontSize = 11.sp, letterSpacing = .6.sp, fontFeatureSettings = null),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

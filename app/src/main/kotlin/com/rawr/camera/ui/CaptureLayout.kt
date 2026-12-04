@@ -43,6 +43,8 @@ import com.rawr.camera.model.physicalLensGroups
 import com.rawr.camera.video.VideoResolutionMode
 import kotlin.math.roundToInt
 
+private enum class PrototypeOverlay { QuickControls, LensPicker }
+
 /**
  * Single physical capture hierarchy for every device posture. The Activity remains
  * portrait-locked; orientation changes only content rotation, gesture interpretation,
@@ -81,21 +83,21 @@ internal fun PhysicalCaptureLayout(
     val selectedLensGroup = lensGroups.firstOrNull { group -> group.lenses.any { it.id == state.selectedLensId } }
     var showViewfinderControls by rememberSaveable(prototype) { mutableStateOf(false) }
     var prototypeRulers by rememberSaveable(prototype) { mutableStateOf(PrototypeRulerPanel.Exposure) }
-    var quickControlsOpen by remember { mutableStateOf(false) }
-    var lensPickerOpen by remember { mutableStateOf(false) }
+    var overlay by remember(prototype) { mutableStateOf<PrototypeOverlay?>(null) }
     var drawerHeightPx by remember { mutableIntStateOf(0) }
-    var pullDistance by remember { mutableStateOf<Float?>(null) }
+    var pullDistance by remember(prototype) { mutableStateOf<Float?>(null) }
+    val quickControlsOpen = overlay == PrototypeOverlay.QuickControls
+    val lensPickerOpen = overlay == PrototypeOverlay.LensPicker
+    val panelVisible = overlay != null
 
-    fun openPrototypePanel(lenses: Boolean) {
+    fun openPrototypePanel(panel: PrototypeOverlay) {
         dispatch(CloseTopBarPanels)
         dispatch(CloseFocusSelector)
-        lensPickerOpen = lenses
-        quickControlsOpen = !lenses
+        overlay = panel
     }
 
     fun closePrototypePanels() {
-        quickControlsOpen = false
-        lensPickerOpen = false
+        overlay = null
         pullDistance = null
     }
 
@@ -104,18 +106,16 @@ internal fun PhysicalCaptureLayout(
         dispatch(if (whiteBalance) ToggleWhiteBalancePanel else ToggleMonitorPanel)
     }
 
-    LaunchedEffect(prototype, videoLocked) {
-        if (!prototype) closePrototypePanels()
-        if (videoLocked) lensPickerOpen = false
+    LaunchedEffect(videoLocked) {
+        if (videoLocked && overlay == PrototypeOverlay.LensPicker) closePrototypePanels()
     }
-    BackHandler(prototype && (quickControlsOpen || lensPickerOpen || state.monitorPanelOpen || state.whiteBalancePanelOpen)) {
+    BackHandler(prototype && (panelVisible || state.monitorPanelOpen || state.whiteBalancePanelOpen)) {
         closePrototypePanels()
         dispatch(CloseTopBarPanels)
     }
 
     val drag = pullDistance
     val targetShift = when {
-        !prototype -> 0
         drag != null -> drag.roundToInt().coerceIn(0, drawerHeightPx)
         quickControlsOpen -> drawerHeightPx
         else -> 0
@@ -140,7 +140,7 @@ internal fun PhysicalCaptureLayout(
             CaptureTopBar(
                 state, dispatch, onOpenSettings, videoLocked = videoLocked,
                 onOpenPrototypeMonitoring = if (prototype) ({ openViewfinderPanel(whiteBalance = false) }) else null,
-                controlsEnabled = !quickControlsOpen && !lensPickerOpen
+                controlsEnabled = !panelVisible
             )
             if (!prototype) {
                 Box(Modifier.background(CaptureColors.Surface)) { monitor() }
@@ -148,8 +148,7 @@ internal fun PhysicalCaptureLayout(
             val body = Modifier.fillMaxWidth().weight(1f)
             Box(if (prototype) body.clipToBounds().background(Color.Black) else body) {
                 val contentPosition = if (prototype) Modifier.offset { IntOffset(0, drawerShift) } else Modifier
-                val panelVisible = quickControlsOpen || lensPickerOpen
-                val bodySemantics = if (prototype && panelVisible) Modifier.semantics { hideFromAccessibility() } else Modifier
+                val bodySemantics = if (panelVisible) Modifier.semantics { hideFromAccessibility() } else Modifier
                 Box(Modifier.fillMaxSize().then(contentPosition).then(bodySemantics)) {
                     CaptureViewfinder(
                         state = state,
@@ -169,8 +168,8 @@ internal fun PhysicalCaptureLayout(
                         showControls = !prototype || showViewfinderControls,
                         onCompactScrub = if (prototype) ({ prototypeRulers = it }) else null,
                         onPullProgress = if (prototype) ({ pullDistance = it }) else null,
-                        onPullDown = if (prototype && !quickControlsOpen && !lensPickerOpen) {
-                            { openPrototypePanel(lenses = false) }
+                        onPullDown = if (prototype && !panelVisible) {
+                            { openPrototypePanel(PrototypeOverlay.QuickControls) }
                         } else null
                     )
                     if (isVideo && videoControls.recording) {
@@ -210,8 +209,8 @@ internal fun PhysicalCaptureLayout(
                                 lensPickerOpen = lensPickerOpen,
                                 lensGroups = lensGroups,
                                 preferredLensVariants = quick.prototypeLensVariants,
-                                onOpenLensPicker = { openPrototypePanel(lenses = true) },
-                                onOpenQuickControls = { openPrototypePanel(lenses = false) },
+                                onOpenLensPicker = { openPrototypePanel(PrototypeOverlay.LensPicker) },
+                                onOpenQuickControls = { openPrototypePanel(PrototypeOverlay.QuickControls) },
                                 modifier = tray
                             )
                         } else {
@@ -236,7 +235,7 @@ internal fun PhysicalCaptureLayout(
                         }
                     }
                 }
-                if (prototype && (quickControlsOpen || lensPickerOpen || drawerShift > 0)) {
+                if (prototype && (panelVisible || drawerShift > 0)) {
                     Box(
                         Modifier.matchParentSize().background(Color.Black.copy(alpha = .28f))
                             .then(if (quickControlsOpen) Modifier.prototypeVerticalSwipe(false) { closePrototypePanels() } else Modifier)
@@ -268,7 +267,7 @@ internal fun PhysicalCaptureLayout(
                             .offset { IntOffset(0, drawerShift - drawerHeightPx) }
                     )
                 }
-                if (prototype && lensPickerOpen && !videoLocked && selectedLensGroup != null) {
+                if (lensPickerOpen && !videoLocked && selectedLensGroup != null) {
                     PrototypeLensPicker(
                         group = selectedLensGroup,
                         selectedLensId = state.selectedLensId,
@@ -285,25 +284,17 @@ internal fun PhysicalCaptureLayout(
                     )
                 }
             }
-            if (prototype) {
-                Box(Modifier.fillMaxWidth().height(CaptureDimens.MonitorHeight).background(Color.Black)) {
-                    if (isVideo && videoControls.recording) {
-                        VideoTimingMonitor(videoControls, showAudioMeter = false)
-                    } else {
-                        monitor()
-                    }
+            Box(
+                Modifier.fillMaxWidth().height(CaptureDimens.MonitorHeight)
+                    .background(if (prototype) Color.Black else CaptureColors.Surface)
+            ) {
+                when {
+                    isVideo && (!prototype || videoControls.recording) ->
+                        VideoTimingMonitor(videoControls, showAudioMeter = !prototype)
+                    prototype -> monitor()
                 }
-            } else {
-                if (isVideo) {
-                    Box(Modifier.background(CaptureColors.Surface)) { VideoTimingMonitor(videoControls) }
-                } else {
-                    Spacer(
-                        Modifier.fillMaxWidth().height(CaptureDimens.MonitorHeight)
-                            .background(CaptureColors.Surface)
-                    )
-                }
-                Spacer(Modifier.height(CaptureDimens.VideoMonitorBottomInset))
             }
+            if (!prototype) Spacer(Modifier.height(CaptureDimens.VideoMonitorBottomInset))
         }
     }
 }

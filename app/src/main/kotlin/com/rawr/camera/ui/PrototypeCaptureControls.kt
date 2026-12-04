@@ -408,7 +408,7 @@ internal fun PrototypeCaptureControls(
 private val TrailingNormal = Regex("""^(\d+(?:\.\d+)?[x×])\s+Normal$""", RegexOption.IGNORE_CASE)
 private val MagnificationX = Regex("""(?<=\d)x(?=\s|$)""", RegexOption.IGNORE_CASE)
 
-internal fun prototypeLensLabels(lenses: List<LensCapability>): Map<String, String> {
+private fun prototypeLensLabels(lenses: List<LensCapability>): Map<String, String> {
     val labels = lenses.associate { lens ->
         val compact = TrailingNormal.matchEntire(lens.displayName)?.groupValues?.get(1) ?: lens.displayName
         lens.id to compact.replace(MagnificationX, "×")

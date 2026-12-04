@@ -88,7 +88,6 @@ private fun ExposureScrub(
                     ExposureParameter.Ev -> CaptureTestTags.EXPOSURE_SCRUB_EV
                 }
             )
-            .clip(RoundedCornerShape(CaptureDimens.ExposureCornerRadius))
             .captureRulerSurface(prototype).then(
                 if (isEv && zeroEvId != null && zeroEvIndex != null) {
                     Modifier.pointerInput(capability, zeroEvId) {
@@ -179,9 +178,10 @@ private fun ExposureScrub(
 @Composable
 internal fun Modifier.captureRulerSurface(prototype: Boolean): Modifier {
     val shape = RoundedCornerShape(CaptureDimens.ExposureCornerRadius)
-    if (!prototype) return captureControlSurface(shape = shape, textureStrength = .9f)
+    val clipped = clip(shape)
+    if (!prototype) return clipped.captureControlSurface(shape = shape, textureStrength = .9f)
 
-    return background(Color.Black.copy(alpha = .31f), shape).drawWithCache {
+    return clipped.background(Color.Black.copy(alpha = .31f), shape).drawWithCache {
         val edge = Color(0xFF52585B)
         val fade = minOf(24.dp.toPx() / size.width, .5f)
         val brush = Brush.horizontalGradient(
@@ -284,12 +284,12 @@ internal fun ReferenceExposureRail(
 }
 
 @Composable
-internal fun ExposureRailMarks(
+private fun ExposureRailMarks(
     atMinimum: Boolean,
     atMaximum: Boolean,
     trackOffsetPx: Float,
     modifier: Modifier,
-    prototype: Boolean = false
+    prototype: Boolean
 ) {
     Canvas(modifier) {
         val inset = CaptureDimens.ExposureHorizontalInset.toPx()

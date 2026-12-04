@@ -583,7 +583,6 @@ internal fun Thumbnail(
             state.pendingCaptures.any {
                 it.phase == CaptureSavePhase.DngSaved || it.phase == CaptureSavePhase.JpegSaved
             }
-    val showFrame = imageUri != null || isProcessing || hasFailed || isSaved
     // Smooth state transitions: border color/width animate, glow overlays crossfade.
     val borderColor by animateColorAsState(
         targetValue =
@@ -591,7 +590,7 @@ internal fun Thumbnail(
                 hasFailed -> CaptureColors.Danger
                 isSaved -> CaptureColors.Success
                 isProcessing -> CaptureColors.Line.copy(alpha = .35f)
-                !prototype || showFrame -> CaptureColors.Line
+                !prototype || imageUri != null -> CaptureColors.Line
                 else -> Color.Transparent
             },
         animationSpec = tween<Color>(durationMillis = 250),

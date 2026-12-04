@@ -305,9 +305,7 @@ internal fun PrototypeWhiteBalancePanel(
             Modifier.fillMaxWidth().heightIn(max = 262.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            val modes = listOf(WhiteBalanceMode.Auto, WhiteBalanceMode.ManualTempTint) +
-                WhiteBalanceMode.entries.filter { it != WhiteBalanceMode.Auto && it in state.capabilities.supportedWhiteBalanceModes }
-            for (row in modes.chunked(2)) {
+            for (row in whiteBalanceChoices(state.capabilities.supportedWhiteBalanceModes).chunked(2)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     row.forEach { mode ->
                         PrototypeTile(

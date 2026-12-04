@@ -1,11 +1,8 @@
 package com.rawr.camera.ui
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 internal object CaptureColors {
     val Background = Color(0xFF020202)
@@ -33,7 +30,6 @@ internal object CaptureColors {
 internal object CaptureDimens {
     val TopBarHeight = 48.dp
     val MonitorHeight = 22.dp
-    val LensSelectorHeight = 32.dp
     val VideoControlsClassicHeight = 174.dp
     val CompactVideoControlsMinimumHeight = 170.dp
     val VideoMonitorBottomInset = 6.dp
@@ -94,10 +90,3 @@ internal object CaptureDimens {
 }
 
 internal val CaptureMono = FontFamily.Monospace
-
-internal val CaptureActionLabelStyle = TextStyle(
-    fontFamily = FontFamily.SansSerif,
-    fontWeight = FontWeight.Medium,
-    fontSize = 11.sp,
-    letterSpacing = .6.sp
-)

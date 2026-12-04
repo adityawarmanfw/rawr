@@ -71,7 +71,6 @@ internal fun CaptureTopBar(
                         description = "Video resolution ${state.videoResolution.label}. Tap to change.",
                         enabled = controlsEnabled && !videoLocked,
                         orientation = state.orientation,
-                        font = font,
                         rotateLabel = false,
                         onClick = {
                             haptics.selection()
@@ -87,7 +86,6 @@ internal fun CaptureTopBar(
                         description = "Video frame rate ${state.videoFps} fps. Tap to change.",
                         enabled = controlsEnabled && !videoLocked,
                         orientation = state.orientation,
-                        font = font,
                         onClick = {
                             haptics.selection()
                             dispatch(CycleVideoFps)
@@ -111,15 +109,6 @@ internal fun CaptureTopBar(
                         color = if (state.videoLogEnabled) CaptureColors.Accent else CaptureColors.Muted,
                         modifier = Modifier.uprightInLandscape(state.orientation))
                 }
-            }
-            TopBarSlot {
-                SelfTimerTopBarChoice(
-                    state = state,
-                    dispatch = dispatch,
-                    orientation = state.orientation,
-                    enabled = controlsEnabled,
-                    font = font
-                )
             }
         } else {
             TopBarSlot {
@@ -155,15 +144,9 @@ internal fun CaptureTopBar(
                     )
                 }
             }
-            TopBarSlot {
-                SelfTimerTopBarChoice(
-                    state = state,
-                    dispatch = dispatch,
-                    orientation = state.orientation,
-                    enabled = controlsEnabled,
-                    font = font
-                )
-            }
+        }
+        TopBarSlot {
+            SelfTimerTopBarChoice(state, dispatch, enabled = controlsEnabled, font = font)
         }
         if (!prototype) TopBarSlot {
             IconToggleButton(
@@ -255,7 +238,6 @@ private fun VideoTopBarChoice(
     enabled: Boolean,
     orientation: com.rawr.camera.model.Orientation,
     rotateLabel: Boolean = true,
-    font: androidx.compose.ui.text.font.FontFamily? = CaptureMono,
     onClick: () -> Unit
 ) {
     TextButton(
@@ -275,7 +257,7 @@ private fun VideoTopBarChoice(
             Text(
                 label,
                 color = if (enabled) CaptureColors.Accent else CaptureColors.Muted,
-                fontFamily = font,
+                fontFamily = CaptureMono,
                 fontSize = 8.sp,
                 lineHeight = 8.sp,
                 fontWeight = FontWeight.Bold,
@@ -295,9 +277,8 @@ private fun VideoTopBarChoice(
 private fun SelfTimerTopBarChoice(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
-    orientation: com.rawr.camera.model.Orientation,
-    enabled: Boolean = true,
-    font: androidx.compose.ui.text.font.FontFamily? = CaptureMono
+    enabled: Boolean,
+    font: androidx.compose.ui.text.font.FontFamily?
 ) {
     val haptics = LocalCaptureHaptics.current
     val remaining = state.selfTimerRemainingMs
@@ -328,7 +309,7 @@ private fun SelfTimerTopBarChoice(
                 if (armed) Icons.Outlined.Timer else Icons.Outlined.TimerOff,
                 contentDescription = null,
                 tint = if (armed) CaptureColors.Accent else CaptureColors.Muted,
-                modifier = Modifier.size(20.dp).uprightInLandscape(orientation)
+                modifier = Modifier.size(20.dp).uprightInLandscape(state.orientation)
             )
             Text(
                 label,
@@ -338,7 +319,7 @@ private fun SelfTimerTopBarChoice(
                 lineHeight = 8.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
-                modifier = Modifier.uprightInLandscape(orientation)
+                modifier = Modifier.uprightInLandscape(state.orientation)
             )
         }
     }

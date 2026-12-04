@@ -386,7 +386,7 @@ private const val MF_RAIL_ANCHOR_SNAP = .015f
 
 /**
  * Manual-focus rail using the exact same reference-rail visuals as the
- * EV/ISO/Shutter scrubs ([ReferenceExposureRail], [ExposureRailMarks]).
+ * EV/ISO/Shutter scrubs ([ReferenceExposureRail]).
  * Drag is continuous and relative: the gesture starts at the current lens
  * distance and applies deltas, so there is no jump to the finger position.
  */
@@ -458,7 +458,6 @@ internal fun MfExposureScrub(
         modifier
             .height(CaptureDimens.ExposureControlHeight)
             .testTag(CaptureTestTags.FOCUS_SCRUB)
-            .clip(RoundedCornerShape(CaptureDimens.ExposureCornerRadius))
             .captureRulerSurface(prototype)
             .then(if (interactive) Modifier else Modifier.graphicsLayer(alpha = .45f))
             .then(

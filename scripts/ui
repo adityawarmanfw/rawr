@@ -9,8 +9,6 @@ dump is enough to find, tap and check a control. Commands:
 
   ui state [-a]            visible tagged/labelled nodes (-a: every node of the app)
   ui tap <sel>             tap the centre of a node
-  ui hold <sel>            long-press the centre of a node
-  ui swipe <sel> <dir>     make a directional gesture inside a tagged node
   ui scroll <sel> [up|down|left|right]  scroll a tagged container (default down)
   ui text <sel>            print a node's text / description / flags
   ui wait <sel> [-g] [-t S]  wait until visible (-g: until gone), default 10 s
@@ -144,33 +142,6 @@ def cmd_tap(args):
     print(f"tap {args[0]} @{n.center[0]},{n.center[1]}")
 
 
-def cmd_hold(args):
-    n = require(dump(), args[0])
-    x, y = map(str, n.center)
-    adb("shell", "input", "swipe", x, y, x, y, "650")
-    print(f"hold {args[0]}")
-
-
-def swipe_in(node, direction):
-    left, top, right, bottom = node.bounds
-    x, y = node.center
-    if direction in ("left", "right"):
-        low, high = left + (right - left) // 4, left + (right - left) * 3 // 4
-        start, end = (high, low) if direction == "left" else (low, high)
-        adb("shell", "input", "swipe", str(start), str(y), str(end), str(y), "350")
-    else:
-        upper, lower = top + (bottom - top) // 4, top + (bottom - top) * 3 // 4
-        start, end = (lower, upper) if direction == "up" else (upper, lower)
-        adb("shell", "input", "swipe", str(x), str(start), str(x), str(end), "350")
-
-
-def cmd_swipe(args):
-    if len(args) != 2 or args[1] not in ("up", "down", "left", "right"):
-        raise UiError("swipe needs a selector and a direction (up, down, left, or right)")
-    swipe_in(require(dump(), args[0]), args[1])
-    print(f"swipe {args[0]} {args[1]}")
-
-
 def cmd_scroll(args):
     """Scroll a tagged container, deriving the gesture from its visible bounds."""
     if not args or (len(args) > 1 and args[1] not in ("up", "down", "left", "right")):
@@ -188,9 +159,18 @@ def cmd_scroll(args):
         if len(candidates) != 1:
             raise UiError(f"not uniquely scrollable: {args[0]}")
         n = candidates[0]
-    direction = args[1] if len(args) > 1 else "down"
-    swipe_in(n, {"up": "down", "down": "up"}.get(direction, direction))
-    print(f"scroll {args[0]} {direction}")
+    left, top, right, bottom = n.bounds
+    x = (left + right) // 2
+    upper, lower = top + (bottom - top) // 4, top + (bottom - top) * 3 // 4
+    start, end = (upper, lower) if len(args) > 1 and args[1] == "up" else (lower, upper)
+    if len(args) > 1 and args[1] in ("left", "right"):
+        y = (top + bottom) // 2
+        low, high = left + (right - left) // 4, left + (right - left) * 3 // 4
+        start, end = (high, low) if args[1] == "left" else (low, high)
+        adb("shell", "input", "swipe", str(start), str(y), str(end), str(y), "350")
+    else:
+        adb("shell", "input", "swipe", str(x), str(start), str(x), str(end), "350")
+    print(f"scroll {args[0]} {args[1] if len(args) > 1 else 'down'}")
 
 
 def cmd_text(args):
@@ -279,7 +259,7 @@ def cmd_audit(_):
     print(f"{len(bare)} clickable node(s) without a tag")
 
 
-COMMANDS = {"state": cmd_state, "tap": cmd_tap, "hold": cmd_hold, "swipe": cmd_swipe, "text": cmd_text, "scroll": cmd_scroll, "wait": cmd_wait, "open": cmd_open,
+COMMANDS = {"state": cmd_state, "tap": cmd_tap, "text": cmd_text, "scroll": cmd_scroll, "wait": cmd_wait, "open": cmd_open,
             "app": cmd_app, "stop": cmd_stop, "back": cmd_back, "home": cmd_home, "shot": cmd_shot, "audit": cmd_audit}
 
 
