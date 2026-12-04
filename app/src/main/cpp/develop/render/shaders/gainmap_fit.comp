@@ -20,7 +20,7 @@ layout(push_constant) uniform Params {
 shared uint localHistogram[766];
 const vec3 lumaWeights = vec3(.2126, .7152, .0722);
 
-ivec2 coord(uint i) { return ivec2(i % p.width, i / p.width); }
+ivec2 texelCoord(uint i) { return ivec2(i % p.width, i / p.width); }
 vec3 baseLinear(ivec2 xy) {
     uvec3 c = uvec3(round(imageLoad(baseImage, xy).rgb * 255.0));
     return vec3(linearSrgb[c.r], linearSrgb[c.g], linearSrgb[c.b]);
@@ -52,7 +52,7 @@ void accumulateHistogram(uint lane) {
     barrier();
     uint start = gl_WorkGroupID.x * 4096u;
     for (uint i = start + lane; i < min(start + 4096u, p.count); i += 128u) {
-        uvec3 c = uvec3(round(imageLoad(gainMap, coord(i)).rgb * 255.0));
+        uvec3 c = uvec3(round(imageLoad(gainMap, texelCoord(i)).rgb * 255.0));
         atomicAdd(localHistogram[c.r + c.g + c.b], 1u);
     }
     barrier();
@@ -84,7 +84,7 @@ void prepareRequantization(uint lane) {
 }
 
 void remapPixel(uint index) {
-    ivec2 xy = coord(index);
+    ivec2 xy = texelCoord(index);
     vec4 pixel = imageLoad(gainMap, xy);
     vec3 base = baseLinear(xy), gain;
     if (pass == 2) {
