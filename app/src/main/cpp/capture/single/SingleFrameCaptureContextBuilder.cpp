@@ -153,7 +153,8 @@ develop::rendered::RenderedStillContext makeSingleFrameRenderContext(
 void applySingleFrameCaptureMetadata(encoding::jpeg::JpegCaptureContext& output, const imaging::RawSnapshot& captured) {
     const auto& camera = *captured.metadata.cameraContext;
     const auto turns =
-        geometry::presentationQuarterTurns(camera.geometry.sensorOrientationDegrees, output.deviceRotationDegrees);
+        geometry::stillQuarterTurns(camera.geometry.sensorOrientationDegrees, output.deviceRotationDegrees,
+                                    camera.lensFacing == rawrcam::geometry::kLensFacingFront);
     output.exifOrientation = turns == 1u ? 6u : (turns == 2u ? 3u : (turns == 3u ? 8u : 1u));
     output.exposureTimeNs = captured.metadata.exposureTimeNs;
     output.sensitivity = captured.metadata.sensitivity;
