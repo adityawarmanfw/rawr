@@ -43,7 +43,7 @@ import com.rawr.camera.model.physicalLensGroups
 import com.rawr.camera.video.VideoResolutionMode
 import kotlin.math.roundToInt
 
-private enum class PrototypeOverlay { QuickControls, LensPicker }
+private enum class PrototypeOverlay { QuickControls }
 
 /**
  * Single physical capture hierarchy for every device posture. The Activity remains
@@ -80,17 +80,18 @@ internal fun PhysicalCaptureLayout(
     val lensGroups = remember(prototype, state.capabilities.lenses) {
         if (prototype) physicalLensGroups(state.capabilities.lenses) else emptyList()
     }
-    val selectedLensGroup = lensGroups.firstOrNull { group -> group.lenses.any { it.id == state.selectedLensId } }
     var showViewfinderControls by rememberSaveable(prototype) { mutableStateOf(false) }
     var prototypeRulers by rememberSaveable(prototype) { mutableStateOf(PrototypeRulerPanel.Exposure) }
     var overlay by remember(prototype) { mutableStateOf<PrototypeOverlay?>(null) }
+    // Variants swap in for the lens rail; they are not a panel, so no scrim and the top bar stays live.
+    var lensPickerOpen by remember(prototype) { mutableStateOf(false) }
     var drawerHeightPx by remember { mutableIntStateOf(0) }
     var pullDistance by remember(prototype) { mutableStateOf<Float?>(null) }
     val quickControlsOpen = overlay == PrototypeOverlay.QuickControls
-    val lensPickerOpen = overlay == PrototypeOverlay.LensPicker
     val panelVisible = overlay != null
 
     fun openPrototypePanel(panel: PrototypeOverlay) {
+        lensPickerOpen = false
         dispatch(CloseTopBarPanels)
         dispatch(CloseFocusSelector)
         overlay = panel
@@ -98,6 +99,7 @@ internal fun PhysicalCaptureLayout(
 
     fun closePrototypePanels() {
         overlay = null
+        lensPickerOpen = false
         pullDistance = null
     }
 
@@ -107,9 +109,9 @@ internal fun PhysicalCaptureLayout(
     }
 
     LaunchedEffect(videoLocked) {
-        if (videoLocked && overlay == PrototypeOverlay.LensPicker) closePrototypePanels()
+        if (videoLocked) lensPickerOpen = false
     }
-    BackHandler(prototype && (panelVisible || state.monitorPanelOpen || state.whiteBalancePanelOpen)) {
+    BackHandler(prototype && (panelVisible || lensPickerOpen || state.monitorPanelOpen || state.whiteBalancePanelOpen)) {
         closePrototypePanels()
         dispatch(CloseTopBarPanels)
     }
@@ -209,7 +211,17 @@ internal fun PhysicalCaptureLayout(
                                 lensPickerOpen = lensPickerOpen,
                                 lensGroups = lensGroups,
                                 preferredLensVariants = quick.prototypeLensVariants,
-                                onOpenLensPicker = { openPrototypePanel(PrototypeOverlay.LensPicker) },
+                                onOpenLensPicker = {
+                                    dispatch(CloseTopBarPanels)
+                                    dispatch(CloseFocusSelector)
+                                    lensPickerOpen = true
+                                },
+                                onCloseLensPicker = { lensPickerOpen = false },
+                                onPickLensVariant = { lens ->
+                                    onQuickEvent(CaptureQuickEvent.PreferLensVariant(lens))
+                                    if (lens != state.selectedLensId) dispatch(SelectLens(lens))
+                                    lensPickerOpen = false
+                                },
                                 onOpenQuickControls = { openPrototypePanel(PrototypeOverlay.QuickControls) },
                                 modifier = tray
                             )
@@ -265,22 +277,6 @@ internal fun PhysicalCaptureLayout(
                         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().heightIn(max = maxDrawerHeight)
                             .onSizeChanged { drawerHeightPx = it.height }
                             .offset { IntOffset(0, drawerShift - drawerHeightPx) }
-                    )
-                }
-                if (lensPickerOpen && !videoLocked && selectedLensGroup != null) {
-                    PrototypeLensPicker(
-                        group = selectedLensGroup,
-                        selectedLensId = state.selectedLensId,
-                        onSelect = { lens ->
-                            onQuickEvent(CaptureQuickEvent.PreferLensVariant(lens))
-                            if (lens != state.selectedLensId) dispatch(SelectLens(lens))
-                            closePrototypePanels()
-                        },
-                        onClose = { closePrototypePanels() },
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .padding(bottom = PrototypeControlsHeight - 46.dp)
-                            .widthIn(max = 380.dp).fillMaxWidth()
                     )
                 }
             }

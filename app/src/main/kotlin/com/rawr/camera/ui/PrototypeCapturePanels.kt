@@ -4,9 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rawr.camera.architecture.*
 import com.rawr.camera.model.*
-import com.rawr.camera.settings.model.SelfTimer
 
 private val PrototypePanel = Color(0xFF0D0F10)
 internal val PrototypeTile = Color(0xFF1D2022)
@@ -192,44 +188,6 @@ internal fun PrototypeQuickControls(
 ) {
     PrototypePanelShell("Quick controls", CaptureTestTags.PROTOTYPE_DRAWER, onClose, modifier, drawer = true) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (state.captureMode == CaptureMode.Photo) {
-                val dngOnly = state.capabilities.dngOnly
-                val format = CaptureOutputFormat.from(state.dngEnabled, state.jpegEnabled, dngOnly)
-                Row(
-                    Modifier.fillMaxWidth().background(PrototypeTile, TileShape).padding(start = 8.dp, end = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PrototypeText("Output", PrototypeMuted)
-                    PrototypeTile(
-                        "output", format.label, enabled = !dngOnly,
-                        onClick = { dispatch(CycleOutputFormat) }
-                    )
-                }
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PrototypeTile("resolution", state.videoResolution.label, Modifier.weight(1f), enabled = !videoLocked) {
-                        dispatch(CycleVideoResolution)
-                    }
-                    PrototypeTile("fps", "${state.videoFps} FPS", Modifier.weight(1f), enabled = !videoLocked) {
-                        dispatch(CycleVideoFps)
-                    }
-                    PrototypeTile("log", "LOG", Modifier.weight(1f), active = state.videoLogEnabled, enabled = !videoLocked) {
-                        dispatch(ToggleVideoLog)
-                    }
-                }
-            }
-            PrototypeText("Self-timer", PrototypeMuted, modifier = Modifier.padding(start = 2.dp, top = 4.dp), size = 10)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                SelfTimer.entries.forEach { timer ->
-                    PrototypeTile(
-                        "timer_${timer.seconds}", timer.shortLabel,
-                        modifier = Modifier.weight(1f),
-                        active = state.selfTimer == timer,
-                        enabled = !videoLocked
-                    ) { dispatch(SetCaptureSelfTimer(timer)) }
-                }
-            }
             val gridLabel = when (state.grid) {
                 GridMode.Off -> "Off"
                 GridMode.Thirds -> "Thirds"
@@ -260,34 +218,6 @@ internal fun PrototypeQuickControls(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PrototypeTile("renderer", "Renderer", Modifier.weight(1f), enabled = !videoLocked, onClick = onOpenRenderer)
                 PrototypeTile("settings", "Settings", Modifier.weight(1f), enabled = !videoLocked, onClick = onOpenSettings)
-            }
-        }
-    }
-}
-
-@Composable
-internal fun PrototypeLensPicker(
-    group: PhysicalLensGroup,
-    selectedLensId: String,
-    onSelect: (String) -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier
-) {
-    PrototypePanelShell(group.label, CaptureTestTags.PROTOTYPE_LENS_PICKER, onClose, modifier) {
-        val lenses = group.lenses
-        val start = (lenses.indexOfFirst { it.id == selectedLensId } - 2).coerceAtLeast(0)
-        LazyColumn(
-            Modifier.fillMaxWidth().heightIn(max = 258.dp).testTag(CaptureTestTags.prototypePanelItem("lens_options")),
-            state = rememberLazyListState(initialFirstVisibleItemIndex = start),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items(lenses, key = { it.id }) { lens ->
-                PrototypeTile(
-                    id = "lens_option_${lens.id}",
-                    label = lens.displayName,
-                    modifier = Modifier.fillMaxWidth(),
-                    active = lens.id == selectedLensId
-                ) { onSelect(lens.id) }
             }
         }
     }

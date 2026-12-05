@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -100,6 +101,8 @@ internal fun PrototypeCaptureControls(
     lensGroups: List<PhysicalLensGroup>,
     preferredLensVariants: Map<String, String>,
     onOpenLensPicker: () -> Unit,
+    onCloseLensPicker: () -> Unit,
+    onPickLensVariant: (String) -> Unit,
     onOpenQuickControls: () -> Unit,
     modifier: Modifier
 ) {
@@ -169,6 +172,8 @@ internal fun PrototypeCaptureControls(
                 overPreview = overlay,
                 pickerOpen = lensPickerOpen,
                 onOpenPicker = onOpenLensPicker,
+                onClosePicker = onCloseLensPicker,
+                onPickVariant = onPickLensVariant,
                 onSelectLens = { dispatch(SelectLens(it)) },
                 onOpenLensSettings = onOpenLensSettings,
                 modifier = Modifier.weight(1f)
@@ -429,6 +434,8 @@ private fun PrototypeLensRail(
     overPreview: Boolean,
     pickerOpen: Boolean,
     onOpenPicker: () -> Unit,
+    onClosePicker: () -> Unit,
+    onPickVariant: (String) -> Unit,
     onSelectLens: (String) -> Unit,
     onOpenLensSettings: (String) -> Unit,
     modifier: Modifier
@@ -440,6 +447,19 @@ private fun PrototypeLensRail(
     val labels = remember(lenses) { prototypeLensLabels(lenses) }
     val position = lenses.indexOfFirst { it.id == state.selectedLensId }.coerceAtLeast(0)
     val rail = rememberLazyListState(initialFirstVisibleItemIndex = position)
+    val openGroup = if (pickerOpen) groups.firstOrNull { group -> group.lenses.any { it.id == state.selectedLensId } } else null
+    if (openGroup != null) {
+        PrototypeLensVariants(
+            group = openGroup,
+            selectedLensId = state.selectedLensId,
+            orientation = state.orientation,
+            overPreview = overPreview,
+            onPick = onPickVariant,
+            onClose = onClosePicker,
+            modifier = modifier
+        )
+        return
+    }
     LaunchedEffect(rail, lenses, position) {
         if (rail.layoutInfo.visibleItemsInfo.none { it.index == position }) rail.scrollToItem(position)
         val item = snapshotFlow { rail.layoutInfo.visibleItemsInfo.firstOrNull { it.index == position } }
@@ -504,6 +524,79 @@ private fun PrototypeLensRail(
                     }
                     if (overPreview) drawPath(path, Color.Black.copy(alpha = .75f), style = Stroke(1.2.dp.toPx()))
                     drawPath(path, CaptureColors.Accent)
+                }
+            }
+        }
+    }
+}
+
+/** Replaces the lens rail while open: the group label (tap to go back) and that group's variants. */
+@Composable
+private fun PrototypeLensVariants(
+    group: PhysicalLensGroup,
+    selectedLensId: String,
+    orientation: Orientation,
+    overPreview: Boolean,
+    onPick: (String) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier
+) {
+    Row(
+        modifier.height(CameraRowHeight).testTag(CaptureTestTags.PROTOTYPE_LENS_PICKER),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        PrototypeButton(
+            tag = CaptureTestTags.prototypePanelItem("lens_group_close"),
+            description = "Close ${group.label} lens variants",
+            modifier = Modifier.height(CameraRowHeight).widthIn(min = 48.dp),
+            onClick = onClose
+        ) {
+            PrototypeText(
+                "‹ ${group.label}",
+                if (overPreview) PreviewLabelMuted else PrototypeMuted,
+                orientation, Modifier.padding(horizontal = 6.dp), size = 12, overPreview = overPreview
+            )
+        }
+        Box(
+            Modifier.size(width = 1.dp, height = 18.dp)
+                .background(if (overPreview) PreviewLabelMuted.copy(alpha = .5f) else PrototypeMuted.copy(alpha = .4f))
+        )
+        val variants = rememberLazyListState()
+        // Only scroll when the variants overflow; short groups stay centred and fully visible.
+        LaunchedEffect(variants, group) {
+            snapshotFlow { variants.canScrollForward || variants.canScrollBackward }.first { it }
+            variants.scrollToItem(group.lenses.indexOfFirst { it.id == selectedLensId }.coerceAtLeast(0))
+        }
+        LazyRow(
+            Modifier.weight(1f).height(CameraRowHeight),
+            state = variants,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+        ) {
+            items(group.lenses, key = { it.id }) { lens ->
+                val active = lens.id == selectedLensId
+                PrototypeButton(
+                    tag = CaptureTestTags.prototypePanelItem("lens_option_${lens.id}"),
+                    description = "Lens ${lens.displayName}",
+                    active = active,
+                    role = Role.RadioButton,
+                    modifier = Modifier.widthIn(min = 48.dp).height(CameraRowHeight),
+                    onClick = { onPick(lens.id) }
+                ) {
+                    PrototypeText(
+                        lens.displayName,
+                        when {
+                            active -> Color.White
+                            overPreview -> PreviewLabelMuted
+                            else -> PrototypeMuted
+                        },
+                        orientation, Modifier.padding(horizontal = 5.dp), size = 15,
+                        overPreview = overPreview, emphasized = active
+                    )
+                    if (active) Box(
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp)
+                            .size(width = 12.dp, height = 2.dp).background(CaptureColors.Accent)
+                    )
                 }
             }
         }
