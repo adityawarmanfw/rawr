@@ -220,26 +220,20 @@ void MultiframeOutputAdapter::initialize(VkPhysicalDevice physical, VkDevice dev
     check(vkCreateFence(device_, &fenceInfo, nullptr, &fence_), "multiframe output fence");
 }
 
-void MultiframeOutputAdapter::recordReadback(VkImage source, bool sourceIsProjection) {
-    VkImageMemoryBarrier toTransfer{};
-    toTransfer.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    toTransfer.srcAccessMask = sourceIsProjection ? VK_ACCESS_SHADER_WRITE_BIT : VK_ACCESS_SHADER_READ_BIT;
-    toTransfer.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-    toTransfer.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
-    toTransfer.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-    toTransfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    toTransfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    toTransfer.image = source;
-    toTransfer.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    toTransfer.subresourceRange.levelCount = 1;
-    toTransfer.subresourceRange.layerCount = 1;
-    vkCmdPipelineBarrier(command_, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr,
-                         0, nullptr, 1, &toTransfer);
+void MultiframeOutputAdapter::recordReadback(VkImage source) {
+    // A leased burst frame may be read on another queue, so keep it in GENERAL.
+    // Make preceding transfer and projection writes visible to the copy.
+    VkMemoryBarrier written{};
+    written.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+    written.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+    written.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    vkCmdPipelineBarrier(command_, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &written, 0, nullptr, 0, nullptr);
     VkBufferImageCopy copy{};
     copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     copy.imageSubresource.layerCount = 1;
     copy.imageExtent = {width_, height_, 1};
-    vkCmdCopyImageToBuffer(command_, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback_, 1, &copy);
+    vkCmdCopyImageToBuffer(command_, source, VK_IMAGE_LAYOUT_GENERAL, readback_, 1, &copy);
     VkBufferMemoryBarrier hostBarrier{};
     hostBarrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
     hostBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -248,14 +242,8 @@ void MultiframeOutputAdapter::recordReadback(VkImage source, bool sourceIsProjec
     hostBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     hostBarrier.buffer = readback_;
     hostBarrier.size = readbackBytes_;
-    VkImageMemoryBarrier toGeneral = toTransfer;
-    toGeneral.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-    toGeneral.dstAccessMask = sourceIsProjection ? VK_ACCESS_SHADER_WRITE_BIT : VK_ACCESS_SHADER_READ_BIT;
-    toGeneral.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-    toGeneral.newLayout = VK_IMAGE_LAYOUT_GENERAL;
-    vkCmdPipelineBarrier(command_, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                         VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1,
-                         &hostBarrier, 1, &toGeneral);
+    vkCmdPipelineBarrier(command_, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1,
+                         &hostBarrier, 0, nullptr);
 }
 
 PackedRaw16 MultiframeOutputAdapter::copyMapped() const {
@@ -290,7 +278,7 @@ void MultiframeOutputAdapter::runBaseReadback(VkImage rawR16Uint) {
     begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     check(vkBeginCommandBuffer(command_, &begin), "multiframe output begin base");
-    recordReadback(rawR16Uint, false);
+    recordReadback(rawR16Uint);
     check(vkEndCommandBuffer(command_), "multiframe output end base");
     VkSubmitInfo submitInfo{};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -359,7 +347,7 @@ PackedRaw16 MultiframeOutputAdapter::projectMerged(VkImage mergedImage, VkImageV
                             nullptr);
     vkCmdPushConstants(command_, pipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
     vkCmdDispatch(command_, (width_ + 15u) / 16u, (height_ + 15u) / 16u, 1);
-    recordReadback(projection_, true);
+    recordReadback(projection_);
     check(vkEndCommandBuffer(command_), "multiframe output end projection");
     VkSubmitInfo submitInfo{};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
