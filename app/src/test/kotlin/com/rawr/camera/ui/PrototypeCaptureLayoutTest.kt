@@ -339,6 +339,23 @@ class PrototypeCaptureLayoutTest {
         item("look_compare_badge").assertDoesNotExist()
     }
 
+    @Test fun theCornerArrowsOpenTheLookAndQuickDrawers() {
+        showPrototype()
+        compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_LOOK_OPEN).performClick()
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_LOOK).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_DRAWER).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.prototypePanelItem("close_look")).performClick()
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_QUICK).performClick()
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_DRAWER).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_LOOK).assertDoesNotExist()
+    }
+
     @Test fun theLookTitleOpensTheLookChooser() {
         showPrototype()
         compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }

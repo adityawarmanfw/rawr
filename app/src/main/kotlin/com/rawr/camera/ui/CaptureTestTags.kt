@@ -56,6 +56,7 @@ object CaptureTestTags {
     const val PROTOTYPE_EXPOSURE = "capture_prototype_exposure"
     const val PROTOTYPE_VIEWFINDER_CONTROLS = "capture_prototype_viewfinder_controls"
     const val PROTOTYPE_QUICK = "capture_prototype_quick"
+    const val PROTOTYPE_LOOK_OPEN = "capture_prototype_look_open"
     const val PROTOTYPE_DRAWER = "capture_prototype_drawer"
     const val PROTOTYPE_LOOK = "capture_prototype_look"
     fun prototypePanelItem(id: String) = "capture_prototype_$id"

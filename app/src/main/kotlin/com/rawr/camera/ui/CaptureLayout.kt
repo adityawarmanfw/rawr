@@ -233,6 +233,7 @@ internal fun PhysicalCaptureLayout(
                                     lensPickerOpen = false
                                 },
                                 onOpenQuickControls = { openPrototypePanel(PrototypeOverlay.QuickControls) },
+                                onOpenLook = { openPrototypePanel(PrototypeOverlay.Look) },
                                 modifier = tray
                             )
                         } else {

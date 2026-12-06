@@ -104,6 +104,7 @@ internal fun PrototypeCaptureControls(
     onCloseLensPicker: () -> Unit,
     onPickLensVariant: (String) -> Unit,
     onOpenQuickControls: () -> Unit,
+    onOpenLook: () -> Unit,
     modifier: Modifier
 ) {
     val photo = state.captureMode == CaptureMode.Photo
@@ -381,28 +382,37 @@ internal fun PrototypeCaptureControls(
                     }
                 }
                 Box(Modifier.align(Alignment.CenterEnd).width(PlateSide), contentAlignment = Alignment.Center) {
-                    PrototypeButton(
-                        tag = CaptureTestTags.PROTOTYPE_QUICK,
-                        description = "Quick controls",
-                        modifier = Modifier.size(48.dp),
-                        onClick = onOpenQuickControls
+                    // ^ opens the Look drawer (the swipe-up), v opens the quick controls (the pull-down).
+                    Box(
+                        Modifier.size(PrototypeUtilitySize).background(Color(0xFF111314), PrototypeUtilityShape),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            Modifier.size(PrototypeUtilitySize).background(Color(0xFF111314), PrototypeUtilityShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Canvas(Modifier.size(14.dp)) {
-                                val tile = (size.width - 3.dp.toPx()) / 2
-                                for (row in 0..1) {
-                                    for (column in 0..1) {
-                                        drawRoundRect(
-                                            PrototypeMuted, Offset(column * (size.width - tile), row * (size.height - tile)),
-                                            Size(tile, tile), CornerRadius(1.dp.toPx())
-                                        )
-                                    }
-                                }
+                        Canvas(Modifier.size(width = 12.dp, height = 18.dp)) {
+                            val stroke = 1.5.dp.toPx()
+                            val half = size.width / 2f
+                            for ((y, up) in listOf(3.dp.toPx() to true, size.height - 3.dp.toPx() to false)) {
+                                val dy = if (up) 3.5.dp.toPx() else -3.5.dp.toPx()
+                                drawLine(PrototypeMuted, Offset(0f, y + dy), Offset(half, y), stroke, StrokeCap.Round)
+                                drawLine(PrototypeMuted, Offset(half, y), Offset(size.width, y + dy), stroke, StrokeCap.Round)
                             }
                         }
+                    }
+                    Column(Modifier.size(48.dp)) {
+                        PrototypeButton(
+                            tag = CaptureTestTags.PROTOTYPE_LOOK_OPEN,
+                            description = "Look controls",
+                            enabled = !videoLocked,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            onClick = onOpenLook,
+                            content = {}
+                        )
+                        PrototypeButton(
+                            tag = CaptureTestTags.PROTOTYPE_QUICK,
+                            description = "Quick controls",
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            onClick = onOpenQuickControls,
+                            content = {}
+                        )
                     }
                 }
             }
