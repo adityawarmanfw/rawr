@@ -368,7 +368,7 @@ internal fun PrototypeCaptureControls(
                             onClick = { if (!active) dispatch(SetCaptureMode(mode)) }
                         ) {
                             PrototypeText(
-                                mode.name, if (active) PrototypeTextColor else mutedLabel, state.orientation,
+                                mode.name, if (active) PrototypeTextColor else mutedLabel, Orientation.Portrait,
                                 overPreview = overlay
                             )
                             if (active) {
@@ -452,7 +452,7 @@ private fun PrototypeLensRail(
         PrototypeLensVariants(
             group = openGroup,
             selectedLensId = state.selectedLensId,
-            orientation = state.orientation,
+            orientation = Orientation.Portrait,
             overPreview = overPreview,
             onPick = onPickVariant,
             onClose = onClosePicker,
@@ -509,7 +509,7 @@ private fun PrototypeLensRail(
                 PrototypeText(
                     labels.getValue(lens.id),
                     tint,
-                    state.orientation,
+                    Orientation.Portrait,
                     Modifier.padding(horizontal = 8.dp),
                     size = 15,
                     overPreview = overPreview,
