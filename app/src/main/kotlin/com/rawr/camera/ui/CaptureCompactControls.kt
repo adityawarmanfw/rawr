@@ -108,33 +108,7 @@ private fun CompactStripStack(
         },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Exactly one render owner is surfaced: Film Sim's preset/look strip
-        // when ON, otherwise the regular tonemap profile/PARAMS strip. Both
-        // share the same strip language and the same bottom slot geometry.
-        // Video mode always shows the tonemap strip (film controls hidden).
-        if (state.filmSimEnabled && filmQuick != null && !forceTonemapStrip) {
-            FilmStrip(
-                quick = filmQuick,
-                onSelectPreset = { onFilmEvent(CaptureFilmEvent.SelectPreset(it)) },
-                onScrubParam = { key, value -> onFilmEvent(CaptureFilmEvent.ScrubNumeric(
-                    com.rawr.camera.settings.model.FilmSimNumericParameter.valueOf(key), value)) },
-                onResetParam = { key -> onFilmEvent(CaptureFilmEvent.ResetNumeric(
-                    com.rawr.camera.settings.model.FilmSimNumericParameter.valueOf(key))) },
-                onScrubDiscrete = { key, index -> onFilmEvent(CaptureFilmEvent.ScrubDiscrete(
-                    com.rawr.camera.settings.model.FilmSimDiscreteField.valueOf(key), index)) },
-                onToggleFlag = { key, enabled -> onFilmEvent(CaptureFilmEvent.SetFlag(
-                    com.rawr.camera.settings.model.FilmSimFlag.valueOf(key), enabled)) },
-                modifier = Modifier.fillMaxWidth()
-            )
-        } else if (!state.filmSimEnabled || forceTonemapStrip) {
-            TonemapStrip(
-                profiles = renderProfiles,
-                state = state,
-                onSelectProfile = onSelectRenderProfile,
-                dispatch = dispatch,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
+        RenderLookStrip(state, dispatch, forceTonemapStrip, renderProfiles, onSelectRenderProfile, filmQuick, onFilmEvent)
         CompactParamRow(
             state = state,
             dispatch = dispatch,
@@ -166,5 +140,46 @@ internal fun CompactParamRow(
         CompactExposureButton(ExposureParameter.Ev, state, dispatch, Modifier.weight(weights[2]).fillMaxHeight(), selectExposure)
         CompactWbButton(state, dispatch, Modifier.weight(weights[3]).fillMaxHeight()) { onScrub?.invoke(PrototypeRulerPanel.WhiteBalance) }
         CompactFocusButton(state, dispatch, Modifier.weight(weights[4]).fillMaxHeight())
+    }
+}
+
+/**
+ * Exactly one render owner is surfaced: Film Sim's preset/look strip when ON, otherwise the regular tonemap
+ * profile/PARAMS strip (AgX profiles bring their own sections). Both share the same strip language. Video mode
+ * always shows the tonemap strip (film controls hidden).
+ */
+@Composable
+internal fun RenderLookStrip(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    forceTonemapStrip: Boolean,
+    renderProfiles: RenderProfileQuickState,
+    onSelectRenderProfile: (com.rawr.camera.model.RenderProfileSelection) -> Unit,
+    filmQuick: FilmSimQuickState?,
+    onFilmEvent: (CaptureFilmEvent) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (state.filmSimEnabled && filmQuick != null && !forceTonemapStrip) {
+        FilmStrip(
+            quick = filmQuick,
+            onSelectPreset = { onFilmEvent(CaptureFilmEvent.SelectPreset(it)) },
+            onScrubParam = { key, value -> onFilmEvent(CaptureFilmEvent.ScrubNumeric(
+                com.rawr.camera.settings.model.FilmSimNumericParameter.valueOf(key), value)) },
+            onResetParam = { key -> onFilmEvent(CaptureFilmEvent.ResetNumeric(
+                com.rawr.camera.settings.model.FilmSimNumericParameter.valueOf(key))) },
+            onScrubDiscrete = { key, index -> onFilmEvent(CaptureFilmEvent.ScrubDiscrete(
+                com.rawr.camera.settings.model.FilmSimDiscreteField.valueOf(key), index)) },
+            onToggleFlag = { key, enabled -> onFilmEvent(CaptureFilmEvent.SetFlag(
+                com.rawr.camera.settings.model.FilmSimFlag.valueOf(key), enabled)) },
+            modifier = modifier.fillMaxWidth()
+        )
+    } else if (!state.filmSimEnabled || forceTonemapStrip) {
+        TonemapStrip(
+            profiles = renderProfiles,
+            state = state,
+            onSelectProfile = onSelectRenderProfile,
+            dispatch = dispatch,
+            modifier = modifier.fillMaxWidth()
+        )
     }
 }
