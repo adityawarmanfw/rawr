@@ -185,6 +185,9 @@ class PrototypeCaptureLayoutTest {
         compose.onNodeWithTag(CaptureTestTags.RAIL_AE).assertDoesNotExist()
         compose.onNodeWithTag(CaptureTestTags.RAIL_METERING).assertDoesNotExist()
         compose.onNodeWithTag(CaptureTestTags.RAIL_HIGHLIGHT).assertDoesNotExist()
+        // The look is edited in the swipe-up drawer, not in a strip over the viewfinder.
+        compose.onNodeWithTag(CaptureTestTags.TONEMAP_STRIP).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.COMPACT_PARAM_ROW).assertIsDisplayed()
 
         compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_QUICK).performClick()
         fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.prototypePanelItem(id))

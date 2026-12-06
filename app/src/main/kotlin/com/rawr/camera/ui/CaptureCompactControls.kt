@@ -54,7 +54,9 @@ internal fun CompactViewfinderStrip(
     railTopLimit: Dp = 0.dp,
     onScrub: ((PrototypeRulerPanel) -> Unit)? = null,
     /** Prototype keeps AE mode, metering and highlights in its quick-controls drawer instead. */
-    showQuickRail: Boolean = true
+    showQuickRail: Boolean = true,
+    /** Prototype edits the look in its swipe-up drawer instead of a strip over the viewfinder. */
+    showLookStrip: Boolean = true
 ) {
     val density = LocalDensity.current
     val topLimitPx = with(density) { railTopLimit.roundToPx() }
@@ -66,7 +68,7 @@ internal fun CompactViewfinderStrip(
         val afColumn = paramsCellWidths(maxWidth - CaptureDimens.CompactParamRowEdgeInset * 2).last()
         Layout(
             content = {
-                CompactStripStack(state, dispatch, forceTonemapStrip, renderProfiles, onSelectRenderProfile, filmQuick, onFilmEvent, onScrub)
+                CompactStripStack(state, dispatch, forceTonemapStrip, renderProfiles, onSelectRenderProfile, filmQuick, onFilmEvent, onScrub, showLookStrip)
                 if (showQuickRail) ViewfinderQuickRail(quick, state.spotAe.active, onQuickEvent, chipWidth = afColumn)
             },
             modifier = Modifier.fillMaxWidth()
@@ -96,7 +98,8 @@ private fun CompactStripStack(
     onSelectRenderProfile: (com.rawr.camera.model.RenderProfileSelection) -> Unit,
     filmQuick: FilmSimQuickState?,
     onFilmEvent: (CaptureFilmEvent) -> Unit,
-    onScrub: ((PrototypeRulerPanel) -> Unit)?
+    onScrub: ((PrototypeRulerPanel) -> Unit)?,
+    showLookStrip: Boolean
 ) {
     // No scrim: legibility on bright and dark scenes comes from drop shadows
     // on every glyph instead of a background wash.
@@ -108,7 +111,7 @@ private fun CompactStripStack(
         },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        RenderLookStrip(state, dispatch, forceTonemapStrip, renderProfiles, onSelectRenderProfile, filmQuick, onFilmEvent)
+        if (showLookStrip) RenderLookStrip(state, dispatch, forceTonemapStrip, renderProfiles, onSelectRenderProfile, filmQuick, onFilmEvent)
         CompactParamRow(
             state = state,
             dispatch = dispatch,

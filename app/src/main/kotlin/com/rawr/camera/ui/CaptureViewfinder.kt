@@ -291,7 +291,8 @@ internal fun ViewfinderBottomSlot(
                 onQuickEvent = onQuickEvent,
                 railTopLimit = railTopLimit,
                 onScrub = onCompactScrub,
-                showQuickRail = state.captureLayout != CaptureControlLayout.Prototype
+                showQuickRail = state.captureLayout != CaptureControlLayout.Prototype,
+                showLookStrip = state.captureLayout != CaptureControlLayout.Prototype
             )
         } else {
             QuickControlsRow(state, dispatch)
