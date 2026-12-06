@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -35,6 +36,12 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+#ifdef RAWR_HAVE_ALIGN_CPU
+#include <rawr/raw_align_cpu/RextureCpuAligner.h>
+#endif
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -433,6 +440,77 @@ void writeFrameDng(const std::filesystem::path& file, std::uint32_t cfa, std::ui
         throw std::runtime_error("cannot write " + file.string() + ": " + std::string(err.message));
 }
 
+
+#ifdef RAWR_HAVE_ALIGN_CPU
+// CPU alignment feed for the coordinator's external-flow hook. The merge asks for companions in ascending order; a worker
+// thread aligns them from the other end (descending), so the two meet in the middle. fetch() never waits: a frame whose flow
+// is ready is taken from the CPU, any other is claimed by the GPU (the worker skips claimed frames).
+class CpuAlignFeed {
+   public:
+    CpuAlignFeed(std::vector<std::vector<std::uint16_t>> raw, std::vector<std::array<float, 4>> black, std::vector<float> white,
+                 std::uint32_t ref, int width, int height, int threads)
+        : raw_(std::move(raw)), ref_(ref), aligner_(width, height, black[ref].data(), white[ref], threads), flows_(raw_.size()),
+          state_(new std::atomic<int>[raw_.size()]), usable_(raw_.size(), false) {
+        for (std::size_t i = 0; i < raw_.size(); ++i) usable_[i] = i != ref && black[i] == black[ref] && white[i] == white[ref];
+    }
+    ~CpuAlignFeed() {
+        if (worker_.joinable()) worker_.join();
+    }
+    void begin(float alpha, float beta) {
+        if (worker_.joinable()) worker_.join();   // a repeated run starts over
+        for (std::size_t i = 0; i < raw_.size(); ++i) state_[i] = kFree;
+        cpuFrames_ = 0;
+        cpuMs_ = 0.0;
+        gpuFrames_ = 0;
+        aligner_.setReference(raw_[ref_].data());
+        aligner_.setNoise(alpha, beta);
+        worker_ = std::thread([this] {
+            for (std::size_t k = raw_.size(); k-- > 0;) {
+                if (!usable_[k]) continue;
+                int expected = kFree;
+                if (!state_[k].compare_exchange_strong(expected, kComputing)) continue;   // the GPU has it
+                const auto t0 = std::chrono::steady_clock::now();
+                aligner_.prepare(raw_[k].data());
+                std::vector<float> flow;
+                int gw = 0, gh = 0;
+                aligner_.align(flow, gw, gh);
+                cpuMs_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                flows_[k] = std::move(flow);
+                gridW_ = gw;
+                gridH_ = gh;
+                expected = kComputing;
+                if (state_[k].compare_exchange_strong(expected, kReady)) ++cpuFrames_;   // else the GPU took it meanwhile
+            }
+        });
+    }
+    const float* fetch(std::uint32_t frame, std::uint32_t gw, std::uint32_t gh) {
+        if (frame >= raw_.size() || !usable_[frame]) return nullptr;
+        int expected = kFree;
+        if (state_[frame].compare_exchange_strong(expected, kGpu)) { ++gpuFrames_; return nullptr; }
+        if (expected == kComputing && state_[frame].compare_exchange_strong(expected, kGpu)) { ++gpuFrames_; return nullptr; }
+        if (state_[frame].load() != kReady) { ++gpuFrames_; return nullptr; }
+        if (std::uint32_t(gridW_) != gw || std::uint32_t(gridH_) != gh) return nullptr;
+        return flows_[frame].data();
+    }
+    void report() const {
+        std::cerr << "cpu_align cpu_frames=" << cpuFrames_ << " gpu_frames=" << gpuFrames_ << " cpu_ms_total=" << cpuMs_ << '\n';
+    }
+
+   private:
+    static constexpr int kFree = 0, kComputing = 1, kReady = 2, kGpu = 3;
+    std::vector<std::vector<std::uint16_t>> raw_;
+    std::uint32_t ref_;
+    rawr::raw_align_cpu::RextureCpuAligner aligner_;
+    std::vector<std::vector<float>> flows_;
+    std::unique_ptr<std::atomic<int>[]> state_;
+    std::vector<bool> usable_;
+    std::thread worker_;
+    std::atomic<int> cpuFrames_{0}, gpuFrames_{0};
+    int gridW_ = 0, gridH_ = 0;
+    double cpuMs_ = 0.0;
+};
+#endif
+
 struct TuneOpts {
     std::string noiseSource = "burst";  // matches the app (always burst-fitted)
     bool dumpLinear = false;
@@ -440,6 +518,7 @@ struct TuneOpts {
     bool dumpCfa = false;
     int repeat = 1;
     int maxFrames = 0;  // 0 = all frames
+    int cpuAlign = 0;   // --cpu-align N: companions are aligned on the CPU (N threads, NEON) on a worker thread, overlapped with the merge
     std::string calProfile;  // calibration.txt (R/G1/G2/B a/b lines) for noise-source=calibrated
     std::string suffix;
     bool dumpBase = false;
@@ -1010,6 +1089,44 @@ int replay(const std::string& path, const std::filesystem::path& outputDir, cons
     coordinator.setRextureDetailRestore(tune.rextureDetailRestore);
     coordinator.setRextureMovingRestore(tune.rextureMovingRestore);
     coordinator.setRextureShadowWeighting(tune.rextureShadowWeighting);
+#ifdef RAWR_HAVE_ALIGN_CPU
+    std::unique_ptr<CpuAlignFeed> cpuFeed;
+    if (tune.cpuAlign > 0) {
+        if (tune.mergeAlgorithm != "rexture" || stageDump) throw std::invalid_argument("--cpu-align needs --merge rexture and no --dump-stages");
+        const VkDeviceSize rawBytes = VkDeviceSize(width) * height * 2u;
+        auto readback = vktest::mkBuf(context.pd, context.dev, rawBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        std::vector<std::vector<std::uint16_t>> hostRaw(runFrames.size());
+        std::vector<std::array<float, 4>> blacks(runFrames.size());
+        std::vector<float> whites(runFrames.size());
+        const std::uint32_t firstIndex = metaRef - runRef;
+        for (std::size_t i = 0; i < runFrames.size(); ++i) {
+            const auto image = images[firstIndex + i].i;
+            commands.submit(context.q, [&](VkCommandBuffer command) {
+                imageBarrier(command, image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_SHADER_WRITE_BIT,
+                             VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+                VkBufferImageCopy copy{};
+                copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                copy.imageExtent = {width, height, 1};
+                vkCmdCopyImageToBuffer(command, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.b, 1, &copy);
+                imageBarrier(command, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_ACCESS_TRANSFER_READ_BIT,
+                             VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+            });
+            void* mapped = nullptr;
+            vktest::ck(vkMapMemory(context.dev, readback.m, 0, rawBytes, 0, &mapped), "map cpu-align raw");
+            hostRaw[i].assign(static_cast<const std::uint16_t*>(mapped), static_cast<const std::uint16_t*>(mapped) + std::size_t(width) * height);
+            vkUnmapMemory(context.dev, readback.m);
+            blacks[i] = runFrames[i].parameters.normalization.blackByPhase;
+            whites[i] = runFrames[i].parameters.normalization.whiteLevel;
+        }
+        vktest::delBuf(context.dev, readback);
+        cpuFeed = std::make_unique<CpuAlignFeed>(std::move(hostRaw), std::move(blacks), std::move(whites), runRef, int(width), int(height),
+                                                 tune.cpuAlign);
+        coordinator.setExternalFlow([&](float alpha, float beta) { cpuFeed->begin(alpha, beta); },
+                                    [&](std::uint32_t frame, std::uint32_t gw, std::uint32_t gh) { return cpuFeed->fetch(frame, gw, gh); });
+    }
+#endif
     coordinator.initialize(context.pd, context.dev, context.qf,
                            [&](const VkSubmitInfo& info, VkFence fence) {
                                vktest::ck(vkQueueSubmit(context.q, 1, &info, fence), "burst queue submit");
@@ -1019,6 +1136,9 @@ int replay(const std::string& path, const std::filesystem::path& outputDir, cons
                                                             : rawr::raw_gpu_pipeline::MergeAlgorithm::HdrPlusFrequency,
                            tune.hdrplus);
     auto result = coordinator.run(runFrames, runRef);
+#ifdef RAWR_HAVE_ALIGN_CPU
+    if (cpuFeed) cpuFeed->report();
+#endif
     if (stageDump) stageDump->finish();
     const auto reportRun = [&](int iteration) {
         const auto& t = result.timings;
@@ -1031,6 +1151,9 @@ int replay(const std::string& path, const std::filesystem::path& outputDir, cons
     reportRun(0);
     for (int iteration = 1; iteration < tune.repeat; ++iteration) {
         result = coordinator.run(runFrames, runRef);
+#ifdef RAWR_HAVE_ALIGN_CPU
+        if (cpuFeed) cpuFeed->report();
+#endif
         reportRun(iteration);
     }
     if (!tune.exportMergedDng.empty()) {
@@ -1336,6 +1459,7 @@ int main(int argc, char** argv) {
             else if (a == "--dump-cfa") tune.dumpCfa = true;
             else if (a == "--repeat") tune.repeat = std::stoi(need(a.c_str()));
             else if (a == "--max-frames") tune.maxFrames = std::stoi(need(a.c_str()));
+            else if (a == "--cpu-align") tune.cpuAlign = std::stoi(need(a.c_str()));
             else if (a == "--rexture-detail-restore") tune.rextureDetailRestore = std::stoi(need(a.c_str())) != 0;
             else if (a == "--rexture-moving") tune.rextureMovingRestore = std::stoi(need(a.c_str())) != 0;
             else if (a == "--rexture-shadow-weighting") tune.rextureShadowWeighting = true;
