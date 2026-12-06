@@ -47,6 +47,8 @@ internal fun MultiframeSettings(state: SettingsUiState, dispatch: SettingsDispat
             title = "Output",
             description = "Double-tap any parameter label to restore its default."
         ) {
+            MultiframeSlider(spec(MultiframeNumericParameter.MaxFrames), tuning, enabled, dispatch)
+            SettingDivider()
             // Needs the burst noise fit, which both merges run; JPEG only: the merged DNG is written before rendering.
             SettingsSwitchRow(
                 title = "Chroma Denoise",
@@ -96,8 +98,6 @@ internal fun MultiframeSettings(state: SettingsUiState, dispatch: SettingsDispat
                     testTag = SettingsTestTags.row("Multiframe", "cpu_align")
                 ) { dispatch.invoke(SetMultiframeCpuAlign(it)) }
             }
-            SettingDivider()
-            MultiframeSlider(spec(MultiframeNumericParameter.MaxFrames), tuning, enabled, dispatch)
         }
     }
 }
