@@ -607,17 +607,23 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
                 recorder.recordAccumulate(command_, frames[i].raw.view, frames[i].parameters, rextureDebug_, gainOf(i), allowShadow(i));
             });
         } else if (!samePairLevels) {
-            timings.companionPrepareMs += profiled(11u, i, suppliedFlow ? 3u : 3u + recorder.levelMarks(0) + recorder.levelMarks(1) + recorder.levelMarks(2), [&] {
+            const double prepareChunkMs = profiled(11u, i, suppliedFlow ? 3u : 3u + recorder.levelMarks(0) + recorder.levelMarks(1) + recorder.levelMarks(2), [&] {
                 recorder.recordPrepare(command_, false, frames[i].raw.view, frames[i].parameters, gainOf(i));
                 if (suppliedFlow) return;
                 for (std::uint32_t level = 0; level < 3u; ++level) recorder.recordAlignmentLevel(command_, level, false);
             });
-            timings.alignmentMs += profiled(11u, i, (suppliedFlow ? 0u : 3u) + 1u + fitMark, [&] {
+            const double alignChunkMs = profiled(11u, i, (suppliedFlow ? 0u : 3u) + 1u + fitMark, [&] {
                 if (suppliedFlow) uploadFlow(suppliedFlow, 0u);
                 else recorder.recordAlignmentLevel(command_, 3u, false);
                 recorder.recordRobustness(command_, false, 0, gainOf(i), allowShadow(i));
                 recorder.recordFitMotion(command_, frames[i].raw.view, frames[i].parameters, gainOf(i));
             });
+            timings.companionPrepareMs += prepareChunkMs;
+            timings.alignmentMs += alignChunkMs;
+            if (!suppliedFlow) {
+                timings.gpuAlignedMs += prepareChunkMs + alignChunkMs;
+                ++timings.gpuAlignedCompanions;
+            }
             timings.accumulationMs += profiled(14u, i, 1u, [&] {
                 recorder.recordAccumulate(command_, frames[i].raw.view, frames[i].parameters, false, gainOf(i), allowShadow(i));
             });
@@ -629,17 +635,23 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
             // of a pair waits (its raw stays pinned) while the second is prepared and aligned.
             const std::uint32_t slot = pending < 0 ? 0u : 1u;  // pairing is only used when every frame shares the levels
             const std::uint32_t kMarks1 = 3u + recorder.levelMarks(0) + recorder.levelMarks(1) + recorder.levelMarks(2);
-            timings.companionPrepareMs += profiled(11u, i, suppliedFlow ? 3u : kMarks1, [&] {
+            const double prepareChunkMs = profiled(11u, i, suppliedFlow ? 3u : kMarks1, [&] {
                 recorder.recordPrepare(command_, false, frames[i].raw.view, frames[i].parameters, gainOf(i));
                 if (suppliedFlow) return;
                 for (std::uint32_t level = 0; level < 3u; ++level) recorder.recordAlignmentLevel(command_, level, false);
             });
-            timings.alignmentMs += profiled(11u, i, (suppliedFlow ? 0u : 3u) + 1u + fitMark, [&] {
+            const double alignChunkMs = profiled(11u, i, (suppliedFlow ? 0u : 3u) + 1u + fitMark, [&] {
                 if (suppliedFlow) uploadFlow(suppliedFlow, slot);
                 else recorder.recordAlignmentLevel(command_, 3u, false, slot);
                 recorder.recordRobustness(command_, false, slot, gainOf(i), allowShadow(i));
                 recorder.recordFitMotion(command_, frames[i].raw.view, frames[i].parameters, gainOf(i), slot);
             });
+            timings.companionPrepareMs += prepareChunkMs;
+            timings.alignmentMs += alignChunkMs;
+            if (!suppliedFlow) {
+                timings.gpuAlignedMs += prepareChunkMs + alignChunkMs;
+                ++timings.gpuAlignedCompanions;
+            }
             if (pending < 0) {
                 pending = static_cast<int>(i);
                 continue;

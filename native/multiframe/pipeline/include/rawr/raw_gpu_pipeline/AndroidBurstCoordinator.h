@@ -41,6 +41,10 @@ struct BurstStageTimings {
     double finalizeMs = 0.0;
     double noiseEstimateMs = 0.0;
     double totalMs = 0.0;
+    // Companions whose alignment ran on the GPU (not supplied through setExternalFlow): their prepare + alignment/robustness chunks'
+    // GPU time summed, and their count. The app's CPU-alignment gate reads the cost per frame from these.
+    double gpuAlignedMs = 0.0;
+    std::uint32_t gpuAlignedCompanions = 0;
     // Where the wall time of the run goes. The stage timings above are GPU timestamps; the host side of every
     // submission (record, submit, fence wait, query readback) and the host work between submissions are not in them.
     // chunkWallMs = chunkRecordMs + chunkSubmitMs + chunkWaitMs + readback; totalMs - chunkWallMs = host time between
