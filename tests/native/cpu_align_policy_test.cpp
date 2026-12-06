@@ -37,6 +37,19 @@ int main() {
     expect(CpuAlignPolicy::decide(Mode::On, 0, 0.5, 8).enabled, "on wins over a fast GPU");
     expect(CpuAlignPolicy::decide(Mode::On, 2, 0.5, 8).threads == 2, "forced thread count");
     expect(CpuAlignPolicy::decide(Mode::On, 99, 0.5, 8).threads == 8, "forced thread count is capped");
+    // Setting and property.
+    expect(CpuAlignPolicy::modeFromSetting(0) == Mode::Auto, "setting 0 = Auto");
+    expect(CpuAlignPolicy::modeFromSetting(1) == Mode::On, "setting 1 = always on");
+    expect(CpuAlignPolicy::modeFromSetting(2) == Mode::Off, "setting 2 = off");
+    expect(CpuAlignPolicy::modeFromSetting(7) == Mode::Auto, "unknown setting reads as Auto");
+    expect(CpuAlignPolicy::resolve(false, Mode::Off, Mode::On) == Mode::On, "no property: the setting decides");
+    expect(CpuAlignPolicy::resolve(true, Mode::Off, Mode::On) == Mode::Off, "a set property overrides the setting");
+    {
+        int forced = -1;
+        bool propertySet = true;
+        const auto mode = CpuAlignPolicy::modeFromProperty(forced, propertySet);   // host build: no property
+        expect(mode == Mode::Auto && forced == 0 && !propertySet, "no property on the host");
+    }
     // Average.
     expect(CpuAlignPolicy::blend(-1.0, 10.0) == 10.0, "first sample");
     expect(std::abs(CpuAlignPolicy::blend(10.0, 20.0) - 14.0) < 1e-9, "blend 0.6 / 0.4");

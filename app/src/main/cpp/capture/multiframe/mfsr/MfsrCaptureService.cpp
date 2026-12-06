@@ -35,12 +35,12 @@ constexpr std::size_t kMaxBurstFrames = 30u;  // capture journal limit
 
 // CPU alignment for a live Rexture burst, when CpuAlignPolicy says so: frames with the reference's levels and exposure are
 // aligned on the CPU from the journal's copies while the GPU merges the others.
-std::shared_ptr<CpuFlowAligner> makeCpuFlowAligner(const FrozenBurst& burst, std::uint32_t mergeAlgorithm) {
+std::shared_ptr<CpuFlowAligner> makeCpuFlowAligner(const FrozenBurst& burst, std::uint32_t mergeAlgorithm, std::uint32_t cpuAlignSetting) {
     if (mergeAlgorithm != kMergeAlgorithmRexture || burst.frames.size() < 4u || burst.metadata.size() != burst.frames.size() ||
         burst.referenceIndex >= burst.frames.size())
         return nullptr;
     auto& policy = CpuAlignPolicy::instance();
-    const auto decision = policy.decideNow();
+    const auto decision = policy.decideNow(cpuAlignSetting);
     LOGI("MULTIFRAME_CPU_ALIGN_GATE enabled=%d threads=%d gpuMsPerMP=%.2f fastCores=%d reason=\"%s\"", decision.enabled ? 1 : 0,
          decision.threads, policy.gpuMsPerMegapixel(), CpuAlignPolicy::fastCoreCount(), decision.reason);
     if (!decision.enabled) return nullptr;
@@ -539,7 +539,7 @@ void MfsrCaptureService::spoolLoop() {
                 auto journalJob = persistence::makeBurstJob(*pending->work);
                 auto* liveBurst = pending->work->capture.get();
                 // The journal's frame copies also feed the CPU alignment; set before the worker owns the burst.
-                const auto cpuFlow = makeCpuFlowAligner(*liveBurst, pending->work->tuning.mergeAlgorithm);
+                const auto cpuFlow = makeCpuFlowAligner(*liveBurst, pending->work->tuning.mergeAlgorithm, pending->work->tuning.cpuAlignMode);
                 liveBurst->cpuFlow = cpuFlow;
                 {
                     std::lock_guard<std::mutex> lock(pending->mutex);

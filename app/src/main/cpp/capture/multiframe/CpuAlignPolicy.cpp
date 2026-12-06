@@ -56,21 +56,33 @@ int CpuAlignPolicy::fastCoreCount() {
     return int(std::count_if(metric.begin(), metric.end(), [&](long v) { return v * 10 >= top * 6; }));
 }
 
-CpuAlignPolicy::Mode CpuAlignPolicy::modeFromProperty(int& forcedThreads) {
+CpuAlignPolicy::Mode CpuAlignPolicy::modeFromProperty(int& forcedThreads, bool& propertySet) {
     forcedThreads = 0;
+    propertySet = false;
 #ifdef __ANDROID__
     char value[PROP_VALUE_MAX] = {};
     if (__system_property_get("debug.rawr.mf_cpu_align", value) <= 0) return Mode::Auto;
     if (!std::strcmp(value, "auto") || value[0] == '\0') return Mode::Auto;
-    if (!std::strcmp(value, "off") || !std::strcmp(value, "0")) return Mode::Off;
-    if (!std::strcmp(value, "on")) return Mode::On;
+    if (!std::strcmp(value, "off") || !std::strcmp(value, "0")) {
+        propertySet = true;
+        return Mode::Off;
+    }
+    if (!std::strcmp(value, "on")) {
+        propertySet = true;
+        return Mode::On;
+    }
     const int n = std::atoi(value);
     if (n >= 1) {
         forcedThreads = std::min(n, 8);
+        propertySet = true;
         return Mode::On;
     }
 #endif
     return Mode::Auto;
+}
+
+CpuAlignPolicy::Mode CpuAlignPolicy::modeFromSetting(std::uint32_t id) {
+    return id == 1u ? Mode::On : (id == 2u ? Mode::Off : Mode::Auto);
 }
 
 CpuAlignPolicy& CpuAlignPolicy::instance() {
@@ -109,10 +121,12 @@ double CpuAlignPolicy::gpuMsPerMegapixel() {
     return ema_;
 }
 
-CpuAlignPolicy::Decision CpuAlignPolicy::decideNow() {
+CpuAlignPolicy::Decision CpuAlignPolicy::decideNow(std::uint32_t settingId) {
     int forced = 0;
-    const Mode mode = modeFromProperty(forced);
-    return decide(mode, forced, gpuMsPerMegapixel(), fastCoreCount());
+    bool propertySet = false;
+    const Mode property = modeFromProperty(forced, propertySet);
+    const Mode mode = resolve(propertySet, property, modeFromSetting(settingId));
+    return decide(mode, propertySet ? forced : 0, gpuMsPerMegapixel(), fastCoreCount());
 }
 
 }  // namespace rawrcam::capture::multiframe
