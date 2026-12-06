@@ -368,17 +368,29 @@ private fun QuickImagePage(quick: ViewfinderQuickState, onQuickEvent: (CaptureQu
         ) { onQuickEvent(CaptureQuickEvent.SetHighlightMode(HighlightQuickMode.entries[it])) }
         Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(1.dp).background(PrototypeSelection))
         // Same ranges and steps as the Settings sliders.
-        Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            PrototypeSliderCell(
-                "highlight_threshold", "Threshold", "%.2f".format(java.util.Locale.US, highlight.threshold),
-                highlight.threshold, .5f..2f, steps = 29, default = HIGHLIGHT_THRESHOLD_DEFAULT,
-                enabled = !quick.locked && tuning, modifier = Modifier.weight(1f), contained = true
-            ) { onQuickEvent(CaptureQuickEvent.SetHighlightThreshold(it)) }
-            PrototypeSliderCell(
-                "highlight_compression", "Compression", highlight.compression.toInt().toString(),
-                highlight.compression, 0f..300f, steps = 59, default = highlight.compressionDefault,
-                enabled = !quick.locked && tuning, modifier = Modifier.weight(1f), contained = true
-            ) { onQuickEvent(CaptureQuickEvent.SetHighlightCompression(it)) }
+        Row(
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            val inner = PrototypeSelection.copy(alpha = .55f)
+            PrototypeScrubCell(
+                tag = CaptureTestTags.prototypePanelItem("highlight_threshold"), label = "Threshold",
+                displayValue = "%.2f".format(java.util.Locale.US, highlight.threshold), value = highlight.threshold,
+                defaultValue = HIGHLIGHT_THRESHOLD_DEFAULT, minimum = .5f, maximum = 2f, step = .05f,
+                enabled = !quick.locked && tuning,
+                onScrub = { onQuickEvent(CaptureQuickEvent.SetHighlightThreshold(it)) },
+                onReset = { onQuickEvent(CaptureQuickEvent.SetHighlightThreshold(HIGHLIGHT_THRESHOLD_DEFAULT)) },
+                onFinished = {}, modifier = Modifier.weight(1f), container = inner
+            )
+            PrototypeScrubCell(
+                tag = CaptureTestTags.prototypePanelItem("highlight_compression"), label = "Compression",
+                displayValue = highlight.compression.toInt().toString(), value = highlight.compression,
+                defaultValue = highlight.compressionDefault, minimum = 0f, maximum = 300f, step = 5f,
+                enabled = !quick.locked && tuning,
+                onScrub = { onQuickEvent(CaptureQuickEvent.SetHighlightCompression(it)) },
+                onReset = { onQuickEvent(CaptureQuickEvent.SetHighlightCompression(highlight.compressionDefault)) },
+                onFinished = {}, modifier = Modifier.weight(1f), container = inner
+            )
         }
     }
     val ranges = com.rawr.camera.settings.model.AutoKeyExposure.entries
@@ -458,77 +470,6 @@ private fun PrototypeSegmented(
                 ) { PrototypeText(option, if (active) PrototypeTextColor else PrototypeMuted, emphasized = active) }
             }
         }
-    }
-}
-
-@Composable
-private fun PrototypeSliderCell(
-    id: String,
-    label: String,
-    valueText: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    steps: Int,
-    default: Float,
-    enabled: Boolean,
-    modifier: Modifier,
-    contained: Boolean = false,
-    onChange: (Float) -> Unit
-) {
-    val haptics = LocalCaptureHaptics.current
-    val gate = remember(range, steps, default) { SliderHapticGate(range, steps, default, value) }
-    val modified = kotlin.math.abs(value - default) > (range.endInclusive - range.start) / (steps + 1) * .01f
-    Column(
-        modifier.then(if (contained) Modifier else Modifier.background(PrototypeTile, TileShape)).padding(start = 10.dp, end = 10.dp)
-            .alpha(if (enabled) 1f else .4f)
-    ) {
-        // The header doubles as the reset: once the value has moved, "Reset" appears and one tap restores the default.
-        PrototypeButton(
-            tag = CaptureTestTags.prototypePanelItem("${id}_reset"),
-            description = "Reset $label to default",
-            enabled = enabled && modified,
-            modifier = Modifier.fillMaxWidth().height(32.dp),
-            onClick = {
-                gate.sync(default)
-                onChange(default)
-            }
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                PrototypeText(label, PrototypeMuted, size = 10)
-                Spacer(Modifier.weight(1f))
-                if (modified) PrototypeText("Reset", CaptureColors.Accent, size = 10, modifier = Modifier.padding(end = 8.dp))
-                PrototypeText(valueText, if (modified) CaptureColors.Accent else PrototypeTextColor, size = 10)
-            }
-        }
-        Slider(
-            value = value.coerceIn(range),
-            onValueChange = { next ->
-                if (next != value) {
-                    when (gate.onChange(next)) {
-                        SliderHaptic.Detent -> haptics.detent()
-                        SliderHaptic.Tick -> haptics.sliderTick()
-                        SliderHaptic.None -> Unit
-                    }
-                }
-                onChange(next)
-            },
-            valueRange = range,
-            steps = steps,
-            enabled = enabled,
-            colors = SliderDefaults.colors(
-                thumbColor = CaptureColors.Accent,
-                activeTrackColor = CaptureColors.Accent,
-                inactiveTrackColor = PrototypeSelection,
-                activeTickColor = Color.Transparent,
-                inactiveTickColor = Color.Transparent,
-                disabledThumbColor = PrototypeMuted,
-                disabledActiveTrackColor = PrototypeMuted,
-                disabledInactiveTrackColor = PrototypeSelection,
-                disabledActiveTickColor = Color.Transparent,
-                disabledInactiveTickColor = Color.Transparent
-            ),
-            modifier = Modifier.fillMaxWidth().testTag(CaptureTestTags.prototypePanelItem(id))
-        )
     }
 }
 

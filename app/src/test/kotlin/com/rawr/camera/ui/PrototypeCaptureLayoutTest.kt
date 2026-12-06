@@ -80,6 +80,8 @@ class PrototypeCaptureLayoutTest {
                             is CaptureQuickEvent.SetMetering -> quickState = quickState.copy(metering = event.metering)
                             is CaptureQuickEvent.SetDynamicRange -> quickState = quickState.copy(dynamicRange = event.level)
                             is CaptureQuickEvent.SetCaptureSharpening -> quickState = quickState.copy(captureSharpening = event.level)
+                            is CaptureQuickEvent.SetHighlightCompression ->
+                                quickState = quickState.copy(highlight = quickState.highlight.copy(compression = event.value))
                             is CaptureQuickEvent.SetHighlightThreshold ->
                                 quickState = quickState.copy(highlight = quickState.highlight.copy(threshold = event.value))
                             else -> Unit
@@ -382,19 +384,25 @@ class PrototypeCaptureLayoutTest {
         assertEquals(height, drawerHeight(), .5f)
     }
 
-    @Test fun aSliderOffItsDefaultOffersAResetThatRestoresIt() {
+    @Test fun theHighlightCellsScrubAndDoubleTapResets() {
         showPrototype()
         compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_QUICK).performClick()
         fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.prototypePanelItem(id))
         openPage("image")
+        item("highlight_threshold").assertIsNotEnabled()          // only Opposed uses them
         item("highlights_opposed").performClick()
-        item("highlight_threshold_reset").assertIsNotEnabled()
+        item("highlight_threshold").assertIsEnabled()
 
         item("highlight_threshold").performSemanticsAction(SemanticsActions.SetProgress) { it(1.5f) }
         assertEquals(1.5f, quickState.highlight.threshold, .001f)
-        item("highlight_threshold_reset").assertIsEnabled().performClick()
+        item("highlight_threshold").performTouchInput { doubleClick() }
+        compose.waitForIdle()
         assertEquals(1f, quickState.highlight.threshold, .001f)
-        item("highlight_threshold_reset").assertIsNotEnabled()
+
+        val start = quickState.highlight.compression
+        item("highlight_compression").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        assertTrue(quickState.highlight.compression > start)
     }
 
     @Test fun compactWhiteBalanceAndExposureScrubsSelectTheMatchingRulers() {

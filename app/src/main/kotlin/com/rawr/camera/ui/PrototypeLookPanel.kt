@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -38,6 +39,7 @@ import com.rawr.camera.model.*
 import com.rawr.camera.settings.model.FilmSimDiscreteField
 import com.rawr.camera.settings.model.FilmSimFlag
 import com.rawr.camera.settings.model.FilmSimNumericParameter
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val CardWidth = 156.dp
@@ -319,75 +321,102 @@ private fun LookChip(id: String, label: String, active: Boolean, enabled: Boolea
 private val CellHeight = 52.dp
 private val LookTabText = Color(0xFFB9BCBE)
 
-private fun Modifier.lookCell(modified: Boolean, enabled: Boolean): Modifier =
-    height(CellHeight).clip(TileShape).background(PrototypeTile)
+internal fun Modifier.lookCell(modified: Boolean, enabled: Boolean, container: Color = PrototypeTile): Modifier =
+    height(CellHeight).clip(TileShape).background(container)
         .then(if (modified) Modifier.border(1.dp, CaptureColors.Accent.copy(alpha = .55f), TileShape) else Modifier)
         .alpha(if (enabled) 1f else .4f)
+
+@Composable
+private fun LookScrubCell(param: FilmSimQuickParam, source: LookSource, modifier: Modifier) {
+    PrototypeScrubCell(
+        tag = CaptureTestTags.prototypePanelItem("look_param_${param.key}"),
+        label = param.shortLabel, displayValue = param.displayValue, value = param.value,
+        defaultValue = param.defaultValue, minimum = param.minimum, maximum = param.maximum, step = param.step,
+        enabled = source.enabled,
+        onScrub = { source.scrub(param.key, it) }, onReset = { source.reset(param.key) },
+        onFinished = { source.finished(param.key) }, modifier = modifier
+    )
+}
 
 /**
  * A compact scrub cell: label above, value below, a thin bar at the bottom showing where the value sits. Drag
  * anywhere on it to change the value (relative, nothing to aim at); double-tap puts it back to the default.
  */
 @Composable
-private fun LookScrubCell(param: FilmSimQuickParam, source: LookSource, modifier: Modifier) {
+internal fun PrototypeScrubCell(
+    tag: String,
+    label: String,
+    displayValue: String,
+    value: Float,
+    defaultValue: Float,
+    minimum: Float,
+    maximum: Float,
+    step: Float,
+    enabled: Boolean,
+    onScrub: (Float) -> Unit,
+    onReset: () -> Unit,
+    onFinished: () -> Unit,
+    modifier: Modifier,
+    container: Color = PrototypeTile
+) {
     val haptics = LocalCaptureHaptics.current
-    val steps = (((param.maximum - param.minimum) / param.step).roundToInt() - 1).coerceAtLeast(0)
-    val gate = remember(param.key, param.defaultValue) {
-        SliderHapticGate(param.minimum..param.maximum, steps, param.defaultValue, param.value)
-    }
-    val latest by rememberUpdatedState(param)
-    val live by rememberUpdatedState(source)
-    val enabled = source.enabled
-    val modified = !param.isDefault
+    val steps = (((maximum - minimum) / step).roundToInt() - 1).coerceAtLeast(0)
+    val gate = remember(tag, defaultValue) { SliderHapticGate(minimum..maximum, steps, defaultValue, value) }
+    // Gesture handlers outlive recompositions, so they read the latest values through these.
+    val latestValue by rememberUpdatedState(value)
+    val latestScrub by rememberUpdatedState(onScrub)
+    val latestReset by rememberUpdatedState(onReset)
+    val latestFinished by rememberUpdatedState(onFinished)
+    val modified = abs(value - defaultValue) > step / 2f
     val stepPx = with(LocalDensity.current) { maxOf(3.dp.toPx(), 240.dp.toPx() / (steps + 1)) }
-    val range = param.maximum - param.minimum
+    val range = maximum - minimum
     Box(
-        modifier.lookCell(modified, enabled)
-            .testTag(CaptureTestTags.prototypePanelItem("look_param_${param.key}"))
-            .pointerInput(param.key, enabled) {
+        modifier.lookCell(modified, enabled, container).testTag(tag)
+            .pointerInput(tag, enabled) {
                 if (!enabled) return@pointerInput
-                detectTapGestures(onDoubleTap = { gate.sync(latest.defaultValue); live.reset(latest.key) })
+                detectTapGestures(onDoubleTap = { gate.sync(defaultValue); latestReset() })
             }
-            .pointerInput(param.key, enabled, stepPx) {
+            .pointerInput(tag, enabled, stepPx) {
                 if (!enabled) return@pointerInput
                 var base = 0f
                 var travelled = 0f
                 detectHorizontalDragGestures(
-                    onDragStart = { base = latest.value; travelled = 0f },
+                    onDragStart = { base = latestValue; travelled = 0f },
                     onHorizontalDrag = { change, delta ->
                         change.consume()
                         travelled += delta
                         val taken = (travelled / stepPx).toInt()
-                        val next = (base + taken * latest.step).coerceIn(latest.minimum, latest.maximum)
-                        if (next != latest.value) {
+                        val next = (base + taken * step).coerceIn(minimum, maximum)
+                        if (next != latestValue) {
                             when (gate.onChange(next)) {
                                 SliderHaptic.Detent -> haptics.detent()
                                 SliderHaptic.Tick -> haptics.sliderTick()
                                 SliderHaptic.None -> Unit
                             }
-                            live.scrub(latest.key, next)
+                            latestScrub(next)
                         }
                     },
-                    onDragEnd = { live.finished(latest.key) },
-                    onDragCancel = { live.finished(latest.key) }
+                    onDragEnd = { latestFinished() },
+                    onDragCancel = { latestFinished() }
                 )
             }
             .semantics {
-                contentDescription = "${param.shortLabel} ${param.displayValue}. Drag to adjust, double tap to reset."
-                progressBarRangeInfo = ProgressBarRangeInfo(param.value.coerceIn(param.minimum, param.maximum), param.minimum..param.maximum, steps)
-                setProgress { target -> source.scrub(param.key, target.coerceIn(param.minimum, param.maximum)); true }
+                contentDescription = "$label $displayValue. Drag to adjust, double tap to reset."
+                if (!enabled) disabled()
+                progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(minimum, maximum), minimum..maximum, steps)
+                setProgress { target -> onScrub(target.coerceIn(minimum, maximum)); true }
             }
     ) {
         Column(Modifier.align(Alignment.CenterStart).padding(start = 10.dp, end = 10.dp, bottom = 5.dp)) {
-            PrototypeText(param.shortLabel, PrototypeMuted, size = 10, maxLines = 1)
-            PrototypeText(param.displayValue, if (modified) CaptureColors.Accent else PrototypeTextColor, size = 15, emphasized = true)
+            PrototypeText(label, PrototypeMuted, size = 10, maxLines = 1)
+            PrototypeText(displayValue, if (modified) CaptureColors.Accent else PrototypeTextColor, size = 15, emphasized = true)
         }
         Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(6.dp).padding(horizontal = 10.dp)) {
             val y = size.height - 2.dp.toPx()
-            val position = ((param.value - param.minimum) / range).coerceIn(0f, 1f) * size.width
-            val origin = ((param.defaultValue - param.minimum) / range).coerceIn(0f, 1f) * size.width
+            val position = ((value - minimum) / range).coerceIn(0f, 1f) * size.width
+            val origin = ((defaultValue - minimum) / range).coerceIn(0f, 1f) * size.width
             // Starts at the default when it sits inside the range (± controls), else at the minimum.
-            val from = if (param.minimum < param.defaultValue && param.defaultValue < param.maximum) origin else 0f
+            val from = if (minimum < defaultValue && defaultValue < maximum) origin else 0f
             drawLine(Color.White.copy(alpha = .14f), Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx())
             drawLine(CaptureColors.Accent, Offset(minOf(from, position), y), Offset(maxOf(from, position), y), 1.5.dp.toPx())
             drawLine(Color.White.copy(alpha = .5f), Offset(origin, y - 2.dp.toPx()), Offset(origin, y + 2.dp.toPx()), 1.dp.toPx())
