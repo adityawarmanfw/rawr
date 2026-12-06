@@ -21,10 +21,15 @@ data class RestoreCapturePreferences(
     val videoFps: Int = 30,
     val videoLogEnabled: Boolean = false,
     val selfTimer: com.rawr.camera.settings.model.SelfTimer =
-        com.rawr.camera.settings.model.SelfTimer.Off
+        com.rawr.camera.settings.model.SelfTimer.Off,
+    val flashMode: com.rawr.camera.settings.model.FlashMode = com.rawr.camera.settings.model.FlashMode.Off
 ) : PresentationCaptureAction
 
 data class SetOrientation(val value: Orientation) : PresentationCaptureAction
+
+data class SetFlashMode(val mode: com.rawr.camera.settings.model.FlashMode) : PresentationCaptureAction
+
+data class SetVideoTorch(val on: Boolean) : PresentationCaptureAction
 
 data object CycleOutputFormat : PresentationCaptureAction
 
@@ -161,3 +166,4 @@ data object FinishSpotAeMove : ApplicationCaptureAction
 data object CancelSpotAe : ApplicationCaptureAction
 
 data object TriggerCapture : ApplicationCaptureAction
+

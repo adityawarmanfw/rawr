@@ -198,6 +198,10 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         viewModelScope.launch {
+            controller.state.map { listOf(it.captureMode, it.flashMode, it.videoTorch, it.selectedLensId) }
+                .distinctUntilChanged().collect { settingsSync.updateFlash(controller.state.value) }
+        }
+        viewModelScope.launch {
             settingsEditor.values.map { it.toRenderProfileQuickState() }.distinctUntilChanged().collect {
                 mutableRenderProfiles.value = it
             }

@@ -195,6 +195,10 @@ data class CaptureUiState(
     /** Self-timer delay; Off means immediate shutter. Persisted via settings. */
     val selfTimer: com.rawr.camera.settings.model.SelfTimer =
         com.rawr.camera.settings.model.SelfTimer.Off,
+    /** Flash for stills; persisted via settings. */
+    val flashMode: com.rawr.camera.settings.model.FlashMode = com.rawr.camera.settings.model.FlashMode.Off,
+    /** Torch while in video mode; off at each launch. */
+    val videoTorch: Boolean = false,
     /** Remaining countdown in ms while a self-timer run is active; null when idle. */
     val selfTimerRemainingMs: Long? = null,
     /** Monotonic run id; ticks from a stale run are ignored. */

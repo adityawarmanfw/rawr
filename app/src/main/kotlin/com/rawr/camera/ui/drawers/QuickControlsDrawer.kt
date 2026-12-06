@@ -301,7 +301,9 @@ internal fun CaptureDrawer(
 private fun DrawerPageContent(page: DrawerPage, context: DrawerContext) {
     val state = context.state
     when (page) {
-        DrawerPage.Exposure -> QuickExposurePage(state, context.quick, context.onQuickEvent, context.onSelectExposureMode)
+        DrawerPage.Exposure -> QuickExposurePage(
+            state, context.dispatch, context.quick, context.onQuickEvent, context.onSelectExposureMode
+        )
         DrawerPage.Image -> QuickImagePage(context.quick, context.onQuickEvent, photo = state.captureMode == CaptureMode.Photo)
         DrawerPage.Tools -> QuickToolsPage(
             state, context.dispatch, context.videoLocked, context.onOpenMonitoring, context.onOpenSettings,
@@ -355,6 +357,7 @@ private fun PageDots(count: Int, current: Int) {
 @Composable
 private fun QuickExposurePage(
     state: CaptureUiState,
+    dispatch: CaptureDispatch,
     quick: ViewfinderQuickState,
     onQuickEvent: (CaptureQuickEvent) -> Unit,
     onSelectExposureMode: (ExposureMode) -> Unit
@@ -375,6 +378,18 @@ private fun QuickExposurePage(
     SegmentedRow(
         "anti_flicker", "Anti-flicker", AntiFlicker.entries.map { it.label }, quick.antiFlicker.ordinal, !quick.locked
     ) { onQuickEvent(CaptureQuickEvent.SetAntiFlicker(AntiFlicker.entries[it])) }
+    // Photo: the flash for stills (auto and on fire it for one fresh frame, torch keeps the LED lit so merge keeps
+    // working). Video: the torch. A lens without a flash ignores both.
+    if (state.captureMode == CaptureMode.Video) {
+        SegmentedRow(
+            "torch", "Torch", listOf("Off", "On"), if (state.videoTorch) 1 else 0, true
+        ) { dispatch(SetVideoTorch(it == 1)) }
+    } else {
+        val flashModes = com.rawr.camera.settings.model.FlashMode.entries
+        SegmentedRow(
+            "flash", "Flash", flashModes.map { it.label }, state.flashMode.ordinal, true
+        ) { dispatch(SetFlashMode(flashModes[it])) }
+    }
 }
 
 @Composable

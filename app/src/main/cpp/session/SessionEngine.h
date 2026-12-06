@@ -122,6 +122,8 @@ class SessionEngine {
     void setExperimentalMultiframeEnabled(bool enabled);
     void setPersistentEngineEnabled(bool enabled);
     uint32_t prepareExperimentalMultiframe(uint32_t maxFrames, bool rextureLongFrame);
+    // From apos-fandango's rawr-xiaomi14u (flash, Dec 5): 0 off, 1 auto, 2 on, 3 torch.
+    void setFlashMode(int mode);
     uint64_t startPreparedMultiframeCapture(rawrcam::encoding::dng::DngCaptureContext baseDng,
                                             rawrcam::encoding::dng::DngCaptureContext mergedDng,
                                             rawrcam::capture::JpegCaptureRequest mergedJpeg, bool dumpRzslRequested,

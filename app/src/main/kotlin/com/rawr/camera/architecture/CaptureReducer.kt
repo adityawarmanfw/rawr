@@ -23,10 +23,15 @@ object CaptureReducer {
                 videoFps = action.videoFps.coerceVideoFps(),
                 videoLogEnabled = action.videoLogEnabled,
                 selfTimer = action.selfTimer,
+                flashMode = action.flashMode,
                 // A restored preference never resumes a mid-flight countdown.
                 selfTimerRemainingMs = null
             )
         }
+
+        is SetFlashMode -> state.copy(flashMode = action.mode)
+
+        is SetVideoTorch -> state.copy(videoTorch = action.on)
 
         is SetOrientation -> {
             state.copy(orientation = action.value)

@@ -73,7 +73,8 @@ internal fun SettingsValues.withCapturePreferenceChanges(
     videoResolutionId = if (before.videoResolution != after.videoResolution) after.videoResolution.persistedId() else videoResolutionId,
     videoLogEnabled = if (before.videoLogEnabled != after.videoLogEnabled) after.videoLogEnabled else videoLogEnabled,
     videoFps = if (before.videoFps != after.videoFps) videoFpsOrDefault(after.videoFps) else videoFps,
-    selfTimer = if (before.selfTimer != after.selfTimer) after.selfTimer else selfTimer
+    selfTimer = if (before.selfTimer != after.selfTimer) after.selfTimer else selfTimer,
+    flashMode = if (before.flashMode != after.flashMode) after.flashMode else flashMode
 )
 
 internal fun SettingsValues.capturePreferences() = com.rawr.camera.architecture.RestoreCapturePreferences(
@@ -91,5 +92,6 @@ internal fun SettingsValues.capturePreferences() = com.rawr.camera.architecture.
     videoResolution = videoResolutionForId(videoResolutionId),
     videoFps = videoFpsOrDefault(videoFps),
     videoLogEnabled = videoLogEnabled,
-    selfTimer = selfTimer
+    selfTimer = selfTimer,
+    flashMode = flashMode
 )
