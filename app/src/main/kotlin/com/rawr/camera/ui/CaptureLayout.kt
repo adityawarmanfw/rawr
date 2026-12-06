@@ -282,6 +282,7 @@ internal fun PhysicalCaptureLayout(
                             filmQuick = filmQuick,
                             onFilmEvent = onFilmEvent,
                             videoMode = isVideo,
+                            onCompare = { onQuickEvent(CaptureQuickEvent.CompareLook(it)) },
                             onClose = { closePrototypePanels() },
                             modifier = Modifier.fillMaxWidth().height(PrototypeControlsHeight)
                         )

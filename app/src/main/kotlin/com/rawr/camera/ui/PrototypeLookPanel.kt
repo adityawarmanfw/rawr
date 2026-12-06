@@ -76,6 +76,7 @@ internal fun PrototypeLookControls(
     filmQuick: FilmSimQuickState?,
     onFilmEvent: (CaptureFilmEvent) -> Unit,
     videoMode: Boolean,
+    onCompare: (Boolean) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier
 ) {
@@ -144,12 +145,14 @@ internal fun PrototypeLookControls(
             scrubDiscrete = { _, _ -> }, setFlag = { _, _ -> }, finished = { key -> sent.remove(key) }
         )
     }
-    LookDrawer(source, onClose, modifier)
+    LookDrawer(source, onCompare, onClose, modifier)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LookDrawer(source: LookSource, onClose: () -> Unit, modifier: Modifier) {
+private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose: () -> Unit, modifier: Modifier) {
+    // Never leave the preview on the compare view if the drawer goes away while it is held.
+    DisposableEffect(Unit) { onDispose { onCompare(false) } }
     var choosing by remember { mutableStateOf(false) }
     val quick = source.quick
     val sections = quick?.sections.orEmpty()
@@ -185,6 +188,20 @@ private fun LookDrawer(source: LookSource, onClose: () -> Unit, modifier: Modifi
             }
             Spacer(Modifier.weight(1f))
             if (source.enabled && changedParams.isNotEmpty() && !choosing) {
+                // Hold to see the preview with this look's defaults; release to get your edits back.
+                Box(
+                    Modifier.height(36.dp).background(PrototypeTile, RoundedCornerShape(18.dp))
+                        .testTag(CaptureTestTags.prototypePanelItem("look_compare"))
+                        .pointerInput(Unit) {
+                            detectTapGestures(onPress = {
+                                onCompare(true)
+                                try { tryAwaitRelease() } finally { onCompare(false) }
+                            })
+                        }
+                        .semantics { contentDescription = "Hold to see the look without your changes" },
+                    contentAlignment = Alignment.Center
+                ) { PrototypeText("Hold: before", PrototypeTextColor, modifier = Modifier.padding(horizontal = 12.dp)) }
+                Spacer(Modifier.width(6.dp))
                 PrototypeButton(
                     tag = CaptureTestTags.prototypePanelItem("look_reset_all"),
                     description = "Reset all to the look's defaults",

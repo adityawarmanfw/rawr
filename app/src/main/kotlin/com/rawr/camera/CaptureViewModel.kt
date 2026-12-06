@@ -261,6 +261,10 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
 
     /** Rail edits go through settings; CaptureSettingsSync projects them onto the preview and stills. */
     fun onQuickEvent(event: CaptureQuickEvent) {
+        if (event is CaptureQuickEvent.CompareLook) {
+            settingsSync.setLookCompare(event.active)
+            return
+        }
         if (latestSettings.isVideo && videoSelectionLocked()) return
         settingsEditor.update { c ->
             val video = c.isVideo
@@ -299,6 +303,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 is CaptureQuickEvent.SetDynamicRange ->
                     if (video) c.copy(videoAutoKeyExposure = event.level)
                     else c.copy(autoKeyExposure = event.level, photoToneMapping = com.rawr.camera.settings.model.PhotoToneMapping.Adaptive)
+                is CaptureQuickEvent.CompareLook -> c
                 is CaptureQuickEvent.SetCaptureSharpening ->
                     if (video) c else c.copy(
                         photoCaptureSharpeningEnabled = event.level != null,

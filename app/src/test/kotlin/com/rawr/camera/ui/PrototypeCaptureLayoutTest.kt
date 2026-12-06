@@ -59,6 +59,7 @@ class PrototypeCaptureLayoutTest {
     )
     private var preferredVariants by mutableStateOf(emptyMap<String, String>())
     private var videoControls by mutableStateOf(VideoControlState())
+    private val compareLog = mutableListOf<Boolean>()
     private var quickState by mutableStateOf(ViewfinderQuickState(rawrAeEnabled = true))
 
     @After fun tearDown() = controller.close()
@@ -78,6 +79,7 @@ class PrototypeCaptureLayoutTest {
                             is CaptureQuickEvent.SetHighlightMode ->
                                 quickState = quickState.copy(highlight = quickState.highlight.copy(mode = event.mode))
                             is CaptureQuickEvent.SetMetering -> quickState = quickState.copy(metering = event.metering)
+                            is CaptureQuickEvent.CompareLook -> compareLog += event.active
                             is CaptureQuickEvent.SetDynamicRange -> quickState = quickState.copy(dynamicRange = event.level)
                             is CaptureQuickEvent.SetCaptureSharpening -> quickState = quickState.copy(captureSharpening = event.level)
                             is CaptureQuickEvent.SetHighlightCompression ->
@@ -312,6 +314,26 @@ class PrototypeCaptureLayoutTest {
             compose.waitForIdle()
             }
         assertTrue(controller.state.value.contrast < start)
+    }
+
+    @Test fun holdingBeforeComparesAndReleasingRestores() {
+        showPrototype()
+        compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.prototypePanelItem(id))
+        item("look_compare").assertDoesNotExist()                 // nothing to compare yet
+        item("look_section_colour").performClick()
+        compose.waitForIdle()
+        item("look_param_contrast").performSemanticsAction(SemanticsActions.SetProgress) { it(25f) }
+        compose.waitForIdle()
+        item("look_compare").assertIsDisplayed()
+        item("look_compare").performTouchInput { down(center) }
+        compose.waitForIdle()
+        assertEquals(listOf(true), compareLog.toList())
+        item("look_compare").performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(listOf(true, false), compareLog.toList())
     }
 
     @Test fun theLookTitleOpensTheLookChooser() {

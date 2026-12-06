@@ -19,5 +19,7 @@ sealed interface CaptureQuickEvent {
     data class SetHighlightCompression(val value: Float) : CaptureQuickEvent
     data class SetDynamicRange(val level: AutoKeyExposure) : CaptureQuickEvent
     /** Photo only; null turns capture sharpening off. */
+    /** Hold in the Look drawer: show the preview with the look at its defaults while true. */
+    data class CompareLook(val active: Boolean) : CaptureQuickEvent
     data class SetCaptureSharpening(val level: CaptureSharpeningLevel?) : CaptureQuickEvent
 }
