@@ -247,6 +247,79 @@ class PrototypeCaptureLayoutTest {
         assertTrue(ScopeType.Vectorscope in scopes())
     }
 
+    @Test fun swipingUpOnTheViewfinderOpensTheLookDrawerAtTheHeightOfTheTray() {
+        showPrototype()
+        compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_LOOK).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        val look = compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_LOOK)
+        look.assertIsDisplayed()
+        assertEquals(PrototypeControlsHeight.value, look.fetchSemanticsNode().boundsInRoot.height / compose.density.density, 1f)
+        // Sections for the plain profile are Light / Colour / Output; the quick-controls scrim is not used.
+        compose.onNodeWithTag(CaptureTestTags.prototypePanelItem("look_section_light")).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.prototypePanelItem("look_section_colour")).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.prototypePanelItem("panel_scrim")).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.prototypePanelItem("close_look")).performClick()
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_LOOK).assertDoesNotExist()
+    }
+
+    @Test fun aToneCardEditsTheRenderToneAndResets() {
+        showPrototype()
+        compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.prototypePanelItem(id))
+        item("look_reset_all").assertDoesNotExist()
+        item("look_section_colour").performClick()
+        compose.waitForIdle()
+        item("look_param_contrast").performSemanticsAction(SemanticsActions.SetProgress) { it(30f) }
+        compose.waitForIdle()
+        assertEquals(30, controller.state.value.contrast)
+        item("look_param_contrast").performTouchInput { doubleClick() }
+        compose.waitForIdle()
+        assertEquals(0, controller.state.value.contrast)
+        item("look_param_saturation").performSemanticsAction(SemanticsActions.SetProgress) { it(15f) }
+        item("look_param_vibrance").performSemanticsAction(SemanticsActions.SetProgress) { it(-10f) }
+        compose.waitForIdle()
+        item("look_reset_all").performClick()
+        compose.waitForIdle()
+        assertEquals(0, controller.state.value.saturation)
+        assertEquals(0, controller.state.value.vibrance)
+    }
+
+    @Test fun draggingACellScrubsItRelatively() {
+        showPrototype()
+        compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.prototypePanelItem(id))
+        item("look_section_colour").performClick()
+        compose.waitForIdle()
+        val start = controller.state.value.contrast
+        item("look_param_contrast").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        assertTrue(controller.state.value.contrast > start)
+        for (i in 1..2) {
+            item("look_param_contrast").performTouchInput { swipeLeft() }
+            compose.waitForIdle()
+            }
+        assertTrue(controller.state.value.contrast < start)
+    }
+
+    @Test fun theLookTitleOpensTheLookChooser() {
+        showPrototype()
+        compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.prototypePanelItem("look_title")).performClick()
+        compose.onNodeWithTag(CaptureTestTags.prototypePanelItem("look_pick_0")).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.prototypePanelItem("look_pick_0")).performClick()
+        compose.onNodeWithTag(CaptureTestTags.prototypePanelItem("look_section_light")).assertIsDisplayed()
+    }
+
     @Test fun exposureModeRowPicksAnyModeDirectly() {
         showPrototype()
         compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_QUICK).performClick()

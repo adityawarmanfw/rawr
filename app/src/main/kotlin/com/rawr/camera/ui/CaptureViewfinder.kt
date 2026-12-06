@@ -54,7 +54,8 @@ internal fun CaptureViewfinder(
     showControls: Boolean = true,
     onCompactScrub: ((PrototypeRulerPanel) -> Unit)? = null,
     onPullProgress: ((Float?) -> Unit)? = null,
-    onPullDown: (() -> Unit)? = null
+    onPullDown: (() -> Unit)? = null,
+    onSwipeUp: (() -> Unit)? = null
 ) {
     val haptics = LocalCaptureHaptics.current
     val prototype = state.captureLayout == CaptureControlLayout.Prototype
@@ -119,8 +120,9 @@ internal fun CaptureViewfinder(
                     }
                 )
                 .then(
-                    if (!popupOpen && onPullDown != null) Modifier.prototypeVerticalSwipe(true, onPullProgress, onPullDown)
-                    else Modifier
+                    if (!popupOpen && (onPullDown != null || onSwipeUp != null)) {
+                        Modifier.prototypeVerticalSwipes(onPullProgress, onPullDown, onSwipeUp)
+                    } else Modifier
                 )
         )
 

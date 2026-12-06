@@ -10,6 +10,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -18,11 +19,13 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -37,19 +40,21 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rawr.camera.architecture.*
 import com.rawr.camera.model.*
 import com.rawr.camera.settings.model.RawrMetering
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-private val PrototypePanel = Color(0xFF0D0F10)
+internal val PrototypePanel = Color(0xFF0D0F10)
 internal val PrototypeTile = Color(0xFF1D2022)
-private val PrototypeSelection = Color(0xFF343638)
+internal val PrototypeSelection = Color(0xFF343638)
 internal val PrototypeTextColor = Color(0xFFECEDED)
 internal val PrototypeMuted = Color(0xFF9A9DA0)
-private val TileShape = RoundedCornerShape(9.dp)
+internal val TileShape = RoundedCornerShape(9.dp)
 
 @Composable
 internal fun Modifier.prototypeVerticalSwipe(
@@ -74,6 +79,35 @@ internal fun Modifier.prototypeVerticalSwipe(
                 onProgressUpdated?.invoke(null)
             },
             onDragCancel = { onProgressUpdated?.invoke(null) }
+        )
+    }
+}
+
+/** Pull down / swipe up on one node. Two vertical detectors on the same node would consume each other's drags. */
+@Composable
+internal fun Modifier.prototypeVerticalSwipes(
+    onProgress: ((Float?) -> Unit)?,
+    onDown: (() -> Unit)?,
+    onUp: (() -> Unit)?
+): Modifier {
+    val down by rememberUpdatedState(onDown)
+    val up by rememberUpdatedState(onUp)
+    val progress by rememberUpdatedState(onProgress)
+    return pointerInput(Unit) {
+        var distance = 0f
+        detectVerticalDragGestures(
+            onDragStart = { distance = 0f },
+            onVerticalDrag = { change, delta ->
+                change.consume()
+                distance += delta
+                if (down != null) progress?.invoke(distance.coerceAtLeast(0f))
+            },
+            onDragEnd = {
+                val threshold = 32.dp.toPx()
+                if (distance >= threshold) down?.invoke() else if (-distance >= threshold) up?.invoke()
+                progress?.invoke(null)
+            },
+            onDragCancel = { progress?.invoke(null) }
         )
     }
 }
@@ -208,14 +242,41 @@ internal fun PrototypeQuickControls(
     onOpenRenderer: () -> Unit,
     modifier: Modifier
 ) {
-    val pager = rememberPagerState(initialPage = initialPage.coerceIn(0, QuickPages.lastIndex)) { QuickPages.size }
+    PrototypePagedDrawer(
+        title = "Quick controls", tag = CaptureTestTags.PROTOTYPE_DRAWER, pages = QuickPages,
+        initialPage = initialPage, onPageChange = onPageChange, onClose = onClose, modifier = modifier
+    ) { page ->
+        when (page) {
+            0 -> QuickExposurePage(state, quick, onQuickEvent, onSelectExposureMode)
+            1 -> QuickImagePage(quick, onQuickEvent, photo = state.captureMode == CaptureMode.Photo)
+            else -> QuickToolsPage(state, dispatch, videoLocked, onOpenMonitoring, onOpenSettings, onOpenRenderer)
+        }
+    }
+}
+
+/**
+ * Tabs in the header, swipeable pages, and page dots. The pager is as tall as its tallest page, so swiping never
+ * resizes the drawer. [fromBottom] flips the corners and the dismiss swipe for a drawer that rises from the bottom.
+ */
+@Composable
+private fun PrototypePagedDrawer(
+    title: String,
+    tag: String,
+    pages: List<String>,
+    initialPage: Int,
+    onPageChange: (Int) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier,
+    pageContent: @Composable ColumnScope.(Int) -> Unit
+) {
+    val pager = rememberPagerState(initialPage = initialPage.coerceIn(0, pages.lastIndex)) { pages.size }
     val scope = rememberCoroutineScope()
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect(onPageChange) }
     PrototypePanelShell(
-        "Quick controls", CaptureTestTags.PROTOTYPE_DRAWER, onClose, modifier, drawer = true,
+        title, tag, onClose, modifier, drawer = true,
         titleContent = {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                QuickPages.forEachIndexed { index, name ->
+                pages.forEachIndexed { index, name ->
                     val active = pager.targetPage == index
                     PrototypeButton(
                         tag = CaptureTestTags.prototypePanelItem("page_${name.lowercase()}"),
@@ -239,22 +300,16 @@ internal fun PrototypeQuickControls(
         HorizontalPager(
             pager,
             Modifier.fillMaxWidth().then(if (tallest > 0) Modifier.height(with(density) { tallest.toDp() }) else Modifier),
-            beyondViewportPageCount = QuickPages.lastIndex,
+            beyondViewportPageCount = pages.lastIndex,
             verticalAlignment = Alignment.Top
         ) { page ->
             Column(
                 Modifier.fillMaxWidth().onSizeChanged { tallest = maxOf(tallest, it.height) }
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                when (page) {
-                    0 -> QuickExposurePage(state, quick, onQuickEvent, onSelectExposureMode)
-                    1 -> QuickImagePage(quick, onQuickEvent, photo = state.captureMode == CaptureMode.Photo)
-                    else -> QuickToolsPage(state, dispatch, videoLocked, onOpenMonitoring, onOpenSettings, onOpenRenderer)
-                }
-            }
+            ) { pageContent(page) }
         }
-        PrototypePageDots(QuickPages.size, pager.targetPage)
+        PrototypePageDots(pages.size, pager.targetPage)
     }
 }
 
@@ -554,7 +609,7 @@ internal fun PrototypeMonitoringPanel(
 }
 
 @Composable
-private fun PrototypeTile(
+internal fun PrototypeTile(
     id: String,
     label: String,
     modifier: Modifier = Modifier,

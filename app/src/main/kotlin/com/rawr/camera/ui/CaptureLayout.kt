@@ -2,7 +2,10 @@ package com.rawr.camera.ui
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -43,7 +46,7 @@ import com.rawr.camera.model.physicalLensGroups
 import com.rawr.camera.video.VideoResolutionMode
 import kotlin.math.roundToInt
 
-private enum class PrototypeOverlay { QuickControls }
+private enum class PrototypeOverlay { QuickControls, Look }
 
 /**
  * Single physical capture hierarchy for every device posture. The Activity remains
@@ -89,6 +92,7 @@ internal fun PhysicalCaptureLayout(
     var drawerHeightPx by remember { mutableIntStateOf(0) }
     var pullDistance by remember(prototype) { mutableStateOf<Float?>(null) }
     val quickControlsOpen = overlay == PrototypeOverlay.QuickControls
+    val lookOpen = overlay == PrototypeOverlay.Look
     val panelVisible = overlay != null
 
     fun openPrototypePanel(panel: PrototypeOverlay) {
@@ -173,6 +177,9 @@ internal fun PhysicalCaptureLayout(
                         onPullProgress = if (prototype) ({ pullDistance = it }) else null,
                         onPullDown = if (prototype && !panelVisible) {
                             { openPrototypePanel(PrototypeOverlay.QuickControls) }
+                        } else null,
+                        onSwipeUp = if (prototype && !panelVisible && !videoLocked) {
+                            { openPrototypePanel(PrototypeOverlay.Look) }
                         } else null
                     )
                     if (isVideo && videoControls.recording) {
@@ -248,7 +255,7 @@ internal fun PhysicalCaptureLayout(
                         }
                     }
                 }
-                if (prototype && (panelVisible || drawerShift > 0)) {
+                if (prototype && (quickControlsOpen || drawerShift > 0)) {
                     Box(
                         Modifier.matchParentSize().background(Color.Black.copy(alpha = .28f))
                             .then(if (quickControlsOpen) Modifier.prototypeVerticalSwipe(false) { closePrototypePanels() } else Modifier)
@@ -259,6 +266,26 @@ internal fun PhysicalCaptureLayout(
                             .testTag(CaptureTestTags.prototypePanelItem("panel_scrim"))
                             .semantics { contentDescription = "Close capture panel" }
                     )
+                }
+                if (prototype) Box(Modifier.matchParentSize()) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = lookOpen,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        enter = slideInVertically(tween(220)) { it },
+                        exit = slideOutVertically(tween(220)) { it }
+                    ) {
+                        PrototypeLookControls(
+                            state = state,
+                            dispatch = dispatch,
+                            renderProfiles = renderProfiles,
+                            onSelectRenderProfile = onSelectRenderProfile,
+                            filmQuick = filmQuick,
+                            onFilmEvent = onFilmEvent,
+                            videoMode = isVideo,
+                            onClose = { closePrototypePanels() },
+                            modifier = Modifier.fillMaxWidth().height(PrototypeControlsHeight)
+                        )
+                    }
                 }
                 if (prototype && (quickControlsOpen || drag != null || drawerShift > 0)) {
                     PrototypeQuickControls(
