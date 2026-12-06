@@ -381,40 +381,36 @@ internal fun PrototypeCaptureControls(
                         }
                     }
                 }
-                Box(Modifier.align(Alignment.CenterEnd).width(PlateSide), contentAlignment = Alignment.Center) {
-                    // ^ opens the Look drawer (the swipe-up), v opens the quick controls (the pull-down).
-                    Box(
-                        Modifier.size(PrototypeUtilitySize).background(Color(0xFF111314), PrototypeUtilityShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Canvas(Modifier.size(width = 12.dp, height = 18.dp)) {
-                            val stroke = 1.5.dp.toPx()
-                            val half = size.width / 2f
-                            for ((y, up) in listOf(3.dp.toPx() to true, size.height - 3.dp.toPx() to false)) {
-                                val dy = if (up) 3.5.dp.toPx() else -3.5.dp.toPx()
-                                drawLine(PrototypeMuted, Offset(0f, y + dy), Offset(half, y), stroke, StrokeCap.Round)
-                                drawLine(PrototypeMuted, Offset(half, y), Offset(size.width, y + dy), stroke, StrokeCap.Round)
-                            }
-                        }
-                    }
-                    Column(Modifier.size(48.dp)) {
-                        PrototypeButton(
-                            tag = CaptureTestTags.PROTOTYPE_LOOK_OPEN,
-                            description = "Look controls",
-                            enabled = !videoLocked,
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            onClick = onOpenLook,
-                            content = {}
-                        )
-                        PrototypeButton(
-                            tag = CaptureTestTags.PROTOTYPE_QUICK,
-                            description = "Quick controls",
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            onClick = onOpenQuickControls,
-                            content = {}
-                        )
-                    }
+                // Two separate full-size buttons that mirror the two gestures: ^ opens the Look drawer (the
+                // swipe-up), v opens the quick controls (the pull-down).
+                Row(Modifier.align(Alignment.CenterEnd).padding(end = 3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    DrawerChevron(CaptureTestTags.PROTOTYPE_LOOK_OPEN, "Look controls", up = true, enabled = !videoLocked, onClick = onOpenLook)
+                    DrawerChevron(CaptureTestTags.PROTOTYPE_QUICK, "Quick controls", up = false, enabled = true, onClick = onOpenQuickControls)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerChevron(tag: String, description: String, up: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    PrototypeButton(
+        tag = tag,
+        description = description,
+        enabled = enabled,
+        modifier = Modifier.size(48.dp),
+        onClick = onClick
+    ) {
+        Box(
+            Modifier.size(PrototypeUtilitySize).background(Color(0xFF111314), PrototypeUtilityShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.size(width = 14.dp, height = 8.dp)) {
+                val stroke = 1.6.dp.toPx()
+                val tip = if (up) 0f else size.height
+                val base = if (up) size.height else 0f
+                drawLine(PrototypeMuted, Offset(0f, base), Offset(size.width / 2f, tip), stroke, StrokeCap.Round)
+                drawLine(PrototypeMuted, Offset(size.width / 2f, tip), Offset(size.width, base), stroke, StrokeCap.Round)
             }
         }
     }

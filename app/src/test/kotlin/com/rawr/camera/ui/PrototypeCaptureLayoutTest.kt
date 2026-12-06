@@ -341,6 +341,16 @@ class PrototypeCaptureLayoutTest {
 
     @Test fun theCornerArrowsOpenTheLookAndQuickDrawers() {
         showPrototype()
+        // Two separate, full-size targets that do not touch the Photo/Video selector.
+        val density = compose.density.density
+        val up = compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_LOOK_OPEN).fetchSemanticsNode().boundsInRoot
+        val down = compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_QUICK).fetchSemanticsNode().boundsInRoot
+        val modes = compose.onNodeWithTag(CaptureTestTags.MODE_SELECTOR).fetchSemanticsNode().boundsInRoot
+        for (bounds in listOf(up, down)) {
+            assertTrue(bounds.width / density >= 47.5f && bounds.height / density >= 47.5f)
+        }
+        assertTrue(up.left >= modes.right)
+        assertTrue(up.right <= down.left + 1f)
         compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_LOOK_OPEN).performClick()
         compose.mainClock.advanceTimeBy(400)
         compose.waitForIdle()
