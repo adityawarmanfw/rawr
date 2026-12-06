@@ -328,12 +328,15 @@ class PrototypeCaptureLayoutTest {
         item("look_param_contrast").performSemanticsAction(SemanticsActions.SetProgress) { it(25f) }
         compose.waitForIdle()
         item("look_compare").assertIsDisplayed()
+        item("look_compare_badge").assertDoesNotExist()
         item("look_compare").performTouchInput { down(center) }
         compose.waitForIdle()
         assertEquals(listOf(true), compareLog.toList())
+        item("look_compare_badge").assertIsDisplayed()          // the preview says it is showing the original
         item("look_compare").performTouchInput { up() }
         compose.waitForIdle()
         assertEquals(listOf(true, false), compareLog.toList())
+        item("look_compare_badge").assertDoesNotExist()
     }
 
     @Test fun theLookTitleOpensTheLookChooser() {

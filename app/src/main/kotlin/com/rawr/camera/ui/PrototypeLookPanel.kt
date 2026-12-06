@@ -19,6 +19,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
@@ -189,19 +191,37 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
             Spacer(Modifier.weight(1f))
             if (source.enabled && changedParams.isNotEmpty() && !choosing) {
                 // Hold to see the preview with this look's defaults; release to get your edits back.
+                var held by remember { mutableStateOf(false) }
+                val haptics = LocalCaptureHaptics.current
                 Box(
-                    Modifier.height(36.dp).background(PrototypeTile, RoundedCornerShape(18.dp))
+                    Modifier.size(36.dp)
+                        .graphicsLayer { val scale = if (held) 1.12f else 1f; scaleX = scale; scaleY = scale }
+                        .background(if (held) CaptureColors.Accent else PrototypeTile, CircleShape)
                         .testTag(CaptureTestTags.prototypePanelItem("look_compare"))
                         .pointerInput(Unit) {
                             detectTapGestures(onPress = {
+                                held = true
+                                haptics.selection()
                                 onCompare(true)
-                                try { tryAwaitRelease() } finally { onCompare(false) }
+                                try { tryAwaitRelease() } finally {
+                                    held = false
+                                    haptics.selection()
+                                    onCompare(false)
+                                }
                             })
                         }
                         .semantics { contentDescription = "Hold to see the look without your changes" },
                     contentAlignment = Alignment.Center
-                ) { PrototypeText("Hold: before", PrototypeTextColor, modifier = Modifier.padding(horizontal = 12.dp)) }
-                Spacer(Modifier.width(6.dp))
+                ) {
+                    // Before/after glyph: a circle with its left half filled.
+                    val ink = if (held) Color.Black else PrototypeTextColor
+                    Canvas(Modifier.size(18.dp)) {
+                        val stroke = 1.6.dp.toPx()
+                        drawCircle(ink, radius = size.minDimension / 2f - stroke / 2f, style = Stroke(stroke))
+                        drawArc(ink, startAngle = 90f, sweepAngle = 180f, useCenter = true)
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
                 PrototypeButton(
                     tag = CaptureTestTags.prototypePanelItem("look_reset_all"),
                     description = "Reset all to the look's defaults",

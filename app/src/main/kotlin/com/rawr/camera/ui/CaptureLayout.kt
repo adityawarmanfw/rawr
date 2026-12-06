@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
@@ -89,6 +90,7 @@ internal fun PhysicalCaptureLayout(
     // Variants swap in for the lens rail; they are not a panel, so no scrim and the top bar stays live.
     var lensPickerOpen by remember(prototype) { mutableStateOf(false) }
     var quickPage by rememberSaveable { mutableIntStateOf(0) }
+    var comparingLook by remember { mutableStateOf(false) }
     var drawerHeightPx by remember { mutableIntStateOf(0) }
     var pullDistance by remember(prototype) { mutableStateOf<Float?>(null) }
     val quickControlsOpen = overlay == PrototypeOverlay.QuickControls
@@ -267,6 +269,13 @@ internal fun PhysicalCaptureLayout(
                             .semantics { contentDescription = "Close capture panel" }
                     )
                 }
+                if (prototype && comparingLook) {
+                    // So it is obvious the preview is showing the look without your changes.
+                    Box(Modifier.align(Alignment.TopCenter).padding(top = 12.dp).testTag(CaptureTestTags.prototypePanelItem("look_compare_badge"))
+                        .background(Color.Black.copy(alpha = .62f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) { PrototypeText("Before", PrototypeTextColor, size = 12, emphasized = true, overPreview = true) }
+                }
                 if (prototype) Box(Modifier.matchParentSize()) {
                     androidx.compose.animation.AnimatedVisibility(
                         visible = lookOpen,
@@ -282,7 +291,7 @@ internal fun PhysicalCaptureLayout(
                             filmQuick = filmQuick,
                             onFilmEvent = onFilmEvent,
                             videoMode = isVideo,
-                            onCompare = { onQuickEvent(CaptureQuickEvent.CompareLook(it)) },
+                            onCompare = { comparingLook = it; onQuickEvent(CaptureQuickEvent.CompareLook(it)) },
                             onClose = { closePrototypePanels() },
                             modifier = Modifier.fillMaxWidth().height(PrototypeControlsHeight)
                         )
