@@ -268,6 +268,14 @@ private fun WbRail(
         modifier
             .testTag(CaptureTestTags.toneScrub("wb_$title"))
             .captureRulerSurface(prototype)
+            .tapBesideValueToStep(enabled) { direction ->
+                val target = (latestValue + direction * step).coerceIn(min, max)
+                if (target != latestValue) {
+                    haptics.sliderTick()
+                    gestureValue = target
+                    latestOnStep(target)
+                }
+            }
             .then(
                 if (enabled) {
                     Modifier.pointerInput(min, max, step, stepPxFloat) {

@@ -25,6 +25,7 @@ import com.rawr.camera.settings.model.AutoKeyExposure
 import com.rawr.camera.settings.model.CaptureSharpeningLevel
 import com.rawr.camera.settings.model.RawrMetering
 import com.rawr.camera.model.physicalLensGroups
+import com.rawr.camera.model.requestedCandidateIndexFor
 import com.rawr.camera.registerComposeTestActivity
 import org.junit.After
 import org.junit.Rule
@@ -206,6 +207,26 @@ class PrototypeCaptureLayoutTest {
         item("highlights_off").performClick()
         assertEquals(HighlightQuickMode.Off, quickState.highlight.mode)
         item("highlight_threshold").assertIsNotEnabled()
+    }
+
+    @Test fun tappingBesideTheEvValueStepsItAndTheValueItselfDoesNot() {
+        showPrototype()
+        fun index() = controller.state.value.requestedCandidateIndexFor(com.rawr.camera.model.ExposureParameter.Ev)
+        val rail = compose.onNodeWithTag(CaptureTestTags.EXPOSURE_SCRUB_EV)
+        fun tap(fraction: Float) {
+            rail.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * fraction, centerY)) }
+            compose.mainClock.advanceTimeBy(600)   // past the double-tap window
+            compose.waitForIdle()
+        }
+        val start = index()
+        tap(.85f)
+        assertEquals(start + 1, index())
+        tap(.15f)
+        assertEquals(start, index())
+        tap(.5f)
+        assertEquals(start, index())
+        tap(.15f)
+        assertEquals(start - 1, index())
     }
 
     @Test fun exposureModeRowPicksAnyModeDirectly() {

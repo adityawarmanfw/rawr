@@ -88,32 +88,28 @@ private fun ExposureScrub(
                     ExposureParameter.Ev -> CaptureTestTags.EXPOSURE_SCRUB_EV
                 }
             )
-            .captureRulerSurface(prototype).then(
-                if (isEv && zeroEvId != null && zeroEvIndex != null) {
-                    Modifier.pointerInput(capability, zeroEvId) {
-                        detectTapGestures(
-                            onDoubleTap = {
-                                // Double-tap resets EV to exactly +0.0. A separate tap
-                                // detector coexists with the drag detector below: drag
-                                // movement cancels the tap gesture, so a scrub never
-                                // triggers a reset and a clean double-tap never starts
-                                // a drag.
-                                if (!dragging) {
-                                    haptics.selection()
-                                    gestureIndex = zeroEvIndex
-                                    residualPx = 0f
-                                    steppedPx = 0f
-                                    if (latestRequestedId != zeroEvId) {
-                                        dispatch(SetExposureCandidate(parameter, zeroEvId))
-                                    }
-                                }
-                            }
-                        )
+            .captureRulerSurface(prototype).tapBesideValueToStep(
+                onValueDoubleTap = if (isEv && zeroEvId != null && zeroEvIndex != null) ({
+                    // Double-tap on the value resets EV to exactly +0.0. Drag movement cancels the tap, so a scrub
+                    // never triggers a reset.
+                    if (!dragging) {
+                        haptics.selection()
+                        gestureIndex = zeroEvIndex
+                        residualPx = 0f
+                        steppedPx = 0f
+                        if (latestRequestedId != zeroEvId) dispatch(SetExposureCandidate(parameter, zeroEvId))
                     }
-                } else {
-                    Modifier
+                }) else null
+            ) { direction ->
+                val target = capability.steppedIndex(latestCommittedIndex, direction)
+                if (target != latestCommittedIndex) {
+                    haptics.sliderTick()
+                    gestureIndex = target
+                    residualPx = 0f
+                    steppedPx = 0f
+                    dispatch(SetExposureCandidate(parameter, capability.candidates[target].id))
                 }
-            ).pointerInput(state.orientation, parameter, capability) {
+            }.pointerInput(state.orientation, parameter, capability) {
                 val detentPx = CaptureDimens.ExposureDetentSpacing.toPx()
                 // Shutter/ISO use a dense 1/24-EV backend grid. One conventional
                 // 1/3-stop interval therefore spans eight fine candidates. EV remains
@@ -173,6 +169,45 @@ private fun ExposureScrub(
             prototype = prototype
         )
     }
+}
+
+/** Half the width of the zone around the centre value that tap-to-step leaves alone. */
+internal val RulerValueHalfWidth = 36.dp
+
+/** Which way a tap at [x] steps: left of the centre value lowers, right raises, null on the value itself. */
+internal fun rulerTapDirection(x: Float, width: Float, valueHalfWidthPx: Float): Int? = when {
+    x < width / 2f - valueHalfWidthPx -> -1
+    x > width / 2f + valueHalfWidthPx -> 1
+    else -> null
+}
+
+/**
+ * Tap beside the centre value to step by one: left lowers, right raises, applied on release so it feels instant
+ * (a double-tap steps twice). Taps on the value itself never step; a double-tap there runs [onValueDoubleTap].
+ * One detector does both, because two tap detectors on a node consume each other's touch-up.
+ */
+internal fun Modifier.tapBesideValueToStep(
+    enabled: Boolean = true,
+    onValueDoubleTap: (() -> Unit)? = null,
+    onStep: (Int) -> Unit
+): Modifier = if (!enabled) this else pointerInput(onValueDoubleTap != null) {
+    val half = RulerValueHalfWidth.toPx()
+    detectTapGestures(
+        onPress = { offset ->
+            if (tryAwaitRelease()) rulerTapDirection(offset.x, size.width.toFloat(), half)?.let(onStep)
+        },
+        onDoubleTap = { offset ->
+            if (rulerTapDirection(offset.x, size.width.toFloat(), half) == null) onValueDoubleTap?.invoke()
+        }
+    )
+}
+
+/** One step along the candidates; shutter/ISO move between the conventional 1/3-stop anchors, not the dense grid. */
+private fun DiscreteExposureCapability.steppedIndex(from: Int, direction: Int): Int {
+    var i = (from + direction).coerceIn(0, candidates.lastIndex)
+    if (magneticSnapAnchorIds.isEmpty()) return i
+    while (i in 1 until candidates.lastIndex && candidates[i].id !in magneticSnapAnchorIds) i += direction
+    return i.coerceIn(0, candidates.lastIndex)
 }
 
 @Composable
