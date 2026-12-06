@@ -1,6 +1,8 @@
 package com.rawr.camera.architecture
 
 import com.rawr.camera.model.HighlightQuickMode
+import com.rawr.camera.settings.model.AutoKeyExposure
+import com.rawr.camera.settings.model.CaptureSharpeningLevel
 import com.rawr.camera.settings.model.RawrMetering
 
 /**
@@ -15,4 +17,7 @@ sealed interface CaptureQuickEvent {
     data class SetHighlightMode(val mode: HighlightQuickMode) : CaptureQuickEvent
     data class SetHighlightThreshold(val value: Float) : CaptureQuickEvent
     data class SetHighlightCompression(val value: Float) : CaptureQuickEvent
+    data class SetDynamicRange(val level: AutoKeyExposure) : CaptureQuickEvent
+    /** Photo only; null turns capture sharpening off. */
+    data class SetCaptureSharpening(val level: CaptureSharpeningLevel?) : CaptureQuickEvent
 }

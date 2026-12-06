@@ -25,6 +25,10 @@ data class ViewfinderQuickState(
     val rawrAeEnabled: Boolean = false,
     val metering: RawrMetering = RawrMetering.Matrix,
     val highlight: HighlightQuickState = HighlightQuickState(),
+    /** Photo or video lift, whichever the current capture mode renders with. */
+    val dynamicRange: com.rawr.camera.settings.model.AutoKeyExposure = com.rawr.camera.settings.model.AutoKeyExposure.Off,
+    /** Photo only; null is off. */
+    val captureSharpening: com.rawr.camera.settings.model.CaptureSharpeningLevel? = null,
     val dcps: List<DcpQuickState> = emptyList(),
     val levelMeterEnabled: Boolean = false,
     /** Recording locks the rail like it locks the render profile. */
@@ -49,6 +53,8 @@ internal fun SettingsValues.toViewfinderQuickState(
         levelMeterEnabled = levelMeterEnabled,
         rawrAeEnabled = rawrAe.enabled,
         metering = rawrAe.metering,
+        dynamicRange = if (isVideo) videoAutoKeyExposure else autoKeyExposure,
+        captureSharpening = photoCaptureSharpeningLevel.takeIf { photoCaptureSharpeningEnabled },
         highlight = HighlightQuickState(
             mode = when {
                 !enabled -> HighlightQuickMode.Off

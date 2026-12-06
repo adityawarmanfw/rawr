@@ -1,9 +1,12 @@
 package com.rawr.camera.ui
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,16 +14,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
@@ -32,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rawr.camera.architecture.*
 import com.rawr.camera.model.*
+import com.rawr.camera.settings.model.RawrMetering
+import kotlinx.coroutines.launch
 
 private val PrototypePanel = Color(0xFF0D0F10)
 internal val PrototypeTile = Color(0xFF1D2022)
@@ -145,6 +156,7 @@ private fun PrototypePanelShell(
     onClose: () -> Unit,
     modifier: Modifier,
     drawer: Boolean = false,
+    titleContent: @Composable () -> Unit = { PrototypeText(title, size = 15, modifier = Modifier.padding(start = 2.dp)) },
     content: @Composable ColumnScope.() -> Unit
 ) {
     val topRadius = if (drawer) 0.dp else 14.dp
@@ -159,7 +171,7 @@ private fun PrototypePanelShell(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            PrototypeText(title, size = 15, modifier = Modifier.padding(start = 2.dp))
+            titleContent()
             PrototypeButton(
                 tag = CaptureTestTags.prototypePanelItem("close_${tag.substringAfterLast('_')}"),
                 description = "Close ${title.lowercase()}",
@@ -173,53 +185,295 @@ private fun PrototypePanelShell(
     }
 }
 
+private val QuickPages = listOf("Exposure", "Image", "Tools")
+
+/**
+ * Swipeable pages under tabs, grouped like Settings: Exposure (how the frame is exposed), Image (how it is
+ * rendered: highlights, dynamic range, sharpening) and Tools (everything else).
+ * The pager is as tall as its tallest page, so swiping never resizes the drawer.
+ */
 @Composable
 internal fun PrototypeQuickControls(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
     videoLocked: Boolean,
+    quick: ViewfinderQuickState,
+    onQuickEvent: (CaptureQuickEvent) -> Unit,
+    initialPage: Int,
+    onPageChange: (Int) -> Unit,
     onClose: () -> Unit,
-    onAutoExposure: () -> Unit,
-    onOpenWhiteBalance: () -> Unit,
+    onSelectExposureMode: (ExposureMode) -> Unit,
     onOpenMonitoring: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenRenderer: () -> Unit,
     modifier: Modifier
 ) {
-    PrototypePanelShell("Quick controls", CaptureTestTags.PROTOTYPE_DRAWER, onClose, modifier, drawer = true) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            val gridLabel = when (state.grid) {
-                GridMode.Off -> "Off"
-                GridMode.Thirds -> "Thirds"
-                GridMode.FourByFour -> "4 × 4"
-                GridMode.Cross -> "Cross"
-            }
-            val scopeLabel = when {
-                ScopeType.Waveform in state.activeScopes -> "Waveform"
-                ScopeType.Vectorscope in state.activeScopes -> "Vectorscope"
-                else -> "Scopes off"
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PrototypeTile("grid", "Grid", Modifier.weight(1f), detail = gridLabel) {
-                    dispatch(SetCaptureGrid(GridMode.entries[(state.grid.ordinal + 1) % GridMode.entries.size]))
+    val pager = rememberPagerState(initialPage = initialPage.coerceIn(0, QuickPages.lastIndex)) { QuickPages.size }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect(onPageChange) }
+    PrototypePanelShell(
+        "Quick controls", CaptureTestTags.PROTOTYPE_DRAWER, onClose, modifier, drawer = true,
+        titleContent = {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                QuickPages.forEachIndexed { index, name ->
+                    val active = pager.targetPage == index
+                    PrototypeButton(
+                        tag = CaptureTestTags.prototypePanelItem("page_${name.lowercase()}"),
+                        description = "$name page",
+                        active = active,
+                        role = Role.Tab,
+                        modifier = Modifier.height(48.dp).widthIn(min = 48.dp),
+                        onClick = { scope.launch { pager.animateScrollToPage(index) } }
+                    ) {
+                        PrototypeText(
+                            name, if (active) PrototypeTextColor else PrototypeMuted,
+                            modifier = Modifier.padding(horizontal = 8.dp), size = 15, emphasized = active
+                        )
+                    }
                 }
-                PrototypeTile("monitor", "Monitoring", Modifier.weight(1f), detail = scopeLabel, onClick = onOpenMonitoring)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PrototypeTile("wb_presets", "White balance", Modifier.weight(1f), detail = state.whiteBalanceMode.label, onClick = onOpenWhiteBalance)
-                if (ExposureMode.Auto in state.capabilities.supportedExposureModes) {
-                    PrototypeTile(
-                        "auto_exposure", "Auto exposure", Modifier.weight(1f),
-                        active = state.exposureControl.mode == ExposureMode.Auto,
-                        onClick = onAutoExposure
-                    )
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PrototypeTile("renderer", "Renderer", Modifier.weight(1f), enabled = !videoLocked, onClick = onOpenRenderer)
-                PrototypeTile("settings", "Settings", Modifier.weight(1f), enabled = !videoLocked, onClick = onOpenSettings)
             }
         }
+    ) {
+        var tallest by remember { mutableIntStateOf(0) }
+        val density = LocalDensity.current
+        HorizontalPager(
+            pager,
+            Modifier.fillMaxWidth().then(if (tallest > 0) Modifier.height(with(density) { tallest.toDp() }) else Modifier),
+            beyondViewportPageCount = QuickPages.lastIndex,
+            verticalAlignment = Alignment.Top
+        ) { page ->
+            Column(
+                Modifier.fillMaxWidth().onSizeChanged { tallest = maxOf(tallest, it.height) }
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                when (page) {
+                    0 -> QuickExposurePage(state, quick, onQuickEvent, onSelectExposureMode)
+                    1 -> QuickImagePage(quick, onQuickEvent, photo = state.captureMode == CaptureMode.Photo)
+                    else -> QuickToolsPage(state, dispatch, videoLocked, onOpenMonitoring, onOpenSettings, onOpenRenderer)
+                }
+            }
+        }
+        PrototypePageDots(QuickPages.size, pager.targetPage)
+    }
+}
+
+/** The current page is a short bar, the others are dots; also tells you the drawer slides sideways. */
+@Composable
+private fun PrototypePageDots(count: Int, current: Int) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp).testTag(CaptureTestTags.prototypePanelItem("page_dots"))
+            .clearAndSetSemantics { },
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(count) { index ->
+            val active = index == current
+            val width by animateDpAsState(if (active) 14.dp else 4.dp, label = "pageDot")
+            Box(
+                Modifier.size(width = width, height = 4.dp)
+                    .background(if (active) PrototypeTextColor else PrototypeSelection, RoundedCornerShape(2.dp))
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickExposurePage(
+    state: CaptureUiState,
+    quick: ViewfinderQuickState,
+    onQuickEvent: (CaptureQuickEvent) -> Unit,
+    onSelectExposureMode: (ExposureMode) -> Unit
+) {
+    // Every row is always present, only dimmed when it does not apply, so nothing here changes the drawer's height.
+    // Direct choice of the exposure mode the tray button only cycles through.
+    val modes = listOf(ExposureMode.Auto, ExposureMode.Manual, ExposureMode.ShutterPriority, ExposureMode.IsoPriority)
+    PrototypeSegmented(
+        "mode", "Mode", listOf("Auto", "Manual", "Shutter", "ISO"), modes.indexOf(state.exposureControl.mode), true,
+        optionEnabled = { modes[it] in state.capabilities.supportedExposureModes }
+    ) { onSelectExposureMode(modes[it]) }
+    PrototypeSegmented(
+        "ae_mode", "AE mode", listOf("Rawr", "Device"), if (quick.rawrAeEnabled) 0 else 1, !quick.locked
+    ) { if ((it == 0) != quick.rawrAeEnabled) onQuickEvent(CaptureQuickEvent.ToggleRawrAe) }
+    PrototypeSegmented(
+        "metering", "Metering", listOf("Matrix", "Centre", "Avg", "High"), quick.metering.ordinal,
+        !quick.locked && quick.rawrAeEnabled
+    ) { onQuickEvent(CaptureQuickEvent.SetMetering(RawrMetering.entries[it])) }
+}
+
+@Composable
+private fun QuickImagePage(quick: ViewfinderQuickState, onQuickEvent: (CaptureQuickEvent) -> Unit, photo: Boolean) {
+    val highlight = quick.highlight
+    val tuning = highlight.mode == HighlightQuickMode.Opposed
+    // The tuning sliders sit inside the Highlights card, so it is clear what they belong to.
+    Column(Modifier.fillMaxWidth().background(PrototypeTile, TileShape)) {
+        PrototypeSegmented(
+            "highlights", "Highlights", listOf("Off", "Prop", "Opposed"), highlight.mode.ordinal, !quick.locked,
+            contained = true
+        ) { onQuickEvent(CaptureQuickEvent.SetHighlightMode(HighlightQuickMode.entries[it])) }
+        Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(1.dp).background(PrototypeSelection))
+        // Same ranges and steps as the Settings sliders.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PrototypeSliderCell(
+                "highlight_threshold", "Threshold", "%.2f".format(java.util.Locale.US, highlight.threshold),
+                highlight.threshold, .5f..2f, steps = 29, default = HIGHLIGHT_THRESHOLD_DEFAULT,
+                enabled = !quick.locked && tuning, modifier = Modifier.weight(1f), contained = true
+            ) { onQuickEvent(CaptureQuickEvent.SetHighlightThreshold(it)) }
+            PrototypeSliderCell(
+                "highlight_compression", "Compression", highlight.compression.toInt().toString(),
+                highlight.compression, 0f..300f, steps = 59, default = highlight.compressionDefault,
+                enabled = !quick.locked && tuning, modifier = Modifier.weight(1f), contained = true
+            ) { onQuickEvent(CaptureQuickEvent.SetHighlightCompression(it)) }
+        }
+    }
+    val ranges = com.rawr.camera.settings.model.AutoKeyExposure.entries
+    PrototypeSegmented(
+        "dynamic_range", "Dynamic range", listOf("Off", "Low", "Medium", "Strong"), quick.dynamicRange.ordinal, !quick.locked
+    ) { onQuickEvent(CaptureQuickEvent.SetDynamicRange(ranges[it])) }
+    val levels = com.rawr.camera.settings.model.CaptureSharpeningLevel.entries
+    PrototypeSegmented(
+        "sharpening", "Capture sharpening", listOf("Off", "Low", "Med", "Sharp", "Max"),
+        quick.captureSharpening?.let { levels.indexOf(it) + 1 } ?: 0, !quick.locked && photo
+    ) { onQuickEvent(CaptureQuickEvent.SetCaptureSharpening(if (it == 0) null else levels[it - 1])) }
+}
+
+@Composable
+private fun QuickToolsPage(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    videoLocked: Boolean,
+    onOpenMonitoring: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenRenderer: () -> Unit
+) {
+    val gridLabel = when (state.grid) {
+        GridMode.Off -> "Off"
+        GridMode.Thirds -> "Thirds"
+        GridMode.FourByFour -> "4 × 4"
+        GridMode.Cross -> "Cross"
+    }
+    val scopeLabel = when {
+        ScopeType.Waveform in state.activeScopes -> "Waveform"
+        ScopeType.Vectorscope in state.activeScopes -> "Vectorscope"
+        else -> "Scopes off"
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PrototypeTile("grid", "Grid", Modifier.weight(1f), detail = gridLabel) {
+            dispatch(SetCaptureGrid(GridMode.entries[(state.grid.ordinal + 1) % GridMode.entries.size]))
+        }
+        PrototypeTile("monitor", "Monitoring", Modifier.weight(1f), detail = scopeLabel, onClick = onOpenMonitoring)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PrototypeTile("renderer", "Renderer", Modifier.weight(1f), enabled = !videoLocked, onClick = onOpenRenderer)
+        PrototypeTile("settings", "Settings", Modifier.weight(1f), enabled = !videoLocked, onClick = onOpenSettings)
+    }
+}
+
+/** A label with its choices as one segmented row; the selected choice is lifted, the rest stay flat. */
+@Composable
+private fun PrototypeSegmented(
+    id: String,
+    label: String,
+    options: List<String>,
+    selected: Int,
+    enabled: Boolean,
+    contained: Boolean = false,
+    optionEnabled: (Int) -> Boolean = { true },
+    onSelect: (Int) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().then(if (contained) Modifier else Modifier.background(PrototypeTile, TileShape))
+            .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+            .alpha(if (enabled) 1f else .4f),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PrototypeText(label, PrototypeTextColor, modifier = Modifier.width(96.dp), maxLines = 2, emphasized = true)
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            options.forEachIndexed { index, option ->
+                val active = index == selected
+                PrototypeButton(
+                    tag = CaptureTestTags.prototypePanelItem("${id}_${option.lowercase()}"),
+                    description = "$label $option",
+                    active = active,
+                    role = Role.RadioButton,
+                    enabled = enabled && optionEnabled(index),
+                    modifier = Modifier.weight(1f).height(36.dp)
+                        .background(if (active) PrototypeSelection else Color.Transparent, RoundedCornerShape(7.dp)),
+                    onClick = { onSelect(index) }
+                ) { PrototypeText(option, if (active) PrototypeTextColor else PrototypeMuted, emphasized = active) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrototypeSliderCell(
+    id: String,
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    default: Float,
+    enabled: Boolean,
+    modifier: Modifier,
+    contained: Boolean = false,
+    onChange: (Float) -> Unit
+) {
+    val haptics = LocalCaptureHaptics.current
+    val gate = remember(range, steps, default) { SliderHapticGate(range, steps, default, value) }
+    val modified = kotlin.math.abs(value - default) > (range.endInclusive - range.start) / (steps + 1) * .01f
+    Column(
+        modifier.then(if (contained) Modifier else Modifier.background(PrototypeTile, TileShape)).padding(start = 10.dp, end = 10.dp)
+            .alpha(if (enabled) 1f else .4f)
+    ) {
+        // The header doubles as the reset: once the value has moved, "Reset" appears and one tap restores the default.
+        PrototypeButton(
+            tag = CaptureTestTags.prototypePanelItem("${id}_reset"),
+            description = "Reset $label to default",
+            enabled = enabled && modified,
+            modifier = Modifier.fillMaxWidth().height(32.dp),
+            onClick = {
+                gate.sync(default)
+                onChange(default)
+            }
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                PrototypeText(label, PrototypeMuted, size = 10)
+                Spacer(Modifier.weight(1f))
+                if (modified) PrototypeText("Reset", CaptureColors.Accent, size = 10, modifier = Modifier.padding(end = 8.dp))
+                PrototypeText(valueText, if (modified) CaptureColors.Accent else PrototypeTextColor, size = 10)
+            }
+        }
+        Slider(
+            value = value.coerceIn(range),
+            onValueChange = { next ->
+                if (next != value) {
+                    when (gate.onChange(next)) {
+                        SliderHaptic.Detent -> haptics.detent()
+                        SliderHaptic.Tick -> haptics.sliderTick()
+                        SliderHaptic.None -> Unit
+                    }
+                }
+                onChange(next)
+            },
+            valueRange = range,
+            steps = steps,
+            enabled = enabled,
+            colors = SliderDefaults.colors(
+                thumbColor = CaptureColors.Accent,
+                activeTrackColor = CaptureColors.Accent,
+                inactiveTrackColor = PrototypeSelection,
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent,
+                disabledThumbColor = PrototypeMuted,
+                disabledActiveTrackColor = PrototypeMuted,
+                disabledInactiveTrackColor = PrototypeSelection,
+                disabledActiveTickColor = Color.Transparent,
+                disabledInactiveTickColor = Color.Transparent
+            ),
+            modifier = Modifier.fillMaxWidth().testTag(CaptureTestTags.prototypePanelItem(id))
+        )
     }
 }
 
@@ -319,6 +573,37 @@ private fun PrototypeTile(
         ) {
             PrototypeText(label, if (enabled) PrototypeTextColor else PrototypeMuted, maxLines = 2)
             if (detail != null) PrototypeText(detail, PrototypeMuted, size = 10)
+        }
+    }
+}
+
+internal enum class SliderHaptic { None, Tick, Detent }
+
+/**
+ * Same feel as the strip scrubs: a soft tick roughly every 1/40th of the range (at least five steps), and a
+ * firmer detent when the thumb lands on either end or on the default value.
+ */
+internal class SliderHapticGate(
+    private val range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    private val default: Float,
+    private var last: Float
+) {
+    private val span = range.endInclusive - range.start
+    private val unit = span / (steps + 1)
+    private val every = maxOf(unit * 5f, span / 40f)
+
+    private fun near(a: Float, b: Float) = kotlin.math.abs(a - b) < unit * .01f
+
+    /** After a reset from outside the slider, so the next move compares against the new value. */
+    fun sync(value: Float) { last = value }
+
+    fun onChange(value: Float): SliderHaptic {
+        val landmark = near(value, range.start) || near(value, range.endInclusive) || near(value, default)
+        return when {
+            landmark && !near(value, last) -> { last = value; SliderHaptic.Detent }
+            kotlin.math.abs(value - last) >= every -> { last = value; SliderHaptic.Tick }
+            else -> SliderHaptic.None
         }
     }
 }

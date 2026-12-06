@@ -52,7 +52,9 @@ internal fun CompactViewfinderStrip(
     onQuickEvent: (CaptureQuickEvent) -> Unit = {},
     /** Distance from the top of the control frame the rail must stay below (scopes). */
     railTopLimit: Dp = 0.dp,
-    onScrub: ((PrototypeRulerPanel) -> Unit)? = null
+    onScrub: ((PrototypeRulerPanel) -> Unit)? = null,
+    /** Prototype keeps AE mode, metering and highlights in its quick-controls drawer instead. */
+    showQuickRail: Boolean = true
 ) {
     val density = LocalDensity.current
     val topLimitPx = with(density) { railTopLimit.roundToPx() }
@@ -65,7 +67,7 @@ internal fun CompactViewfinderStrip(
         Layout(
             content = {
                 CompactStripStack(state, dispatch, forceTonemapStrip, renderProfiles, onSelectRenderProfile, filmQuick, onFilmEvent, onScrub)
-                ViewfinderQuickRail(quick, state.spotAe.active, onQuickEvent, chipWidth = afColumn)
+                if (showQuickRail) ViewfinderQuickRail(quick, state.spotAe.active, onQuickEvent, chipWidth = afColumn)
             },
             modifier = Modifier.fillMaxWidth()
         ) { measurables, constraints ->
@@ -75,11 +77,11 @@ internal fun CompactViewfinderStrip(
             } else {
                 androidx.compose.ui.unit.Constraints.Infinity
             }
-            val rail = measurables[1].measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = room))
-            val height = stack.height + rail.height
+            val rail = measurables.getOrNull(1)?.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = room))
+            val height = stack.height + (rail?.height ?: 0)
             layout(stack.width, height) {
                 stack.place(0, height - stack.height)
-                rail.place(stack.width - rail.width, 0)
+                rail?.place(stack.width - rail.width, 0)
             }
         }
     }

@@ -85,6 +85,7 @@ internal fun PhysicalCaptureLayout(
     var overlay by remember(prototype) { mutableStateOf<PrototypeOverlay?>(null) }
     // Variants swap in for the lens rail; they are not a panel, so no scrim and the top bar stays live.
     var lensPickerOpen by remember(prototype) { mutableStateOf(false) }
+    var quickPage by rememberSaveable { mutableIntStateOf(0) }
     var drawerHeightPx by remember { mutableIntStateOf(0) }
     var pullDistance by remember(prototype) { mutableStateOf<Float?>(null) }
     val quickControlsOpen = overlay == PrototypeOverlay.QuickControls
@@ -136,7 +137,7 @@ internal fun PhysicalCaptureLayout(
             bottomMonitorHeight - controlsHeight).coerceAtLeast(1.dp)
         val viewfinderWidth = minOf(maxWidth, viewfinderMaxHeight * .75f)
         val photoFrame = DpSize(viewfinderWidth, viewfinderWidth * 4f / 3f)
-        val maxDrawerHeight = (maxHeight - CaptureDimens.TopBarHeight - 100.dp).coerceIn(140.dp, 372.dp)
+        val maxDrawerHeight = (maxHeight - CaptureDimens.TopBarHeight - 100.dp).coerceIn(140.dp, 520.dp)
 
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             CaptureTopBar(
@@ -264,13 +265,15 @@ internal fun PhysicalCaptureLayout(
                         state = state,
                         dispatch = dispatch,
                         videoLocked = videoLocked,
+                        quick = quick,
+                        onQuickEvent = onQuickEvent,
+                        initialPage = quickPage,
+                        onPageChange = { quickPage = it },
                         onClose = { closePrototypePanels() },
-                        onAutoExposure = {
-                            dispatch(SetExposureMode(ExposureMode.Auto))
+                        onSelectExposureMode = { mode ->
+                            dispatch(SetExposureMode(mode))
                             prototypeRulers = PrototypeRulerPanel.Exposure
-                            closePrototypePanels()
                         },
-                        onOpenWhiteBalance = { openViewfinderPanel(whiteBalance = true) },
                         onOpenMonitoring = { openViewfinderPanel(whiteBalance = false) },
                         onOpenSettings = { closePrototypePanels(); onOpenSettings() },
                         onOpenRenderer = { closePrototypePanels(); onOpenRenderer() },

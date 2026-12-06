@@ -16,10 +16,14 @@ import com.rawr.camera.fixtures.InMemoryCaptureScreenController
 import com.rawr.camera.model.CaptureControlLayout
 import com.rawr.camera.model.ExposureMode
 import com.rawr.camera.model.FocusMode
+import com.rawr.camera.model.HighlightQuickMode
 import com.rawr.camera.model.LensCapability
 import com.rawr.camera.model.ScopeType
 import com.rawr.camera.model.WhiteBalanceMode
 import com.rawr.camera.model.ViewfinderQuickState
+import com.rawr.camera.settings.model.AutoKeyExposure
+import com.rawr.camera.settings.model.CaptureSharpeningLevel
+import com.rawr.camera.settings.model.RawrMetering
 import com.rawr.camera.model.physicalLensGroups
 import com.rawr.camera.registerComposeTestActivity
 import org.junit.After
@@ -54,6 +58,7 @@ class PrototypeCaptureLayoutTest {
     )
     private var preferredVariants by mutableStateOf(emptyMap<String, String>())
     private var videoControls by mutableStateOf(VideoControlState())
+    private var quickState by mutableStateOf(ViewfinderQuickState(rawrAeEnabled = true))
 
     @After fun tearDown() = controller.close()
 
@@ -65,8 +70,19 @@ class PrototypeCaptureLayoutTest {
                 CaptureScreen(
                     state, controller::dispatch,
                     videoControls = videoControls,
-                    quick = ViewfinderQuickState(prototypeLensVariants = preferredVariants),
+                    quick = quickState.copy(prototypeLensVariants = preferredVariants),
                     onQuickEvent = { event ->
+                        when (event) {
+                            CaptureQuickEvent.ToggleRawrAe -> quickState = quickState.copy(rawrAeEnabled = !quickState.rawrAeEnabled)
+                            is CaptureQuickEvent.SetHighlightMode ->
+                                quickState = quickState.copy(highlight = quickState.highlight.copy(mode = event.mode))
+                            is CaptureQuickEvent.SetMetering -> quickState = quickState.copy(metering = event.metering)
+                            is CaptureQuickEvent.SetDynamicRange -> quickState = quickState.copy(dynamicRange = event.level)
+                            is CaptureQuickEvent.SetCaptureSharpening -> quickState = quickState.copy(captureSharpening = event.level)
+                            is CaptureQuickEvent.SetHighlightThreshold ->
+                                quickState = quickState.copy(highlight = quickState.highlight.copy(threshold = event.value))
+                            else -> Unit
+                        }
                         if (event is CaptureQuickEvent.PreferLensVariant) {
                             val group = physicalLensGroups(state.capabilities.lenses)
                                 .first { group -> group.lenses.any { it.id == event.lensId } }
@@ -92,9 +108,9 @@ class PrototypeCaptureLayoutTest {
         compose.onNodeWithTag(CaptureTestTags.FOCUS_SCRUB).assertIsDisplayed()
         compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_QUICK).performClick()
         compose.mainClock.advanceTimeBy(250)
-        val auto = compose.onNodeWithTag(CaptureTestTags.prototypePanelItem("auto_exposure"))
-        auto.performScrollTo().assertIsDisplayed().performTouchInput { click() }
+        compose.onNodeWithTag(CaptureTestTags.prototypePanelItem("mode_auto")).performClick()
         compose.runOnIdle { assertEquals(ExposureMode.Auto, controller.state.value.exposureControl.mode) }
+        compose.onNodeWithTag(CaptureTestTags.prototypePanelItem("close_drawer")).performClick()
         compose.mainClock.advanceTimeBy(250)
         compose.onNodeWithTag(CaptureTestTags.EXPOSURE_SCRUB_EV).assertIsDisplayed()
         compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_DRAWER).assertDoesNotExist()
@@ -155,6 +171,115 @@ class PrototypeCaptureLayoutTest {
         assertEquals("H35", controller.state.value.selectedLensId)
         compose.onNodeWithTag(CaptureTestTags.lens("Z340")).performClick()
         assertEquals("Z340", controller.state.value.selectedLensId)
+    }
+
+    private fun openPage(name: String) {
+        compose.onNodeWithTag(CaptureTestTags.prototypePanelItem("page_$name")).performClick()
+        compose.waitForIdle()
+    }
+
+    @Test fun aeSelectorsLiveInQuickControlsAndTheStripHasNoRail() {
+        showPrototype()
+        compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_VIEWFINDER_CONTROLS).performClick()
+        compose.onNodeWithTag(CaptureTestTags.RAIL_AE).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.RAIL_METERING).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.RAIL_HIGHLIGHT).assertDoesNotExist()
+
+        compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_QUICK).performClick()
+        fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.prototypePanelItem(id))
+        // Exposure page: metering only applies to Rawr AE.
+        item("metering_avg").assertIsEnabled().performClick()
+        assertEquals(RawrMetering.Average, quickState.metering)
+        item("ae_mode_device").performClick()
+        assertEquals(false, quickState.rawrAeEnabled)
+        item("metering_avg").assertIsNotEnabled()
+        item("ae_mode_rawr").performClick()
+        assertEquals(true, quickState.rawrAeEnabled)
+
+        // Image page: the highlight sliders only apply to Opposed. Every row is always there, only dimmed.
+        openPage("image")
+        item("highlight_threshold").assertIsNotEnabled()
+        item("highlights_opposed").performClick()
+        assertEquals(HighlightQuickMode.Opposed, quickState.highlight.mode)
+        item("highlight_threshold").assertIsEnabled()
+        item("highlight_compression").assertIsEnabled()
+        item("highlights_off").performClick()
+        assertEquals(HighlightQuickMode.Off, quickState.highlight.mode)
+        item("highlight_threshold").assertIsNotEnabled()
+    }
+
+    @Test fun exposureModeRowPicksAnyModeDirectly() {
+        showPrototype()
+        compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_QUICK).performClick()
+        compose.waitForIdle()
+        fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.prototypePanelItem(id))
+        item("mode_iso").performClick()
+        assertEquals(ExposureMode.IsoPriority, controller.state.value.exposureControl.mode)
+        item("mode_manual").performClick()
+        assertEquals(ExposureMode.Manual, controller.state.value.exposureControl.mode)
+        item("mode_auto").performClick()
+        assertEquals(ExposureMode.Auto, controller.state.value.exposureControl.mode)
+        openPage("tools")
+        item("auto_exposure").assertDoesNotExist()
+        item("wb_presets").assertDoesNotExist()
+    }
+
+    @Test fun dynamicRangeAndCaptureSharpeningAreQuickControls() {
+        showPrototype()
+        compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_QUICK).performClick()
+        openPage("image")
+        fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.prototypePanelItem(id))
+        item("dynamic_range_strong").performClick()
+        assertEquals(AutoKeyExposure.Strong, quickState.dynamicRange)
+        item("dynamic_range_off").performClick()
+        assertEquals(AutoKeyExposure.Off, quickState.dynamicRange)
+
+        item("sharpening_sharp").performClick()
+        assertEquals(CaptureSharpeningLevel.Sharp, quickState.captureSharpening)
+        item("sharpening_max").performClick()
+        assertEquals(CaptureSharpeningLevel.Sharpest, quickState.captureSharpening)
+        item("sharpening_off").performClick()
+        assertEquals(null, quickState.captureSharpening)
+    }
+
+    @Test fun quickControlsHaveThreePagesAndTheDrawerKeepsOneHeight() {
+        showPrototype()
+        compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_QUICK).performClick()
+        compose.waitForIdle()
+        fun drawerHeight() = compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_DRAWER).fetchSemanticsNode().boundsInRoot.height
+        fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.prototypePanelItem(id))
+        val height = drawerHeight()
+        item("ae_mode_rawr").assertIsDisplayed()
+        item("page_dots").assertIsDisplayed()
+
+        openPage("image")
+        item("highlights_prop").assertIsDisplayed()
+        item("sharpening_off").assertIsDisplayed()
+        assertEquals(height, drawerHeight(), .5f)
+
+        openPage("tools")
+        item("grid").assertIsDisplayed()
+        item("renderer").assertIsDisplayed()
+        assertEquals(height, drawerHeight(), .5f)
+
+        openPage("exposure")
+        item("metering_matrix").assertIsDisplayed()
+        assertEquals(height, drawerHeight(), .5f)
+    }
+
+    @Test fun aSliderOffItsDefaultOffersAResetThatRestoresIt() {
+        showPrototype()
+        compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_QUICK).performClick()
+        fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.prototypePanelItem(id))
+        openPage("image")
+        item("highlights_opposed").performClick()
+        item("highlight_threshold_reset").assertIsNotEnabled()
+
+        item("highlight_threshold").performSemanticsAction(SemanticsActions.SetProgress) { it(1.5f) }
+        assertEquals(1.5f, quickState.highlight.threshold, .001f)
+        item("highlight_threshold_reset").assertIsEnabled().performClick()
+        assertEquals(1f, quickState.highlight.threshold, .001f)
+        item("highlight_threshold_reset").assertIsNotEnabled()
     }
 
     @Test fun compactWhiteBalanceAndExposureScrubsSelectTheMatchingRulers() {

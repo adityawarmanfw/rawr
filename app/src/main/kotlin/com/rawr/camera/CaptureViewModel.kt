@@ -295,6 +295,15 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 is CaptureQuickEvent.SetHighlightCompression -> event.value.coerceIn(0f, 300f).let {
                     if (video) c.copy(videoHighlightCompression = it) else c.copy(photoHighlightCompression = it)
                 }
+                // Same fields the Settings reducers write; photo also leaves the hidden Local tone mode.
+                is CaptureQuickEvent.SetDynamicRange ->
+                    if (video) c.copy(videoAutoKeyExposure = event.level)
+                    else c.copy(autoKeyExposure = event.level, photoToneMapping = com.rawr.camera.settings.model.PhotoToneMapping.Adaptive)
+                is CaptureQuickEvent.SetCaptureSharpening ->
+                    if (video) c else c.copy(
+                        photoCaptureSharpeningEnabled = event.level != null,
+                        photoCaptureSharpeningLevel = event.level ?: c.photoCaptureSharpeningLevel
+                    )
             }
         }
     }
