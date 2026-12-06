@@ -347,7 +347,7 @@ class PrototypeCaptureLayoutTest {
         val down = compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_QUICK).fetchSemanticsNode().boundsInRoot
         val modes = compose.onNodeWithTag(CaptureTestTags.MODE_SELECTOR).fetchSemanticsNode().boundsInRoot
         for (bounds in listOf(up, down)) {
-            assertTrue(bounds.width / density >= 47.5f && bounds.height / density >= 47.5f)
+            assertTrue(bounds.width / density >= 43.5f && bounds.height / density >= 47.5f)
         }
         assertTrue(up.left >= modes.right)
         assertTrue(up.right <= down.left + 1f)

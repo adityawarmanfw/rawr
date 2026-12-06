@@ -383,7 +383,7 @@ internal fun PrototypeCaptureControls(
                 }
                 // Two separate full-size buttons that mirror the two gestures: ^ opens the Look drawer (the
                 // swipe-up), v opens the quick controls (the pull-down).
-                Row(Modifier.align(Alignment.CenterEnd).padding(end = 3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)) {
                     DrawerChevron(CaptureTestTags.PROTOTYPE_LOOK_OPEN, "Look controls", up = true, enabled = !videoLocked, onClick = onOpenLook)
                     DrawerChevron(CaptureTestTags.PROTOTYPE_QUICK, "Quick controls", up = false, enabled = true, onClick = onOpenQuickControls)
                 }
@@ -392,29 +392,27 @@ internal fun PrototypeCaptureControls(
     }
 }
 
+/** A bare chevron with a generous touch target: no box, so it stays quiet next to the Photo/Video selector. */
 @Composable
 private fun DrawerChevron(tag: String, description: String, up: Boolean, enabled: Boolean, onClick: () -> Unit) {
     PrototypeButton(
         tag = tag,
         description = description,
         enabled = enabled,
-        modifier = Modifier.size(48.dp),
+        modifier = Modifier.size(width = 44.dp, height = 48.dp),
         onClick = onClick
     ) {
-        Box(
-            Modifier.size(PrototypeUtilitySize).background(Color(0xFF111314), PrototypeUtilityShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(Modifier.size(width = 14.dp, height = 8.dp)) {
-                val stroke = 1.6.dp.toPx()
-                val tip = if (up) 0f else size.height
-                val base = if (up) size.height else 0f
-                drawLine(PrototypeMuted, Offset(0f, base), Offset(size.width / 2f, tip), stroke, StrokeCap.Round)
-                drawLine(PrototypeMuted, Offset(size.width / 2f, tip), Offset(size.width, base), stroke, StrokeCap.Round)
-            }
+        Canvas(Modifier.size(width = 16.dp, height = 9.dp)) {
+            val stroke = 1.8.dp.toPx()
+            val tip = if (up) 0f else size.height
+            val base = if (up) size.height else 0f
+            drawLine(DrawerChevronColor, Offset(0f, base), Offset(size.width / 2f, tip), stroke, StrokeCap.Round)
+            drawLine(DrawerChevronColor, Offset(size.width / 2f, tip), Offset(size.width, base), stroke, StrokeCap.Round)
         }
     }
 }
+
+private val DrawerChevronColor = Color(0xFFB9BCBE)
 
 private val TrailingNormal = Regex("""^(\d+(?:\.\d+)?[x×])\s+Normal$""", RegexOption.IGNORE_CASE)
 private val MagnificationX = Regex("""(?<=\d)x(?=\s|$)""", RegexOption.IGNORE_CASE)
