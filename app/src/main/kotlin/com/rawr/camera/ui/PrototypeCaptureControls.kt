@@ -490,7 +490,7 @@ private fun PrototypeLensRail(
         itemsIndexed(lenses, key = { index, _ -> groups[index].id }) { _, lens ->
             val active = lens.id == state.selectedLensId
             val tint = when {
-                active -> Color.White
+                active -> CaptureColors.Accent
                 overPreview -> PreviewLabelMuted
                 else -> PrototypeMuted
             }
@@ -515,16 +515,6 @@ private fun PrototypeLensRail(
                     overPreview = overPreview,
                     emphasized = active
                 )
-                if (active) Canvas(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(9.dp, 5.dp)) {
-                    val path = Path().apply {
-                        moveTo(0f, if (pickerOpen) size.height else 0f)
-                        lineTo(size.width / 2f, if (pickerOpen) 0f else size.height)
-                        lineTo(size.width, if (pickerOpen) size.height else 0f)
-                        close()
-                    }
-                    if (overPreview) drawPath(path, Color.Black.copy(alpha = .75f), style = Stroke(1.2.dp.toPx()))
-                    drawPath(path, CaptureColors.Accent)
-                }
             }
         }
     }
@@ -586,16 +576,12 @@ private fun PrototypeLensVariants(
                     PrototypeText(
                         lens.displayName,
                         when {
-                            active -> Color.White
+                            active -> CaptureColors.Accent
                             overPreview -> PreviewLabelMuted
                             else -> PrototypeMuted
                         },
                         orientation, Modifier.padding(horizontal = 5.dp), size = 15,
                         overPreview = overPreview, emphasized = active
-                    )
-                    if (active) Box(
-                        Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp)
-                            .size(width = 12.dp, height = 2.dp).background(CaptureColors.Accent)
                     )
                 }
             }
