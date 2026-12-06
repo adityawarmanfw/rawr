@@ -229,6 +229,24 @@ class PrototypeCaptureLayoutTest {
         assertEquals(start - 1, index())
     }
 
+    @Test fun waveformAndItsStyleAreOneSegmentedControl() {
+        showPrototype()
+        controller.dispatch(com.rawr.camera.architecture.ToggleMonitorPanel)
+        compose.waitForIdle()
+        fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.prototypePanelItem(id))
+        fun scopes() = controller.state.value.activeScopes
+        item("waveform_rgb").performClick()
+        assertTrue(ScopeType.Waveform in scopes())
+        assertEquals(com.rawr.camera.model.WaveformMode.RgbOverlay, controller.state.value.waveformMode)
+        item("waveform_luma").performClick()
+        assertTrue(ScopeType.Waveform in scopes())
+        assertEquals(com.rawr.camera.model.WaveformMode.Luma, controller.state.value.waveformMode)
+        item("waveform_off").performClick()
+        assertTrue(ScopeType.Waveform !in scopes())
+        item("vectorscope_on").performClick()
+        assertTrue(ScopeType.Vectorscope in scopes())
+    }
+
     @Test fun exposureModeRowPicksAnyModeDirectly() {
         showPrototype()
         compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_QUICK).performClick()

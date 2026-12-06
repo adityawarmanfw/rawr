@@ -517,18 +517,22 @@ internal fun PrototypeMonitoringPanel(
 ) {
     PrototypePanelShell("Monitoring", CaptureTestTags.MONITOR_PANEL, onClose, modifier) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                PrototypeTile("waveform", "Waveform", Modifier.weight(1f), active = ScopeType.Waveform in state.activeScopes) {
-                    dispatch(ToggleScope(ScopeType.Waveform))
-                }
-                PrototypeTile("vectorscope", "Vectorscope", Modifier.weight(1f), active = ScopeType.Vectorscope in state.activeScopes) {
-                    dispatch(ToggleScope(ScopeType.Vectorscope))
-                }
+            // Scope and its style are one control: Off / Luma / RGB, so the style is never detached from the waveform.
+            val waveformOn = ScopeType.Waveform in state.activeScopes
+            PrototypeSegmented(
+                "waveform", "Waveform", listOf("Off", "Luma", "RGB"),
+                if (!waveformOn) 0 else if (state.waveformMode == WaveformMode.Luma) 1 else 2, true
+            ) { choice ->
+                if ((choice != 0) != waveformOn) dispatch(ToggleScope(ScopeType.Waveform))
+                val wanted = if (choice == 2) WaveformMode.RgbOverlay else WaveformMode.Luma
+                if (choice != 0 && wanted != state.waveformMode) dispatch(ToggleWaveformMode)
             }
-            PrototypeTile(
-                "waveform_mode", "Waveform style", Modifier.fillMaxWidth(),
-                detail = if (state.waveformMode == WaveformMode.Luma) "Luma" else "RGB"
-            ) { dispatch(ToggleWaveformMode) }
+            PrototypeSegmented(
+                "vectorscope", "Vectorscope", listOf("Off", "On"),
+                if (ScopeType.Vectorscope in state.activeScopes) 1 else 0, true
+            ) { choice ->
+                if ((choice == 1) != (ScopeType.Vectorscope in state.activeScopes)) dispatch(ToggleScope(ScopeType.Vectorscope))
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 PrototypeTile("peaking", "Peaking", Modifier.weight(1f), active = OverlayMode.Peaking in state.armedOverlays) {
                     dispatch(ToggleOverlayArmed(OverlayMode.Peaking))
