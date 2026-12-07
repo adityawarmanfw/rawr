@@ -5,7 +5,6 @@
 #include <android/log.h>
 #include <sys/system_properties.h>
 #include <unistd.h>
-#include <functional>
 
 #include <algorithm>
 #include <chrono>
@@ -14,6 +13,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <future>
 #include <iomanip>
 #include <optional>
 #include <sstream>
@@ -65,7 +66,16 @@
 
 namespace rawrcam::capture::multiframe {
 namespace {
+// Largest frame whose demosaic workspace is allocated during the merge (beside the merge arena): 12 MP-class sizes.
+constexpr std::uint64_t kDemosaicPrewarmWorkspacePixels = 16'000'000u;
 // The journal is written beside the merge and the outputs wait for it, so it is not part of the stage sum above.
+std::string formatDemosaicPrewarm(double ms) {
+    if (ms < 0.0) return {};
+    std::ostringstream out;
+    out << std::fixed << std::setprecision(1) << "- JPEG demosaic engine built during the merge: " << ms
+        << " ms (not in the total)\n";
+    return out.str();
+}
 std::string formatLoadSummary(const FrozenBurst& burst) { return burst.loadSummary ? burst.loadSummary() : std::string(); }
 std::string formatJournalTimings(const std::function<JournalTimings()>& source) {
     if (!source) return {};
@@ -392,6 +402,17 @@ void MfsrCaptureJob::runStages(Published& published) {
     };
     MultiframeOutputAdapter outputAdapter;
     outputAdapter.setPreferCachedReadback(multiframeCopyFixes());
+    // The JPEG's demosaicer, per capture. Configured before the merge so its GPU pipelines are built on another thread
+    // while the merge runs (CPU work beside GPU work); frame-sized workspaces too where they fit (see below).
+    std::optional<develop::demosaic::amaze::AmazeStillProcessor> mergedAmazeSlot;
+    std::optional<develop::demosaic::dual::DualStillProcessor> mergedDualSlot;
+    std::optional<develop::demosaic::rcd::RcdStillProcessor> mergedRcdSlot;
+    std::future<double> demosaicPrewarm;  // its wall time, or < 0 when it failed (the demosaic then builds as before)
+    double demosaicPrewarmMs = -1.0;
+    const auto joinDemosaicPrewarm = [&] {
+        if (!demosaicPrewarm.valid()) return;
+        demosaicPrewarmMs = demosaicPrewarm.get();
+    };
     bool outputAdapterReady = false;
     // The base DNG is published like every output, only once the journal is durable. The journal is written while the
     // merge runs, so the base writer starts after the merge (or on the way out when the merge fails) instead of holding
@@ -636,6 +657,60 @@ void MfsrCaptureJob::runStages(Published& published) {
             stitched = std::move(packed);
             LOGI("MULTIFRAME_STRIPS count=%zu totalMs=%.1f", strips.size(), wallMs(stripsBegin));
         } else {
+            if (jpegRequested && !nativeRgb && multiframePrewarmDemosaic() && job->referenceMetadata.cameraContext)
+                try {
+                    const auto& camera = *job->referenceMetadata.cameraContext;
+                    const auto geometry = develop::StillDemosaicGeometry::SensorNative;
+                    VkQueue demosaicQueue = useMfQueue ? mfQueue : VK_NULL_HANDLE;
+                    std::mutex* demosaicMutex = useMfQueue ? &ctx.vulkan.mfSubmitMutex() : nullptr;
+                    // Frame-sized workspaces only at 12 MP-class sizes: at 50 MP they would sit beside the merge arena.
+                    const bool workspace = std::uint64_t(ctx.rawWidth) * ctx.rawHeight <= kDemosaicPrewarmWorkspacePixels;
+                    const auto algorithm = mergedJpeg.develop.demosaicAlgorithm;
+                    std::function<void()> build;
+                    if (algorithm == develop::DemosaicAlgorithm::Amaze) {
+                        auto& amaze = mergedAmazeSlot.emplace();
+                        amaze.configure(ctx.vulkan, ctx.queue0Mutex, camera.cameraContextGeneration, camera.cameraId,
+                                        ctx.rawWidth, ctx.rawHeight, ctx.cfa, geometry, demosaicQueue, demosaicMutex,
+                                        /*externalPackedInput=*/true);
+                        build = [&amaze, workspace] { amaze.prewarm(workspace); };
+                    } else if (!workspace) {
+                        // RCD and Dual keep frame-sized buffers in their pipelines: nothing light to build early.
+                    } else if (algorithm == develop::DemosaicAlgorithm::Rcd) {
+                        auto& rcd = mergedRcdSlot.emplace();
+                        rcd.configure(ctx.vulkan, ctx.queue0Mutex, camera.cameraContextGeneration, camera.cameraId,
+                                      ctx.rawWidth, ctx.rawHeight, ctx.cfa,
+                                      develop::demosaic::rcd::RcdStillInputMode::SharedHighlightPacked, geometry,
+                                      demosaicQueue, demosaicMutex, /*externalPackedInput=*/true);
+                        build = [&rcd] { rcd.prewarm(); };
+                    } else {
+                        auto& dual = mergedDualSlot.emplace();
+                        dual.configure(ctx.vulkan, ctx.queue0Mutex, camera.cameraContextGeneration, camera.cameraId,
+                                       ctx.rawWidth, ctx.rawHeight, ctx.cfa, mergedJpeg.develop.dualAutoContrast,
+                                       mergedJpeg.develop.dualContrastPercent,
+                                       mergedJpeg.develop.pipelineDiagnosticsEnabled, geometry, demosaicQueue,
+                                       demosaicMutex, /*externalPackedInput=*/true,
+                                       algorithm == develop::DemosaicAlgorithm::DualAmazeVng4 ? ::dual::Primary::Amaze
+                                                                                              : ::dual::Primary::Rcd);
+                        build = [&dual] { dual.prewarm(); };
+                    }
+                    if (build)
+                        demosaicPrewarm = std::async(std::launch::async, [build = std::move(build)] {
+                            const auto begin = std::chrono::steady_clock::now();
+                            try {
+                                build();
+                            } catch (const std::exception& e) {
+                                LOGE("MULTIFRAME_DEMOSAIC_PREWARM_FAILED %s", e.what());
+                                return -1.0;
+                            }
+                            return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin)
+                                .count();
+                        });
+                } catch (const std::exception& e) {
+                    LOGE("MULTIFRAME_DEMOSAIC_PREWARM_SKIPPED %s", e.what());
+                    mergedAmazeSlot.reset();
+                    mergedRcdSlot.reset();
+                    mergedDualSlot.reset();
+                }
             diagnostics::CaptureStageTimer mergeTiming("merge_whole_compute_and_load", requestId);
             mergeResult = MergeProcessor::run(ctx.vulkan, coordinator, *job, ctx.rawWidth, ctx.rawHeight, ctx.cfa,
                                               tuning, dumpRzslRequested, queueSubmit, mergeSubmit);
@@ -913,9 +988,30 @@ void MfsrCaptureJob::runStages(Published& published) {
             develop::rendered::StillImageRenderer localRendered(ctx.filesDir);
             // Per capture, like the single-frame still demosaicers. VNG4 alone
             // has no merged-CFA entry point and falls back to RCD+VNG4.
-            develop::demosaic::amaze::AmazeStillProcessor mergedAmaze;
-            develop::demosaic::dual::DualStillProcessor mergedDual;
-            develop::demosaic::rcd::RcdStillProcessor mergedRcd;
+            // (Possibly configured and prewarmed during the merge; destroyed at the end of this block as before.)
+            joinDemosaicPrewarm();  // the build never runs beside the demosaic itself
+            if (mergeResult && (mergeResult->outputExtent.width != ctx.rawWidth ||
+                                mergeResult->outputExtent.height != ctx.rawHeight)) {
+                // Prewarmed for the raw size; a merge at another size configures its own demosaicer.
+                mergedAmazeSlot.reset();
+                mergedDualSlot.reset();
+                mergedRcdSlot.reset();
+                demosaicPrewarmMs = -1.0;
+            }
+            if (!mergedAmazeSlot) mergedAmazeSlot.emplace();
+            if (!mergedDualSlot) mergedDualSlot.emplace();
+            if (!mergedRcdSlot) mergedRcdSlot.emplace();
+            auto& mergedAmaze = *mergedAmazeSlot;
+            auto& mergedDual = *mergedDualSlot;
+            auto& mergedRcd = *mergedRcdSlot;
+            struct ReleaseDemosaicers {
+                std::function<void()> release;
+                ~ReleaseDemosaicers() { release(); }
+            } releaseDemosaicers{[&] {
+                mergedAmazeSlot.reset();
+                mergedDualSlot.reset();
+                mergedRcdSlot.reset();
+            }};
             develop::rendered::StillImageRenderer& rendered =
                 ctx.persistentEngine ? ctx.renderedStill : localRendered;
             try {
@@ -976,7 +1072,8 @@ void MfsrCaptureJob::runStages(Published& published) {
                     outputInfo.demosaicLabel = "none (Rexture merged RGB)";
                     outputInfo.dualLabel = "n/a";
                 } else if (algorithm == develop::DemosaicAlgorithm::Amaze) {
-                    mergedAmaze.configure(ctx.vulkan, ctx.queue0Mutex, camera.cameraContextGeneration,
+                    if (!mergedAmaze.configured())
+                        mergedAmaze.configure(ctx.vulkan, ctx.queue0Mutex, camera.cameraContextGeneration,
                                           camera.cameraId, mergedW, mergedH, ctx.cfa, geometry, demosaicQueue,
                                           demosaicMutex, /*externalPackedInput=*/true);
                     runDemosaic(mergedAmaze, [&] {
@@ -987,7 +1084,8 @@ void MfsrCaptureJob::runStages(Published& published) {
                     outputInfo.demosaicLabel = "AMaZE (merged CFA)";
                     outputInfo.dualLabel = "n/a";
                 } else if (algorithm == develop::DemosaicAlgorithm::Rcd) {
-                    mergedRcd.configure(ctx.vulkan, ctx.queue0Mutex, camera.cameraContextGeneration, camera.cameraId,
+                    if (!mergedRcd.configured())
+                        mergedRcd.configure(ctx.vulkan, ctx.queue0Mutex, camera.cameraContextGeneration, camera.cameraId,
                                         mergedW, mergedH, ctx.cfa,
                                         develop::demosaic::rcd::RcdStillInputMode::SharedHighlightPacked, geometry,
                                         demosaicQueue, demosaicMutex, /*externalPackedInput=*/true);
@@ -999,7 +1097,8 @@ void MfsrCaptureJob::runStages(Published& published) {
                     outputInfo.dualLabel = "n/a";
                 } else {
                     const bool amazePrimary = algorithm == develop::DemosaicAlgorithm::DualAmazeVng4;
-                    mergedDual.configure(ctx.vulkan, ctx.queue0Mutex, camera.cameraContextGeneration, camera.cameraId,
+                    if (!mergedDual.configured())
+                        mergedDual.configure(ctx.vulkan, ctx.queue0Mutex, camera.cameraContextGeneration, camera.cameraId,
                                          mergedW, mergedH, ctx.cfa, mergedJpeg.develop.dualAutoContrast,
                                          mergedJpeg.develop.dualContrastPercent,
                                          mergedJpeg.develop.pipelineDiagnosticsEnabled, geometry, demosaicQueue,
@@ -1242,7 +1341,8 @@ void MfsrCaptureJob::runStages(Published& published) {
                         mergedJpeg.output.hasMultiframeTimings = mergeResult.has_value();
                         mergedJpeg.output.multiframeTimingsBlock = formatMultiframeTimings(mfStages, baseFrameMode) +
                                                                    formatJournalTimings(work->journalTimings) +
-                                                                   formatLoadSummary(*job);
+                                                                   formatLoadSummary(*job) +
+                                                                   formatDemosaicPrewarm(demosaicPrewarmMs);
                         mergedJpeg.output.multiframeTotalMs = mfStages.multiframeTotalMs();
                         mergedJpeg.output.mfBaseReadMs = baseReadMs;
                         mergedJpeg.output.mfProjectMs = projectMs;

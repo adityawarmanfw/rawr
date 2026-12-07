@@ -23,4 +23,11 @@ inline bool multiframeJournalReadahead() {
     return __system_property_get("debug.rawr.journal_readahead", value) <= 0 || value[0] != '0';
 }
 
+// The multiframe JPEG's demosaicer builds its GPU pipelines (and at 12 MP-class sizes its workspace) on another thread
+// while the merge runs, instead of after it. debug.rawr.prewarm_demosaic=0 turns it off for A/B timing.
+inline bool multiframePrewarmDemosaic() {
+    char value[PROP_VALUE_MAX] = {};
+    return __system_property_get("debug.rawr.prewarm_demosaic", value) <= 0 || value[0] != '0';
+}
+
 }  // namespace rawrcam::capture::multiframe
