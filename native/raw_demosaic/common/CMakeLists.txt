@@ -25,9 +25,15 @@ foreach(NAME amaze_import)
   dm_embed(${NAME} ${AMAZE_SH}/${NAME}.comp FLAGS --target-env=vulkan1.1 -O -I${AMAZE_SH}
     DEPENDS ${AMAZE_SH}/amaze_tile.glsl)
 endforeach()
-foreach(NAME amaze_gradients amaze_candidates amaze_choose amaze_weights amaze_nyquist
-             amaze_nyquist_vote amaze_area amaze_hvwt_seq amaze_green amaze_refine amaze_diagonal amaze_pmwt_seq
-             amaze_rbint amaze_correct amaze_chroma amaze_finish)
+# Each pass has a float32-scratch module and an _h float16-scratch module (used when 16-bit storage is enabled).
+set(AMAZE_PASSES amaze_gradients amaze_candidates amaze_choose amaze_weights amaze_nyquist
+    amaze_nyquist_vote amaze_area amaze_hvwt_seq amaze_green amaze_refine amaze_diagonal amaze_pmwt_seq
+    amaze_rbint amaze_correct amaze_chroma amaze_finish)
+set(AMAZE_MODULES)
+foreach(P IN LISTS AMAZE_PASSES)
+  list(APPEND AMAZE_MODULES ${P} ${P}_h)
+endforeach()
+foreach(NAME IN LISTS AMAZE_MODULES)
   add_custom_command(OUTPUT ${DM_GEN}/${NAME}.h
     COMMAND ${CMAKE_COMMAND} -DINPUT=${AMAZE_SH}/spv/${NAME}.spv -DOUTPUT=${DM_GEN}/${NAME}.h -DSYMBOL=${NAME}_spv
             -P ${DM_EMBED_BINARY}

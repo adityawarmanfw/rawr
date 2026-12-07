@@ -469,6 +469,7 @@ void RendererEngine::prepare(DngSource& source, const std::string& path, const R
                     cfg.height = th;
                     cfg.pattern = static_cast<amaze::BayerPattern>(source.cfa);
                     cfg.inputMode = amaze::InputMode::NormalizedFloatBuffer;
+                    cfg.halfScratch = vulkan_.float16ComputeEnabled();
                     auto& pipeline = amazePipelines[{tw, th}];
                     if (!pipeline)
                         pipeline = std::make_unique<amaze::AmazePipeline>(

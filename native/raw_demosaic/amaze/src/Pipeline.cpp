@@ -51,6 +51,13 @@ constexpr uint32_t kChooseLocal = 64;
 static_assert(kTile <= 256, "row-sequential passes use one lane per tile column");
 // The GLSL import pass uses "main"; naga keeps the WGSL entry point name.
 bool isGlsl(size_t pass) { return pass == 0; }
+// Passes whose threads cover one R/B site per pixel pair (x dimension halved): green sites only carry the raw green
+// value, which finish reads directly, so these passes skip them.
+bool halfWidth(size_t pass) {
+    static constexpr std::array<bool, 17> half = {false, false, false, false, true,  true,  true,  true,  false,
+                                                  true,  true,  true,  false, true,  true,  true,  false};
+    return half[pass];
+}
 // Only finish covers the output region of the tile.
 bool coversOutput(size_t pass) { return pass + 1 == kPasses.size(); }
 
@@ -291,7 +298,7 @@ struct AmazePipeline::Impl {
         check(vkAllocateDescriptorSets(ctx.device, &dai, &set), "AMaZE descriptor set allocation failed");
 
         for (size_t i = 0; i < kPasses.size(); ++i) {
-            const std::string name = std::string(kPasses[i]) + (isGlsl(i) ? ".comp" : ".wgsl");
+            const std::string name = std::string(kPasses[i]) + (isGlsl(i) ? ".comp" : cfg.halfScratch ? "_h.wgsl" : ".wgsl");
             auto words = shaders(name);
             if (words.empty()) throw std::runtime_error("AMaZE empty SPIR-V: " + name);
             VkShaderModuleCreateInfo sm{};
@@ -316,7 +323,7 @@ struct AmazePipeline::Impl {
         if (source.buffer) return;
         const VkDeviceSize n = batchTiles;
         source = makeBuffer(n * kSrcPix * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        scratch = makeBuffer(n * kChannels * kSrcPix * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+        scratch = makeBuffer(n * kChannels * kSrcPix * (cfg.halfScratch ? 2 : 4), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
                              VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     }
     void releaseScratch() noexcept {
@@ -487,7 +494,8 @@ struct AmazePipeline::Impl {
                 } else {
                     const uint32_t w = coversOutput(pass) ? outW : srcW;
                     const uint32_t h = coversOutput(pass) ? outH : srcH;
-                    vkCmdDispatch(cmd, (w + kLocal - 1) / kLocal, (h + kLocal - 1) / kLocal, count);
+                    const uint32_t threadsX = halfWidth(pass) ? (w + 1) / 2 : w;
+                    vkCmdDispatch(cmd, (threadsX + kLocal - 1) / kLocal, (h + kLocal - 1) / kLocal, count);
                 }
                 computeBarrier(cmd);
                 if (passHook) passHook(cmd, uint32_t(pass));

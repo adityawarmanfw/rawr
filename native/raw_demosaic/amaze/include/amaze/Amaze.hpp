@@ -77,8 +77,12 @@ struct PipelineConfig {
     float outputScale = 1.0f;
     float outputAlpha = 1.0f;
     // Concurrent tiles per dispatch. Each slot holds one normalized CFA plane and 13 scratch planes
-    // of 160 x 160 float32 values (about 1.37 MiB per slot).
+    // of 160 x 160 float32 values (about 1.37 MiB per slot; half that with halfScratch).
     uint32_t tileSlots = 12;
+    // Store the scratch planes as float16 (about 1.15x faster end to end, half the scratch memory, same quality against
+    // ground truth). Requires VK_KHR_16bit_storage storageBuffer16BitAccess and shaderFloat16 to be ENABLED on the
+    // device; the caller decides (the app passes VulkanContext::float16ComputeEnabled()).
+    bool halfScratch = false;
 };
 
 // Records AMaZE into a caller-owned command buffer on librtprocess's tile grid
