@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -49,6 +50,9 @@ private val CameraRowHeight = 48.dp
 private val PlateActionHeight = 46.dp
 private val PlateRowGap = 8.dp
 private val PlateHeight = PlateActionHeight * 2 + PlateRowGap
+/** Room above and below the buttons so the plate's corners frame the labels instead of running along them. */
+private val PlateBleed = 6.dp
+private val PlateBoxHeight = PlateHeight + PlateBleed * 2
 private val FooterHeight = 48.dp
 private val FooterOverlap = 12.dp
 private val PlateSide = 54.dp
@@ -56,12 +60,19 @@ internal val PrototypeShutterDiameter = 72.dp
 internal val PrototypeShutterTouchSize = 80.dp
 private val ModeButtonWidth = 48.dp
 private val ModeButtonGap = 10.dp
-private val PlateCenter = ModeButtonWidth * 2 + ModeButtonGap
+/** The plate hugs the shutter: a fixed slot per side and a centre just wider than the shutter's touch area. */
+private val PlateSlot = 60.dp
+private val PlateCenter = 90.dp
+/** Clearance between a slot's label and the plate's glowing corners. */
+private val PlateMargin = 16.dp
+/** Keeps the corners (and their glow) clear of the rulers above and the mode row below. */
+private val PlateVerticalInset = 12.dp
+private val PlateWidth = PlateSlot * 2 + PlateCenter + PlateMargin * 2
 private val PreviewLabelMuted = Color(0xFFD1D3D4)
 internal val PrototypeUtilitySize = 34.dp
 internal val PrototypeUtilityCorner = 9.dp
 internal val PrototypeUtilityShape = RoundedCornerShape(PrototypeUtilityCorner)
-internal val PrototypeControlsHeight = CameraRowHeight + CaptureDimens.ExposureControlHeight + PlateHeight + FooterHeight - FooterOverlap
+internal val PrototypeControlsHeight = CameraRowHeight + CaptureDimens.ExposureControlHeight + PlateBoxHeight + FooterHeight - FooterOverlap
 internal val PrototypeLabelStyle = TextStyle(
     fontFamily = FontFamily.SansSerif,
     fontWeight = FontWeight.Medium,
@@ -254,42 +265,54 @@ internal fun PrototypeCaptureControls(
             }
         }
 
-        Box(Modifier.fillMaxWidth().height(PlateHeight + FooterHeight - FooterOverlap)) {
-            Box(Modifier.fillMaxWidth().height(PlateHeight)) {
-                PrototypeBrackets(
-                    manualExposure = state.exposureControl.mode != ExposureMode.Auto,
-                    viewfinderControls = showViewfinderControls,
-                    multiframe = photo && state.experimentalMultiframeEnabled,
-                    film = photo && state.filmSimEnabled
-                )
-                Row(Modifier.fillMaxSize().padding(horizontal = PlateSide), verticalAlignment = Alignment.CenterVertically) {
-                    val actionModifier = Modifier.fillMaxWidth().height(PlateActionHeight)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(PlateRowGap)) {
-                        val modes = ExposureCycle.filter(state.capabilities.supportedExposureModes::contains)
-                        val current = state.exposureControl.mode
-                        fun chooseMode(mode: ExposureMode) {
-                            dispatch(SetExposureMode(mode))
-                            onSelectRulers(PrototypeRulerPanel.Exposure)
+        Box(Modifier.fillMaxWidth().height(PlateBoxHeight + FooterHeight - FooterOverlap)) {
+            Box(Modifier.fillMaxWidth().height(PlateBoxHeight)) {
+                val plateLayout = if (photo) PlateLayout.Photo else PlateLayout.Video
+                val lit = { action: PlateAction ->
+                    when (action) {
+                        PlateAction.ExposureMode -> state.exposureControl.mode != ExposureMode.Auto
+                        PlateAction.ViewfinderControls -> showViewfinderControls
+                        PlateAction.Multiframe -> photo && state.experimentalMultiframeEnabled
+                        PlateAction.FilmSim -> photo && state.filmSimEnabled
+                        PlateAction.VideoResolution, PlateAction.VideoFps -> false
+                    }
+                }
+                PrototypePlate(plateLayout, plateLayout.left.map(lit), plateLayout.right.map(lit))
+                @Composable
+                fun ActionButton(action: PlateAction, modifier: Modifier) {
+                    when (action) {
+                        PlateAction.ExposureMode -> {
+                            val modes = ExposureCycle.filter(state.capabilities.supportedExposureModes::contains)
+                            val current = state.exposureControl.mode
+                            fun chooseMode(mode: ExposureMode) {
+                                dispatch(SetExposureMode(mode))
+                                onSelectRulers(PrototypeRulerPanel.Exposure)
+                            }
+                            PrototypeButton(
+                                tag = CaptureTestTags.PROTOTYPE_EXPOSURE,
+                                description = "Exposure mode: " + when (current) {
+                                    ExposureMode.Auto -> "Auto"
+                                    ExposureMode.Manual -> "Manual"
+                                    ExposureMode.ShutterPriority -> "Shutter priority"
+                                    ExposureMode.IsoPriority -> "ISO priority"
+                                },
+                                modifier = modifier.plateGlow(current != ExposureMode.Auto),
+                                onClick = { chooseMode(modes[(modes.indexOf(current) + 1) % modes.size]) },
+                                onHold = if (ExposureMode.Manual in modes) ({ chooseMode(ExposureMode.Manual) }) else null,
+                                holdLabel = "Manual exposure"
+                            ) {
+                                PrototypeText(
+                                    current.shortLabel, Color.White, state.orientation, overPreview = overlay,
+                                    glow = if (current != ExposureMode.Auto) PlateAccent else null
+                                )
+                            }
                         }
-                        PrototypeButton(
-                            tag = CaptureTestTags.PROTOTYPE_EXPOSURE,
-                            description = "Exposure mode: " + when (current) {
-                                ExposureMode.Auto -> "Auto"
-                                ExposureMode.Manual -> "Manual"
-                                ExposureMode.ShutterPriority -> "Shutter priority"
-                                ExposureMode.IsoPriority -> "ISO priority"
-                            },
-                            modifier = actionModifier,
-                            onClick = { chooseMode(modes[(modes.indexOf(current) + 1) % modes.size]) },
-                            onHold = if (ExposureMode.Manual in modes) ({ chooseMode(ExposureMode.Manual) }) else null,
-                            holdLabel = "Manual exposure"
-                        ) { PrototypeText(current.shortLabel, Color.White, state.orientation, overPreview = overlay) }
-                        PrototypeButton(
+                        PlateAction.ViewfinderControls -> PrototypeButton(
                             tag = CaptureTestTags.PROTOTYPE_VIEWFINDER_CONTROLS,
                             description = "Viewfinder controls",
                             active = showViewfinderControls,
                             role = Role.Switch,
-                            modifier = actionModifier,
+                            modifier = modifier.plateGlow(showViewfinderControls),
                             onClick = onToggleViewfinderControls
                         ) {
                             val icon = Modifier.uprightInLandscape(state.orientation)
@@ -300,6 +323,45 @@ internal fun PrototypeCaptureControls(
                                 Icon(Icons.Outlined.Tune, null, icon.size(21.dp), tint = tint)
                             }
                         }
+                        PlateAction.Multiframe -> MultiframeAction(state, dispatch, onOpenMultiframeSettings, modifier)
+                        PlateAction.FilmSim -> FilmSimAction(state, dispatch, onOpenFilmSimSettings, modifier)
+                        PlateAction.VideoResolution -> {
+                            val resolution = state.videoResolution.label
+                            PrototypeButton(
+                                tag = CaptureTestTags.VIDEO_RESOLUTION,
+                                description = "Video resolution $resolution",
+                                enabled = !videoLocked,
+                                modifier = modifier,
+                                onClick = { dispatch(CycleVideoResolution) }
+                            ) {
+                                PrototypeText(
+                                    resolution, if (videoLocked) mutedLabel else PrototypeTextColor, state.orientation,
+                                    size = 11, maxLines = 2, overPreview = overlay
+                                )
+                            }
+                        }
+                        PlateAction.VideoFps -> PrototypeButton(
+                            tag = CaptureTestTags.VIDEO_FPS,
+                            description = "Video frame rate ${state.videoFps} fps",
+                            enabled = !videoLocked,
+                            modifier = modifier,
+                            onClick = { dispatch(CycleVideoFps) }
+                        ) {
+                            PrototypeText(
+                                "${state.videoFps} FPS", if (videoLocked) mutedLabel else PrototypeTextColor,
+                                state.orientation, size = 11, overPreview = overlay
+                            )
+                        }
+                    }
+                }
+                Row(
+                    Modifier.align(Alignment.Center).fillMaxHeight().width(PlateWidth - PlateMargin * 2),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val actionModifier = Modifier.fillMaxWidth().height(PlateActionHeight)
+                    // A side with one action leaves the Row to centre it; with two they stack around the divider.
+                    Column(Modifier.width(PlateSlot), verticalArrangement = Arrangement.spacedBy(PlateRowGap)) {
+                        plateLayout.left.forEach { ActionButton(it, actionModifier) }
                     }
                     Box(Modifier.width(PlateCenter), contentAlignment = Alignment.Center) {
                         if (photo) {
@@ -315,32 +377,8 @@ internal fun PrototypeCaptureControls(
                             )
                         }
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(PlateRowGap)) {
-                        if (photo) {
-                            MultiframeAction(state, dispatch, onOpenMultiframeSettings, actionModifier)
-                            FilmSimAction(state, dispatch, onOpenFilmSimSettings, actionModifier)
-                        } else {
-                            val color = if (videoLocked) mutedLabel else PrototypeTextColor
-                            val resolution = state.videoResolution.label
-                            PrototypeButton(
-                                tag = CaptureTestTags.VIDEO_RESOLUTION,
-                                description = "Video resolution $resolution",
-                                enabled = !videoLocked,
-                                modifier = actionModifier,
-                                onClick = { dispatch(CycleVideoResolution) }
-                            ) {
-                                PrototypeText(resolution, color, state.orientation, size = 11, maxLines = 2, overPreview = overlay)
-                            }
-                            PrototypeButton(
-                                tag = CaptureTestTags.VIDEO_FPS,
-                                description = "Video frame rate ${state.videoFps} fps",
-                                enabled = !videoLocked,
-                                modifier = actionModifier,
-                                onClick = { dispatch(CycleVideoFps) }
-                            ) {
-                                PrototypeText("${state.videoFps} FPS", color, state.orientation, size = 11, overPreview = overlay)
-                            }
-                        }
+                    Column(Modifier.width(PlateSlot), verticalArrangement = Arrangement.spacedBy(PlateRowGap)) {
+                        plateLayout.right.forEach { ActionButton(it, actionModifier) }
                     }
                 }
             }
@@ -593,43 +631,74 @@ private fun PrototypeLensVariants(
     }
 }
 
+/** Half the length of the vertical bar that marks a single-button side. */
+private val SideBarHalfLength = 12.dp
+
+/** What a plate slot can hold. */
+internal enum class PlateAction { ExposureMode, ViewfinderControls, Multiframe, FilmSim, VideoResolution, VideoFps }
+
+/**
+ * Which actions sit on each side of the shutter, top to bottom: one or two per side (the plan is for the user to
+ * assign them). Two on both sides is the default; a side with one centres its button, drops its divider and shows a vertical bar instead of corners.
+ */
+internal data class PlateLayout(val left: List<PlateAction>, val right: List<PlateAction>) {
+    init {
+        require(left.size in 1..2 && right.size in 1..2) { "A plate side holds one or two actions" }
+    }
+
+    companion object {
+        val Photo = PlateLayout(
+            listOf(PlateAction.ExposureMode, PlateAction.ViewfinderControls),
+            listOf(PlateAction.Multiframe, PlateAction.FilmSim)
+        )
+        val Video = PlateLayout(
+            listOf(PlateAction.ExposureMode, PlateAction.ViewfinderControls),
+            listOf(PlateAction.VideoResolution, PlateAction.VideoFps)
+        )
+    }
+}
+
+/**
+ * The frame around the shutter and its actions: accent corners (glowing when their action is on) and a faded
+ * divider between the rows of a two-button side. [litLeft]/[litRight] are per action, in [PlateLayout] order.
+ */
 @Composable
-private fun PrototypeBrackets(
-    manualExposure: Boolean,
-    viewfinderControls: Boolean,
-    multiframe: Boolean,
-    film: Boolean
-) {
-    Canvas(Modifier.fillMaxSize()) {
-        val left = (PlateSide + 3.dp).toPx()
-        val reach = ((size.width - PlateCenter.toPx()) / 2f - left).coerceAtLeast(0f)
-        val radius = minOf(22.dp.toPx(), reach)
-        val top = 9.dp.toPx()
-        val bottom = size.height - top
-        val stroke = Stroke(width = .9.dp.toPx(), cap = StrokeCap.Round)
-        val neutral = CaptureColors.ActionBracket.copy(alpha = .83f)
-        val faded = CaptureColors.ActionBracket.copy(alpha = .25f)
-        val active = CaptureColors.Accent.copy(alpha = .9f)
-        fun corner(x: Float, direction: Float, y: Float, towardCenter: Float, selected: Boolean) {
-            val path = Path().apply {
-                moveTo(x, size.height / 2 - towardCenter * 12.dp.toPx())
-                lineTo(x, y + towardCenter * radius)
-                quadraticTo(x, y, x + direction * radius, y)
-                lineTo(x + direction * reach, y)
-            }
-            val gradient = Brush.horizontalGradient(
-                0f to if (selected) active else neutral,
-                .22f to if (selected) active else neutral,
-                .88f to faded,
-                startX = x, endX = x + direction * reach
-            )
-            drawPath(path, gradient, style = stroke)
-        }
-        if (reach > 0f) {
-            corner(left, 1f, top, 1f, manualExposure)
-            corner(left, 1f, bottom, -1f, viewfinderControls)
-            corner(size.width - left, -1f, top, 1f, multiframe)
-            corner(size.width - left, -1f, bottom, -1f, film)
+private fun PrototypePlate(layout: PlateLayout, litLeft: List<Boolean>, litRight: List<Boolean>) {
+    Canvas(Modifier.fillMaxSize()) { drawPrototypePlate(layout, litLeft, litRight) }
+}
+
+internal fun DrawScope.drawPrototypePlate(layout: PlateLayout, litLeft: List<Boolean>, litRight: List<Boolean>) {
+    val left = size.width / 2f - PlateWidth.toPx() / 2f
+    val right = size.width / 2f + PlateWidth.toPx() / 2f
+    val top = PlateVerticalInset.toPx()
+    val bottom = size.height - top
+    val cut = 8.dp.toPx()
+    val lead = 5.dp.toPx()
+    val width = 1.5.dp.toPx()
+
+    val centerLeft = size.width / 2f - PlateCenter.toPx() / 2f
+    val centerRight = size.width / 2f + PlateCenter.toPx() / 2f
+    val midY = size.height / 2f
+    val dividerInset = 8.dp.toPx()
+    fun divider(from: Float, to: Float) {
+        if (to <= from) return
+        val line = Brush.horizontalGradient(
+            0f to Color.Transparent, .3f to Color.White.copy(alpha = .15f),
+            .7f to Color.White.copy(alpha = .15f), 1f to Color.Transparent, startX = from, endX = to
+        )
+        drawLine(line, Offset(from, midY), Offset(to, midY), .8.dp.toPx())
+    }
+    if (layout.left.size == 2) divider(left + PlateMargin.toPx() + dividerInset, centerLeft - dividerInset / 2f)
+    if (layout.right.size == 2) divider(centerRight + dividerInset / 2f, right - PlateMargin.toPx() - dividerInset)
+
+    fun side(lit: List<Boolean>, edge: Float, topCorner: PlateCorner, bottomCorner: PlateCorner) {
+        if (lit.size == 1) {
+            drawSideAccent(edge, midY - SideBarHalfLength.toPx(), midY + SideBarHalfLength.toPx(), width, lit.single())
+        } else {
+            drawChamferAccent(topCorner, left, top, right, bottom, cut, lead, width, lit.first())
+            drawChamferAccent(bottomCorner, left, top, right, bottom, cut, lead, width, lit.last())
         }
     }
+    side(litLeft, left, PlateCorner.TopLeft, PlateCorner.BottomLeft)
+    side(litRight, right, PlateCorner.TopRight, PlateCorner.BottomRight)
 }

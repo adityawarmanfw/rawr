@@ -128,14 +128,15 @@ internal fun PrototypeText(
     size: Int = 12,
     maxLines: Int = 1,
     overPreview: Boolean = false,
-    emphasized: Boolean = false
+    emphasized: Boolean = false,
+    glow: Color? = null
 ) {
     Text(
         label.uppercase(), modifier.uprightInLandscape(orientation),
         style = PrototypeLabelStyle.copy(
             fontSize = size.sp,
             fontWeight = if (emphasized) FontWeight.SemiBold else PrototypeLabelStyle.fontWeight,
-            shadow = if (overPreview) ViewfinderTextStyle.shadow else null
+            shadow = if (glow != null) plateTextGlow(glow) else if (overPreview) ViewfinderTextStyle.shadow else null
         ),
         color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis
     )

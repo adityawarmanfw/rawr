@@ -12,7 +12,6 @@ internal object CaptureColors {
     val AccentSoft = Color(0xFFF2C7AA)
     val Danger = Color(0xFFFF6961)
     val Success = Color(0xFF65D17A)
-    val ActionBracket = Color(0xFF363A3C)
     val ActionKey = Color(0xFF0B0C0D)
     val RecordIdle = Color(0xFFAA4039)
 

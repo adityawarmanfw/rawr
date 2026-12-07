@@ -267,7 +267,7 @@ private fun WbRail(
     Box(
         modifier
             .testTag(CaptureTestTags.toneScrub("wb_$title"))
-            .captureRulerSurface(prototype)
+            .captureRulerSurface(prototype, active = dragging)
             .tapBesideValueToStep(enabled) { direction ->
                 val target = (latestValue + direction * step).coerceIn(min, max)
                 if (target != latestValue) {

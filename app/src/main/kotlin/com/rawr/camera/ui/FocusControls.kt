@@ -458,7 +458,7 @@ internal fun MfExposureScrub(
         modifier
             .height(CaptureDimens.ExposureControlHeight)
             .testTag(CaptureTestTags.FOCUS_SCRUB)
-            .captureRulerSurface(prototype)
+            .captureRulerSurface(prototype, active = dragging)
             .then(if (interactive) Modifier else Modifier.graphicsLayer(alpha = .45f))
             .then(
                 if (interactive) {

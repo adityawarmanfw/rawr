@@ -3,6 +3,7 @@ package com.rawr.camera.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -88,7 +89,7 @@ private fun ExposureScrub(
                     ExposureParameter.Ev -> CaptureTestTags.EXPOSURE_SCRUB_EV
                 }
             )
-            .captureRulerSurface(prototype).tapBesideValueToStep(
+            .captureRulerSurface(prototype, active = dragging).tapBesideValueToStep(
                 onValueDoubleTap = if (isEv && zeroEvId != null && zeroEvIndex != null) ({
                     // Double-tap on the value resets EV to exactly +0.0. Drag movement cancels the tap, so a scrub
                     // never triggers a reset.
@@ -210,28 +211,36 @@ private fun DiscreteExposureCapability.steppedIndex(from: Int, direction: Int): 
     return i.coerceIn(0, candidates.lastIndex)
 }
 
+/**
+ * Prototype rails are plain at rest; while [active] (being dragged) the four corners fade in with the plate's
+ * glowing chamfers. The glow is drawn outside the clip so the bloom can leave the rail.
+ */
 @Composable
-internal fun Modifier.captureRulerSurface(prototype: Boolean): Modifier {
-    val shape = RoundedCornerShape(CaptureDimens.ExposureCornerRadius)
-    val clipped = clip(shape)
-    if (!prototype) return clipped.captureControlSurface(shape = shape, textureStrength = .9f)
+internal fun Modifier.captureRulerSurface(prototype: Boolean, active: Boolean = false): Modifier {
+    if (!prototype) {
+        val shape = RoundedCornerShape(CaptureDimens.ExposureCornerRadius)
+        return clip(shape).captureControlSurface(shape = shape, textureStrength = .9f)
+    }
 
-    return clipped.background(Color.Black.copy(alpha = .31f), shape).drawWithCache {
-        val edge = Color(0xFF52585B)
-        val fade = minOf(24.dp.toPx() / size.width, .5f)
-        val brush = Brush.horizontalGradient(
-            0f to edge, fade to Color.Transparent, 1f - fade to Color.Transparent, 1f to edge
-        )
-        val width = .9.dp.toPx()
-        val corner = CornerRadius(CaptureDimens.ExposureCornerRadius.toPx() - width / 2)
+    val shape = ChamferShape(RulerChamfer)
+    val glow by animateFloatAsState(if (active) 1f else 0f, tween(160), label = "ruler-corner-glow")
+    return drawWithCache {
+        val cut = RulerChamfer.toPx()
+        val inset = .4.dp.toPx()
+        val width = 1.2.dp.toPx()
+        val lead = 3.dp.toPx()
         onDrawWithContent {
             drawContent()
-            drawRoundRect(
-                brush, Offset(width / 2, width / 2), Size(size.width - width, size.height - width),
-                corner, style = Stroke(width)
-            )
+            if (glow > .01f) {
+                for (corner in PlateCorner.entries) {
+                    drawChamferAccent(
+                        corner, inset, inset, size.width - inset, size.height - inset,
+                        cut, lead, width, lit = true, color = PlateAccent.copy(alpha = glow), glow = .6f * glow
+                    )
+                }
+            }
         }
-    }
+    }.clip(shape)
 }
 
 @Composable
@@ -399,6 +408,14 @@ private fun ExposureRailMarks(
 
         // Split center index from the reference: the selected label/value owns the empty
         // center gap, with a short warm index entering from above and below.
+        if (prototype) {
+            for ((spread, alpha) in listOf(5f to .08f, 3.2f to .14f)) {
+                val halo = markerColor.copy(alpha = alpha)
+                val w = markerWidth * spread
+                drawRoundRect(halo, Offset(center - w / 2f, topStart - w / 2f), Size(w, topEnd - topStart + w), CornerRadius(w / 2f))
+                drawRoundRect(halo, Offset(center - w / 2f, bottomStart - w / 2f), Size(w, bottomEnd - bottomStart + w), CornerRadius(w / 2f))
+            }
+        }
         drawMark(center, topStart, markerWidth, topEnd - topStart, markerColor)
         drawMark(center, bottomStart, markerWidth, bottomEnd - bottomStart, markerColor)
     }

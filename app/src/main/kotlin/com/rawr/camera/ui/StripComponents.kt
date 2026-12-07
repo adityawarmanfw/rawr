@@ -408,6 +408,7 @@ internal fun CaptureActionKey(
         modifier
             .widthIn(min = if (icon == null) 48.dp else CaptureDimens.CompactPillMinWidth)
             .height(if (icon == null) 46.dp else CaptureDimens.CompactPillHeight)
+            .plateGlow(active && icon == null)
             .testTag(testTag)
             .captureCombinedClickable(
                 shape = CapturePillRippleShape,
@@ -440,7 +441,10 @@ internal fun CaptureActionKey(
             Text(
                 label,
                 color = contentColor,
-                style = PrototypeLabelStyle.copy(fontSize = 11.sp, letterSpacing = .6.sp, fontFeatureSettings = null),
+                style = PrototypeLabelStyle.copy(
+                    fontSize = 11.sp, letterSpacing = .6.sp, fontFeatureSettings = null,
+                    shadow = if (active) plateTextGlow() else null
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
