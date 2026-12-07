@@ -254,6 +254,10 @@ std::uint64_t MfsrCaptureService::start(std::unique_ptr<PendingMultiframeCapture
                             std::unique_lock<std::mutex> lock(spool->mutex);
                             spool->readyCondition.wait(lock, [&] { return spool->ready; });
                         };
+                        original.journalTimings = [spool] {
+                            std::lock_guard<std::mutex> lock(spool->mutex);
+                            return spool->journal;
+                        };
                         original.capture->pinsMayRelease = [spool] {
                             return spool->durable.load(std::memory_order_acquire);
                         };
@@ -400,6 +404,7 @@ void MfsrCaptureService::spoolLoop() {
             spoolQueue_.pop_front();
         }
         bool liveRun = false;
+        JournalTimings journal;
         try {
             // Deferred sharpest-reference selection, entirely on the GPU: one
             // small compute scoring pass over the pinned burst images, then a
@@ -541,6 +546,7 @@ void MfsrCaptureService::spoolLoop() {
                 // The journal's frame copies also feed the CPU alignment; set before the worker owns the burst.
                 const auto cpuFlow = makeCpuFlowAligner(*liveBurst, pending->work->tuning.mergeAlgorithm, pending->work->tuning.cpuAlignMode);
                 liveBurst->cpuFlow = cpuFlow;
+                liveBurst->readJournalFrame = persistence::journalFrameReader(pending->path);
                 {
                     std::lock_guard<std::mutex> lock(pending->mutex);
                     pending->live = true;
@@ -548,8 +554,8 @@ void MfsrCaptureService::spoolLoop() {
                 }
                 liveRun = true;
                 pending->readyCondition.notify_all();
-                persistence::saveBurstFrames(pending->path, journalJob, *liveBurst, requestId, vulkan_, queue0Mutex_,
-                                             cpuFlow.get());
+                journal = persistence::saveBurstFrames(pending->path, journalJob, *liveBurst, requestId, vulkan_,
+                                                       queue0Mutex_, cpuFlow.get());
                 pending->durable.store(true, std::memory_order_release);
             } else {
                 persistence::saveBurst(pending->path, *pending->work, vulkan_, queue0Mutex_);
@@ -565,6 +571,7 @@ void MfsrCaptureService::spoolLoop() {
         spooling_.fetch_sub(1, std::memory_order_acq_rel);
         {
             std::lock_guard<std::mutex> lock(pending->mutex);
+            pending->journal = journal;
             pending->ready = true;
         }
         pending->readyCondition.notify_all();

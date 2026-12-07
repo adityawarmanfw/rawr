@@ -111,6 +111,7 @@ class MfsrCaptureService {
         bool selected = false;
         bool live = false;
         std::atomic<bool> durable{false};
+        JournalTimings journal;  // guarded by mutex; set with ready
     };
     void spoolLoop();
     std::deque<std::shared_ptr<SpoolingWork>> queuedWork_, spoolQueue_;

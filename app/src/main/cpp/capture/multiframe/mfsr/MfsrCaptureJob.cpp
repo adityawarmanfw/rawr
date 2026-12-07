@@ -1,9 +1,11 @@
 #include "capture/multiframe/mfsr/MfsrCaptureJob.h"
 #include "diagnostics/timing/CaptureStageTimer.h"
+#include "capture/multiframe/MultiframeReadbackPolicy.h"
 
 #include <android/log.h>
 #include <sys/system_properties.h>
 #include <unistd.h>
+#include <functional>
 
 #include <algorithm>
 #include <chrono>
@@ -63,6 +65,21 @@
 
 namespace rawrcam::capture::multiframe {
 namespace {
+// The journal is written beside the merge and the outputs wait for it, so it is not part of the stage sum above.
+std::string formatLoadSummary(const FrozenBurst& burst) { return burst.loadSummary ? burst.loadSummary() : std::string(); }
+std::string formatJournalTimings(const std::function<JournalTimings()>& source) {
+    if (!source) return {};
+    const JournalTimings t = source();
+    if (!t.valid) return {};
+    std::ostringstream out;
+    out << std::fixed << std::setprecision(1) << "- Journal (RAW frames saved beside the merge): " << t.totalMs << " ms";
+    if (t.gpuReadback)
+        out << " (GPU readback " << t.readbackMs << " ms, " << (t.cachedReadback ? "cached" : "uncached")
+            << " memory; not in the total)\n";
+    else
+        out << " (not in the total)\n";
+    return out.str();
+}
 constexpr const char* kTag = "RawrCamNative";
 // Whole-frame merge window. The arena is laid out for the window, so this
 // threshold bounds the per-window arena (~3.40 GiB HDR+ / ~3.4 GiB Rexture at
@@ -374,27 +391,55 @@ void MfsrCaptureJob::runStages(Published& published) {
         }
     };
     MultiframeOutputAdapter outputAdapter;
+    outputAdapter.setPreferCachedReadback(multiframeCopyFixes());
     bool outputAdapterReady = false;
     // The base DNG is published like every output, only once the journal is durable. The journal is written while the
     // merge runs, so the base writer starts after the merge (or on the way out when the merge fails) instead of holding
     // the merge back until the journal is in.
     std::function<void()> startBaseDng;
+    // The base frame's bytes are in the journal (the live journal wrote them from this very GPU image; a reloaded
+    // burst uploaded its reference from that file): read them there once the journal is durable instead of a
+    // GPU readback (a reloaded burst's would be an upload and readback of the same file bytes). The GPU readback
+    // stays the fallback while the base image is still resident.
+    auto readBaseOnGpu = [&]() {
+        MultiframeOutputAdapter baseAdapter;
+        baseAdapter.setPreferCachedReadback(multiframeCopyFixes());
+        baseAdapter.initialize(ctx.vulkan.physicalDevice(), ctx.vulkan.device(), ctx.vulkan.queueFamily(), queueSubmit,
+                               ctx.rawWidth, ctx.rawHeight);
+        return baseAdapter.readBase(job->frames[job->referenceIndex].raw.image);
+    };
     if (baseRequested) try {
-            outputAdapter.initialize(ctx.vulkan.physicalDevice(), ctx.vulkan.device(), ctx.vulkan.queueFamily(),
-                                     queueSubmit, ctx.rawWidth, ctx.rawHeight);
-            outputAdapterReady = true;
-            const auto baseReadBegin = std::chrono::steady_clock::now();
-            auto basePacked = outputAdapter.readBase(job->frames[job->referenceIndex].raw.image);
-            baseReadMs = wallMs(baseReadBegin);
-            outputAdapter.reset();
-            outputAdapterReady = false;
-            auto baseFrame = makeCaptured(std::move(basePacked));
+            const bool baseFromJournal = multiframeCopyFixes() && static_cast<bool>(job->readJournalFrame);
+            std::shared_ptr<rawrcam::imaging::RawSnapshot> baseFrame;
+            if (!baseFromJournal) {
+                const auto baseReadBegin = std::chrono::steady_clock::now();
+                baseFrame = makeCaptured(readBaseOnGpu());
+                baseReadMs = wallMs(baseReadBegin);
+            }
             baseDng.imageDescription = std::string(rawrcam::encoding::kCapturedWith) + "\nMultiframe base frame\n";
             auto context = std::make_shared<rawrcam::encoding::dng::DngCaptureContext>(std::move(baseDng));
-            rawrcam::capture::persistence::attachFrameRecipes(*context, *baseFrame);
-            startBaseDng = [&, baseFrame, context] {
+            startBaseDng = [&, baseFrame, context]() mutable {
                 if (work->awaitDurable) work->awaitDurable();  // publishing: the journal must be durable first
                 try {
+                    if (!baseFrame) {
+                        const auto baseReadBegin = std::chrono::steady_clock::now();
+                        rawr::raw_multiframe_output::PackedRaw16 packed{};
+                        packed.width = ctx.rawWidth;
+                        packed.height = ctx.rawHeight;
+                        packed.rowStrideBytes = ctx.rawWidth * static_cast<std::uint32_t>(sizeof(std::uint16_t));
+                        try {
+                            job->readJournalFrame(job->referenceIndex, packed.pixels);
+                            if (packed.pixels.size() != std::size_t(packed.rowStrideBytes) * packed.height)
+                                throw std::runtime_error("journal frame size");
+                        } catch (const std::exception& e) {
+                            if (!job->frames[job->referenceIndex].raw.image) throw;
+                            LOGE("MULTIFRAME_BASE_FROM_JOURNAL_FAILED %s; reading the GPU image", e.what());
+                            packed = readBaseOnGpu();
+                        }
+                        baseFrame = makeCaptured(std::move(packed));
+                        baseReadMs = wallMs(baseReadBegin);
+                    }
+                    rawrcam::capture::persistence::attachFrameRecipes(*context, *baseFrame);
                     baseStarted = baseWriter.start(baseFrame, std::move(*context));
                     if (!baseStarted) {
                         failDng(baseDisplayName, "base_dng_start_rejected");
@@ -482,7 +527,9 @@ void MfsrCaptureJob::runStages(Published& published) {
                                       static_cast<std::uint32_t>(job->frames.size()),
                                       tuning.mergeAlgorithm == kMergeAlgorithmRexture, job->pressWindowBase);
             jpegContext.output.hasMultiframeTimings = mergeResult.has_value();
-            jpegContext.output.multiframeTimingsBlock = formatMultiframeTimings(mfStages, baseFrameMode);
+            jpegContext.output.multiframeTimingsBlock =
+                formatMultiframeTimings(mfStages, baseFrameMode) + formatJournalTimings(work->journalTimings) +
+                formatLoadSummary(*job);
             jpegContext.output.multiframeTotalMs = mfStages.multiframeTotalMs();
             jpegContext.output.mfBaseReadMs = baseReadMs;
             jpegContext.output.mfProjectMs = projectMs;
@@ -643,6 +690,7 @@ void MfsrCaptureJob::runStages(Published& published) {
             mfStages.mergeWallMs = t.totalMs;
             mfStages.mergeGpuMs = t.chunkGpuMs;
             mfStages.mergeWaitMs = t.chunkWaitMs;
+            mfStages.frameLoadWaitMs = t.frameLoadWaitMs;
             mfStages.cpuAlignedFrames = job->cpuAlignedFrames;
             mfStages.gpuAlignedFrames = job->gpuAlignedFrames;
             mfStages.initNote = mergeResult->resourcesReused
@@ -1192,7 +1240,9 @@ void MfsrCaptureJob::runStages(Published& published) {
                         // outer catch); guard anyway so a future early-exit path
                         // can never emit an all-zero multiframe block.
                         mergedJpeg.output.hasMultiframeTimings = mergeResult.has_value();
-                        mergedJpeg.output.multiframeTimingsBlock = formatMultiframeTimings(mfStages, baseFrameMode);
+                        mergedJpeg.output.multiframeTimingsBlock = formatMultiframeTimings(mfStages, baseFrameMode) +
+                                                                   formatJournalTimings(work->journalTimings) +
+                                                                   formatLoadSummary(*job);
                         mergedJpeg.output.multiframeTotalMs = mfStages.multiframeTotalMs();
                         mergedJpeg.output.mfBaseReadMs = baseReadMs;
                         mergedJpeg.output.mfProjectMs = projectMs;
