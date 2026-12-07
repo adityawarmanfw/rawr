@@ -476,6 +476,7 @@ void SessionEngine::consumeIngress(imaging::FrameIngressQueue::Event event, imag
         // Paused presentation still receives metadata. Retire completed image
         // leases on those events rather than depending on an idle ingress poll.
         realtime_.coordinator().releaseCompletedSlots(false);
+        if (realtime_.coordinator().takeBridgeRequest()) realtime_.ensureMultiframeBridge(/*frameNeedsIt=*/true);
         if (raw)
             realtime_.coordinator().onRawFrame(std::move(std::get<imaging::RawFrameLease>(event.payload)));
         else if (const auto* metadata = std::get_if<metadata::FrameMetadataSnapshot>(&event.payload))

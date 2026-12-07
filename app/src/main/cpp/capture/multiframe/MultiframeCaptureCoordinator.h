@@ -25,6 +25,9 @@ class MultiframeCaptureCoordinator final {
     void shutdown() noexcept;
     void recordFrame(VkCommandBuffer command, VkImage rawCopy, uint64_t timestampNs,
                      const metadata::FrameMetadataSnapshot& metadata, const color::FrameColorTransform& color);
+    void recordFrameFromBuffer(VkCommandBuffer command, VkBuffer rawBuffer, uint32_t rowLengthPixels,
+                               uint64_t timestampNs, const metadata::FrameMetadataSnapshot& metadata,
+                               const color::FrameColorTransform& color);
     void commitFrame(uint64_t timestampNs) noexcept;
     void discardFrame(uint64_t timestampNs) noexcept;
     void retireFrame(uint64_t timestampNs) noexcept;
