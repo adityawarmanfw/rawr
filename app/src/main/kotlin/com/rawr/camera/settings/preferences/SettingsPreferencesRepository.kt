@@ -11,6 +11,7 @@ import com.rawr.camera.settings.model.LocalToneLimits
 import com.rawr.camera.settings.model.MAX_BURST_FRAMES
 import com.rawr.camera.settings.model.ProfileTone
 import com.rawr.camera.settings.model.RawrAeSettings
+import com.rawr.camera.settings.model.RawrShutterLimit
 import com.rawr.camera.settings.model.VideoLogProfile
 
 import android.content.Context
@@ -18,6 +19,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -662,8 +664,8 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
             rawrAe = RawrAeSettings(
                 enabled = p[Keys.rawrAeEnabled] ?: d.rawrAe.enabled,
                 nightLook = enumOrDefault(p[Keys.rawrAeNightLook], d.rawrAe.nightLook),
-                // 1/4 became 1/5 (the viewfinder's shutter cap); keep that choice.
-                maxShutter = enumOrDefault(p[Keys.rawrAeMaxShutter]?.let { if (it == "S4") "S5" else it }, d.rawrAe.maxShutter),
+                // Older builds stored the slowest shutter as a named choice.
+                maxShutterNs = p[Keys.rawrAeMaxShutterNs] ?: RawrShutterLimit.fromLegacyName(p[Keys.rawrAeMaxShutter]) ?: d.rawrAe.maxShutterNs,
                 balance = enumOrDefault(p[Keys.rawrAeBalance], d.rawrAe.balance),
                 digitalGain = enumOrDefault(p[Keys.rawrAeDigitalGain], d.rawrAe.digitalGain),
                 speed = enumOrDefault(p[Keys.rawrAeSpeed], d.rawrAe.speed),
@@ -885,7 +887,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         p[Keys.aePriorityDisabled] = v.aePriorityDisabled
         p[Keys.rawrAeEnabled] = v.rawrAe.enabled
         p[Keys.rawrAeNightLook] = v.rawrAe.nightLook.name
-        p[Keys.rawrAeMaxShutter] = v.rawrAe.maxShutter.name
+        p[Keys.rawrAeMaxShutterNs] = v.rawrAe.maxShutterNs
         p[Keys.rawrAeBalance] = v.rawrAe.balance.name
         p[Keys.rawrAeDigitalGain] = v.rawrAe.digitalGain.name
         p[Keys.rawrAeSpeed] = v.rawrAe.speed.name
@@ -1174,6 +1176,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         val rawrAeEnabled = booleanPreferencesKey("capture_rawr_ae_enabled")
         val rawrAeNightLook = stringPreferencesKey("capture_rawr_ae_night_look")
         val rawrAeMaxShutter = stringPreferencesKey("capture_rawr_ae_max_shutter")
+        val rawrAeMaxShutterNs = longPreferencesKey("capture_rawr_ae_max_shutter_ns")
         val rawrAeBalance = stringPreferencesKey("capture_rawr_ae_balance")
         val rawrAeDigitalGain = stringPreferencesKey("capture_rawr_ae_digital_gain")
         val rawrAeSpeed = stringPreferencesKey("capture_rawr_ae_speed")

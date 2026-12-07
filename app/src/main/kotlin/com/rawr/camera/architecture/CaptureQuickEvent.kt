@@ -3,6 +3,9 @@ package com.rawr.camera.architecture
 import com.rawr.camera.model.HighlightQuickMode
 import com.rawr.camera.settings.model.AutoKeyExposure
 import com.rawr.camera.settings.model.CaptureSharpeningLevel
+import com.rawr.camera.settings.model.AntiFlicker
+import com.rawr.camera.settings.model.HighlightProtection
+import com.rawr.camera.settings.model.RawrAeSettings
 import com.rawr.camera.settings.model.RawrMetering
 
 /**
@@ -14,6 +17,15 @@ sealed interface CaptureQuickEvent {
     data class PreferLensVariant(val lensId: String) : CaptureQuickEvent
     data object ToggleRawrAe : CaptureQuickEvent
     data class SetMetering(val metering: RawrMetering) : CaptureQuickEvent
+    /** Any rawr AE setting; the drawer sends the whole value with one field changed. */
+    data class SetRawrAe(val value: RawrAeSettings) : CaptureQuickEvent
+    data class SetAntiFlicker(val value: AntiFlicker) : CaptureQuickEvent
+    /** Device AE: lowest frame rate, as an autoMinFpsChoices id. */
+    data class SetAutoMinFps(val id: String) : CaptureQuickEvent
+    /** Device AE: brightness boost limit, as a maxPostGainChoices id. */
+    data class SetMaxPostGain(val id: String) : CaptureQuickEvent
+    data class SetHighlightProtection(val value: HighlightProtection) : CaptureQuickEvent
+    data class SetAePriorityDisabled(val disabled: Boolean) : CaptureQuickEvent
     data class SetHighlightMode(val mode: HighlightQuickMode) : CaptureQuickEvent
     data class SetHighlightThreshold(val value: Float) : CaptureQuickEvent
     data class SetHighlightCompression(val value: Float) : CaptureQuickEvent

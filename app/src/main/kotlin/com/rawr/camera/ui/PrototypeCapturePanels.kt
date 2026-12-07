@@ -45,7 +45,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rawr.camera.architecture.*
 import com.rawr.camera.model.*
+import com.rawr.camera.settings.model.AntiFlicker
+import com.rawr.camera.settings.model.HighlightProtection
+import com.rawr.camera.settings.model.RawrAeSpeed
+import com.rawr.camera.settings.model.RawrBalance
+import com.rawr.camera.settings.model.RawrDigitalGain
+import com.rawr.camera.settings.model.RawrShutterLimit
 import com.rawr.camera.settings.model.RawrMetering
+import com.rawr.camera.settings.model.RawrNightLook
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -299,7 +306,8 @@ private fun PrototypePagedDrawer(
         val density = LocalDensity.current
         HorizontalPager(
             pager,
-            Modifier.fillMaxWidth().then(if (tallest > 0) Modifier.height(with(density) { tallest.toDp() }) else Modifier),
+            Modifier.fillMaxWidth().weight(1f, fill = false)
+                .then(if (tallest > 0) Modifier.height(with(density) { tallest.toDp() }) else Modifier),
             beyondViewportPageCount = pages.lastIndex,
             verticalAlignment = Alignment.Top
         ) { page ->
@@ -350,10 +358,73 @@ private fun QuickExposurePage(
     PrototypeSegmented(
         "ae_mode", "AE mode", listOf("Rawr", "Device"), if (quick.rawrAeEnabled) 0 else 1, !quick.locked
     ) { if ((it == 0) != quick.rawrAeEnabled) onQuickEvent(CaptureQuickEvent.ToggleRawrAe) }
+    // Each auto exposure shows its own settings, the same ones as Settings > Auto Exposure. The pager keeps the
+    // height of the tallest state, so switching never resizes the drawer.
+    if (quick.rawrAeEnabled) RawrAeRows(quick, onQuickEvent) else DeviceAeRows(quick, onQuickEvent)
     PrototypeSegmented(
-        "metering", "Metering", listOf("Matrix", "Centre", "Avg", "High"), quick.metering.ordinal,
-        !quick.locked && quick.rawrAeEnabled
+        "anti_flicker", "Anti-flicker", AntiFlicker.entries.map { it.label }, quick.antiFlicker.ordinal, !quick.locked
+    ) { onQuickEvent(CaptureQuickEvent.SetAntiFlicker(AntiFlicker.entries[it])) }
+}
+
+@Composable
+private fun RawrAeRows(quick: ViewfinderQuickState, onQuickEvent: (CaptureQuickEvent) -> Unit) {
+    val ae = quick.rawrAe
+    val enabled = !quick.locked
+    fun set(value: com.rawr.camera.settings.model.RawrAeSettings) = onQuickEvent(CaptureQuickEvent.SetRawrAe(value))
+    PrototypeSegmented(
+        "metering", "Metering", listOf("Matrix", "Centre", "Avg", "High"), ae.metering.ordinal, enabled
     ) { onQuickEvent(CaptureQuickEvent.SetMetering(RawrMetering.entries[it])) }
+    PrototypeSegmented(
+        "night_look", "Night look", RawrNightLook.entries.map { it.label }, ae.nightLook.ordinal, enabled
+    ) { set(ae.copy(nightLook = RawrNightLook.entries[it])) }
+    PrototypeScrubCell(
+        tag = CaptureTestTags.prototypePanelItem("slowest_shutter"), label = "Slowest shutter",
+        displayValue = RawrShutterLimit.label(RawrShutterLimit.positionOf(ae.maxShutterNs)),
+        value = RawrShutterLimit.positionOf(ae.maxShutterNs).toFloat(), defaultValue = 0f,
+        minimum = 0f, maximum = RawrShutterLimit.MAX_POSITION.toFloat(), step = 1f, enabled = enabled,
+        onScrub = { set(ae.copy(maxShutterNs = RawrShutterLimit.nsAt(it.roundToInt()))) },
+        onReset = { set(ae.copy(maxShutterNs = RawrShutterLimit.AUTO_NS)) },
+        onFinished = {}, modifier = Modifier.fillMaxWidth()
+    )
+    PrototypeSegmented(
+        "balance", "Shutter / ISO balance", RawrBalance.entries.map { it.label }, ae.balance.ordinal, enabled,
+        stacked = true
+    ) { set(ae.copy(balance = RawrBalance.entries[it])) }
+    PrototypeSegmented(
+        "digital_gain", "Digital gain",
+        RawrDigitalGain.entries.map { it.label.removeSuffix(" EV").replace("Maximum", "Max") },
+        ae.digitalGain.ordinal, enabled, stacked = true
+    ) { set(ae.copy(digitalGain = RawrDigitalGain.entries[it])) }
+    PrototypeSegmented(
+        "adaptation", "Adaptation speed", RawrAeSpeed.entries.map { it.label }, ae.speed.ordinal, enabled
+    ) { set(ae.copy(speed = RawrAeSpeed.entries[it])) }
+}
+
+@Composable
+private fun DeviceAeRows(quick: ViewfinderQuickState, onQuickEvent: (CaptureQuickEvent) -> Unit) {
+    val device = quick.deviceAe
+    val enabled = !quick.locked
+    // Optimistic until probed so a supporting camera never flashes disabled.
+    val hardware = com.rawr.camera.settings.ui.LocalLensHardware.current
+    val prioritySupported by produceState(true, hardware) { value = hardware.aePrioritySupported() }
+    val capabilities = remember { com.rawr.camera.settings.model.SettingsCatalog.capabilities() }
+    val fps = capabilities.autoMinFpsChoices
+    val gains = capabilities.maxPostGainChoices
+    PrototypeSegmented(
+        "min_fps", "Auto minimum FPS", fps.map { it.label.removeSuffix(" fps") },
+        fps.indexOfFirst { it.id == device.autoMinFpsId }, enabled, stacked = true
+    ) { onQuickEvent(CaptureQuickEvent.SetAutoMinFps(fps[it].id)) }
+    PrototypeSegmented(
+        "boost_limit", "Boost limit", gains.map { it.label }, gains.indexOfFirst { it.id == device.maxPostGainId }, enabled
+    ) { onQuickEvent(CaptureQuickEvent.SetMaxPostGain(gains[it].id)) }
+    PrototypeSegmented(
+        "above_limit", "Above the limit", HighlightProtection.entries.map { it.label },
+        device.highlightProtection.ordinal, enabled && device.boostLimited
+    ) { onQuickEvent(CaptureQuickEvent.SetHighlightProtection(HighlightProtection.entries[it])) }
+    PrototypeSegmented(
+        "shutter_iso_lock", "Locking shutter / ISO", listOf("Priority", "Manual"),
+        if (device.aePriorityDisabled || !prioritySupported) 1 else 0, enabled && prioritySupported
+    ) { onQuickEvent(CaptureQuickEvent.SetAePriorityDisabled(it == 1)) }
 }
 
 @Composable
@@ -436,7 +507,10 @@ private fun QuickToolsPage(
     }
 }
 
-/** A label with its choices as one segmented row; the selected choice is lifted, the rest stay flat. */
+/**
+ * A label with its choices as one segmented row; the selected choice is lifted, the rest stay flat.
+ * [stacked] puts the label above the choices so a long list gets the full width.
+ */
 @Composable
 private fun PrototypeSegmented(
     id: String,
@@ -445,21 +519,16 @@ private fun PrototypeSegmented(
     selected: Int,
     enabled: Boolean,
     contained: Boolean = false,
+    stacked: Boolean = false,
     optionEnabled: (Int) -> Boolean = { true },
     onSelect: (Int) -> Unit
 ) {
-    Row(
-        Modifier.fillMaxWidth().then(if (contained) Modifier else Modifier.background(PrototypeTile, TileShape))
-            .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
-            .alpha(if (enabled) 1f else .4f),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        PrototypeText(label, PrototypeTextColor, modifier = Modifier.width(96.dp), maxLines = 2, emphasized = true)
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    val choices: @Composable (Modifier) -> Unit = { modifier ->
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             options.forEachIndexed { index, option ->
                 val active = index == selected
                 PrototypeButton(
-                    tag = CaptureTestTags.prototypePanelItem("${id}_${option.lowercase()}"),
+                    tag = CaptureTestTags.prototypePanelItem("${id}_${option.lowercase().replace(Regex("[^a-z0-9]+"), "_")}"),
                     description = "$label $option",
                     active = active,
                     role = Role.RadioButton,
@@ -469,6 +538,20 @@ private fun PrototypeSegmented(
                     onClick = { onSelect(index) }
                 ) { PrototypeText(option, if (active) PrototypeTextColor else PrototypeMuted, emphasized = active) }
             }
+        }
+    }
+    val frame = Modifier.fillMaxWidth().then(if (contained) Modifier else Modifier.background(PrototypeTile, TileShape))
+        .alpha(if (enabled) 1f else .4f)
+    if (stacked) {
+        Column(frame.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)) {
+            PrototypeText(label, PrototypeTextColor, maxLines = 1, emphasized = true)
+            Spacer(Modifier.height(4.dp))
+            choices(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(frame.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            PrototypeText(label, PrototypeTextColor, modifier = Modifier.width(96.dp), maxLines = 2, emphasized = true)
+            choices(Modifier.weight(1f))
         }
     }
 }

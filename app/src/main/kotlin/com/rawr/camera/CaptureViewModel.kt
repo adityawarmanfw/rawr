@@ -283,6 +283,12 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                     })
                 CaptureQuickEvent.ToggleRawrAe -> c.copy(rawrAe = c.rawrAe.copy(enabled = !c.rawrAe.enabled))
                 is CaptureQuickEvent.SetMetering -> c.copy(rawrAe = c.rawrAe.copy(metering = event.metering))
+                is CaptureQuickEvent.SetRawrAe -> c.copy(rawrAe = event.value)
+                is CaptureQuickEvent.SetAntiFlicker -> c.copy(antiFlicker = event.value)
+                is CaptureQuickEvent.SetAutoMinFps -> c.copy(autoMinFpsId = event.id)
+                is CaptureQuickEvent.SetMaxPostGain -> c.copy(maxPostGainId = event.id)
+                is CaptureQuickEvent.SetHighlightProtection -> c.copy(highlightProtection = event.value)
+                is CaptureQuickEvent.SetAePriorityDisabled -> c.copy(aePriorityDisabled = event.disabled)
                 is CaptureQuickEvent.SetHighlightMode -> {
                     val enabled = event.mode != HighlightQuickMode.Off
                     val method = when (event.mode) {

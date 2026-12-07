@@ -1,5 +1,8 @@
 package com.rawr.camera.model
 
+import com.rawr.camera.settings.model.AntiFlicker
+import com.rawr.camera.settings.model.HighlightProtection
+import com.rawr.camera.settings.model.RawrAeSettings
 import com.rawr.camera.settings.model.RawrMetering
 import com.rawr.camera.settings.model.SettingsValues
 
@@ -20,10 +23,27 @@ data class DcpQuickState(
     val selectedFile: String?
 )
 
+/** The camera's own auto exposure settings, as Settings > Auto Exposure edits them. */
+data class DeviceAeQuickState(
+    /** Lowest frame rate the camera's AE may drop to; a [com.rawr.camera.settings.model.SettingsCapabilities.autoMinFpsChoices] id. */
+    val autoMinFpsId: String = "fps.12",
+    /** Brightness boost limit; a [com.rawr.camera.settings.model.SettingsCapabilities.maxPostGainChoices] id. */
+    val maxPostGainId: String = "gain.200",
+    val highlightProtection: HighlightProtection = HighlightProtection.High,
+    /** True: locking shutter or ISO enters full Manual instead of shutter/ISO priority. */
+    val aePriorityDisabled: Boolean = false
+) {
+    /** The roll-off above the limit only exists when the boost is limited below 1x. */
+    val boostLimited: Boolean get() = maxPostGainId != "gain.100"
+}
+
 /** Capture-screen projection of the settings the compact viewfinder rail edits. */
 data class ViewfinderQuickState(
-    val rawrAeEnabled: Boolean = false,
-    val metering: RawrMetering = RawrMetering.Matrix,
+    /** Every rawr AE setting; [RawrAeSettings.enabled] false means the camera's own AE runs. */
+    val rawrAe: RawrAeSettings = RawrAeSettings(enabled = false),
+    val deviceAe: DeviceAeQuickState = DeviceAeQuickState(),
+    /** Applies to both auto exposures. */
+    val antiFlicker: AntiFlicker = AntiFlicker.Auto,
     val highlight: HighlightQuickState = HighlightQuickState(),
     /** Photo or video lift, whichever the current capture mode renders with. */
     val dynamicRange: com.rawr.camera.settings.model.AutoKeyExposure = com.rawr.camera.settings.model.AutoKeyExposure.Off,
@@ -34,7 +54,10 @@ data class ViewfinderQuickState(
     /** Recording locks the rail like it locks the render profile. */
     val locked: Boolean = false,
     val prototypeLensVariants: Map<String, String> = emptyMap()
-)
+) {
+    val rawrAeEnabled: Boolean get() = rawrAe.enabled
+    val metering: RawrMetering get() = rawrAe.metering
+}
 
 internal const val HIGHLIGHT_THRESHOLD_DEFAULT = 1f
 internal const val PHOTO_HIGHLIGHT_COMPRESSION_DEFAULT = 45f
@@ -51,8 +74,9 @@ internal fun SettingsValues.toViewfinderQuickState(
         prototypeLensVariants = prototypeLensVariants,
         dcps = if (!showDcpQuickSelect) emptyList() else (lensProfiles ?: deviceDefaults).map { DcpQuickState(it.name, it.image.availableDcps, it.image.dcp?.file) },
         levelMeterEnabled = levelMeterEnabled,
-        rawrAeEnabled = rawrAe.enabled,
-        metering = rawrAe.metering,
+        rawrAe = rawrAe,
+        deviceAe = DeviceAeQuickState(autoMinFpsId, maxPostGainId, highlightProtection, aePriorityDisabled),
+        antiFlicker = antiFlicker,
         dynamicRange = if (isVideo) videoAutoKeyExposure else autoKeyExposure,
         captureSharpening = photoCaptureSharpeningLevel.takeIf { photoCaptureSharpeningEnabled },
         highlight = HighlightQuickState(

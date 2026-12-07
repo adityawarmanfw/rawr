@@ -143,7 +143,8 @@ internal fun PhysicalCaptureLayout(
             bottomMonitorHeight - controlsHeight).coerceAtLeast(1.dp)
         val viewfinderWidth = minOf(maxWidth, viewfinderMaxHeight * .75f)
         val photoFrame = DpSize(viewfinderWidth, viewfinderWidth * 4f / 3f)
-        val maxDrawerHeight = (maxHeight - CaptureDimens.TopBarHeight - 100.dp).coerceIn(140.dp, 520.dp)
+        // A little taller than the Look drawer; longer pages scroll inside it.
+        val maxDrawerHeight = (maxHeight - CaptureDimens.TopBarHeight - 100.dp).coerceIn(140.dp, PrototypeControlsHeight + 100.dp)
 
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             CaptureTopBar(

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.rawr.camera.settings.architecture.*
 import com.rawr.camera.settings.model.*
+import kotlin.math.roundToInt
 
 @Composable
 internal fun CaptureSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
@@ -149,14 +150,29 @@ internal fun ExposureSettings(state: SettingsUiState, dispatch: SettingsDispatch
                         }
                     }
                 ) { setAe(ae.copy(nightLook = it)) }
-                RawrAeChoice(
-                    "Slowest Shutter",
-                    RawrMaxShutter.entries,
-                    ae.maxShutter,
-                    { it.label },
-                    "In dim light the shutter never goes slower than this; ISO makes up the rest. " +
-                        "Auto is 1/15 s for photo and the frame time for video"
-                ) { setAe(ae.copy(maxShutter = it)) }
+                SettingDivider()
+                StandaloneNumericSliderRow(
+                    identity = "rawr_ae_slowest_shutter",
+                    label = "Slowest Shutter",
+                    supportingText = "In dim light the shutter never goes slower than this; ISO makes up the rest. " +
+                        "Auto is 1/15 s for photo and the frame time for video",
+                    minimum = 0f,
+                    maximum = RawrShutterLimit.MAX_POSITION.toFloat(),
+                    step = 1f,
+                    decimals = 0,
+                    value = RawrShutterLimit.positionOf(ae.maxShutterNs).toFloat(),
+                    defaultValue = 0f,
+                    valueFormatter = { RawrShutterLimit.label(it.roundToInt()) },
+                    textEntry = SliderTextEntry(
+                        prefix = "1/", hint = "Whole number, 5 to 125. Empty or 0 is Auto",
+                        toText = { position -> RawrShutterLimit.denominatorAt(position.roundToInt()).takeIf { position >= 1f }?.toString().orEmpty() },
+                        parse = { text ->
+                            val t = text.trim()
+                            if (t.isEmpty() || t == "0") 0f
+                            else t.toIntOrNull()?.let(RawrShutterLimit::positionOfDenominator)?.toFloat()
+                        }
+                    )
+                ) { setAe(ae.copy(maxShutterNs = RawrShutterLimit.nsAt(it.roundToInt()))) }
                 RawrAeChoice(
                     "Shutter / ISO Balance", RawrBalance.entries, ae.balance, { it.label },
                     "Shifts the shutter by whole stops and ISO makes up the difference, so brightness stays the same. " +

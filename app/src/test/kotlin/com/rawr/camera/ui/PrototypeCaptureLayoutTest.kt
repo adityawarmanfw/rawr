@@ -23,6 +23,11 @@ import com.rawr.camera.model.WhiteBalanceMode
 import com.rawr.camera.model.ViewfinderQuickState
 import com.rawr.camera.settings.model.AutoKeyExposure
 import com.rawr.camera.settings.model.CaptureSharpeningLevel
+import com.rawr.camera.settings.model.AntiFlicker
+import com.rawr.camera.settings.model.HighlightProtection
+import com.rawr.camera.settings.model.RawrAeSettings
+import com.rawr.camera.settings.model.RawrBalance
+import com.rawr.camera.settings.model.RawrShutterLimit
 import com.rawr.camera.settings.model.RawrMetering
 import com.rawr.camera.model.physicalLensGroups
 import com.rawr.camera.model.requestedCandidateIndexFor
@@ -60,7 +65,7 @@ class PrototypeCaptureLayoutTest {
     private var preferredVariants by mutableStateOf(emptyMap<String, String>())
     private var videoControls by mutableStateOf(VideoControlState())
     private val compareLog = mutableListOf<Boolean>()
-    private var quickState by mutableStateOf(ViewfinderQuickState(rawrAeEnabled = true))
+    private var quickState by mutableStateOf(ViewfinderQuickState(rawrAe = RawrAeSettings()))
 
     @After fun tearDown() = controller.close()
 
@@ -75,10 +80,20 @@ class PrototypeCaptureLayoutTest {
                     quick = quickState.copy(prototypeLensVariants = preferredVariants),
                     onQuickEvent = { event ->
                         when (event) {
-                            CaptureQuickEvent.ToggleRawrAe -> quickState = quickState.copy(rawrAeEnabled = !quickState.rawrAeEnabled)
+                            CaptureQuickEvent.ToggleRawrAe -> quickState = quickState.copy(rawrAe = quickState.rawrAe.copy(enabled = !quickState.rawrAeEnabled))
                             is CaptureQuickEvent.SetHighlightMode ->
                                 quickState = quickState.copy(highlight = quickState.highlight.copy(mode = event.mode))
-                            is CaptureQuickEvent.SetMetering -> quickState = quickState.copy(metering = event.metering)
+                            is CaptureQuickEvent.SetMetering -> quickState = quickState.copy(rawrAe = quickState.rawrAe.copy(metering = event.metering))
+                            is CaptureQuickEvent.SetRawrAe -> quickState = quickState.copy(rawrAe = event.value)
+                            is CaptureQuickEvent.SetAntiFlicker -> quickState = quickState.copy(antiFlicker = event.value)
+                            is CaptureQuickEvent.SetAutoMinFps ->
+                                quickState = quickState.copy(deviceAe = quickState.deviceAe.copy(autoMinFpsId = event.id))
+                            is CaptureQuickEvent.SetMaxPostGain ->
+                                quickState = quickState.copy(deviceAe = quickState.deviceAe.copy(maxPostGainId = event.id))
+                            is CaptureQuickEvent.SetHighlightProtection ->
+                                quickState = quickState.copy(deviceAe = quickState.deviceAe.copy(highlightProtection = event.value))
+                            is CaptureQuickEvent.SetAePriorityDisabled ->
+                                quickState = quickState.copy(deviceAe = quickState.deviceAe.copy(aePriorityDisabled = event.disabled))
                             is CaptureQuickEvent.CompareLook -> compareLog += event.active
                             is CaptureQuickEvent.SetDynamicRange -> quickState = quickState.copy(dynamicRange = event.level)
                             is CaptureQuickEvent.SetCaptureSharpening -> quickState = quickState.copy(captureSharpening = event.level)
@@ -195,14 +210,33 @@ class PrototypeCaptureLayoutTest {
 
         compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_QUICK).performClick()
         fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.prototypePanelItem(id))
-        // Exposure page: metering only applies to Rawr AE.
+        // Exposure page: each auto exposure shows its own settings.
         item("metering_avg").assertIsEnabled().performClick()
         assertEquals(RawrMetering.Average, quickState.metering)
-        item("ae_mode_device").performClick()
+        // The slowest shutter is a scrub cell: assert it starts at Auto and can be scrolled into view and reset.
+        item("slowest_shutter").performScrollTo().assertIsDisplayed()
+        assertEquals(RawrShutterLimit.AUTO_NS, quickState.rawrAe.maxShutterNs)
+        item("balance_faster").performScrollTo().performClick()
+        assertEquals(RawrBalance.Faster, quickState.rawrAe.balance)
+        item("digital_gain_max").performScrollTo().performClick()
+        assertEquals(com.rawr.camera.settings.model.RawrDigitalGain.Maximum, quickState.rawrAe.digitalGain)
+        item("min_fps_15").assertDoesNotExist()
+        item("ae_mode_device").performScrollTo().performClick()
         assertEquals(false, quickState.rawrAeEnabled)
-        item("metering_avg").assertIsNotEnabled()
-        item("ae_mode_rawr").performClick()
+        item("metering_avg").assertDoesNotExist()
+        item("min_fps_15").performScrollTo().performClick()
+        assertEquals("fps.15", quickState.deviceAe.autoMinFpsId)
+        item("above_limit_soft").performScrollTo().performClick()
+        assertEquals(HighlightProtection.Low, quickState.deviceAe.highlightProtection)
+        item("boost_limit_1x").performScrollTo().performClick()
+        item("above_limit_soft").performScrollTo().assertIsNotEnabled()
+        item("shutter_iso_lock_manual").performScrollTo().performClick()
+        assertEquals(true, quickState.deviceAe.aePriorityDisabled)
+        item("anti_flicker_50_hz").performScrollTo().performClick()
+        assertEquals(AntiFlicker.Hz50, quickState.antiFlicker)
+        item("ae_mode_rawr").performScrollTo().performClick()
         assertEquals(true, quickState.rawrAeEnabled)
+        item("anti_flicker_50_hz").performScrollTo().assertIsEnabled()
 
         // Image page: the highlight sliders only apply to Opposed. Every row is always there, only dimmed.
         openPage("image")
@@ -403,11 +437,11 @@ class PrototypeCaptureLayoutTest {
         item("dynamic_range_off").performClick()
         assertEquals(AutoKeyExposure.Off, quickState.dynamicRange)
 
-        item("sharpening_sharp").performClick()
+        item("sharpening_sharp").performScrollTo().performClick()
         assertEquals(CaptureSharpeningLevel.Sharp, quickState.captureSharpening)
-        item("sharpening_max").performClick()
+        item("sharpening_max").performScrollTo().performClick()
         assertEquals(CaptureSharpeningLevel.Sharpest, quickState.captureSharpening)
-        item("sharpening_off").performClick()
+        item("sharpening_off").performScrollTo().performClick()
         assertEquals(null, quickState.captureSharpening)
     }
 
@@ -423,7 +457,7 @@ class PrototypeCaptureLayoutTest {
 
         openPage("image")
         item("highlights_prop").assertIsDisplayed()
-        item("sharpening_off").assertIsDisplayed()
+        item("sharpening_off").performScrollTo().assertIsDisplayed()
         assertEquals(height, drawerHeight(), .5f)
 
         openPage("tools")
