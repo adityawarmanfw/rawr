@@ -42,6 +42,13 @@ foreach(NAME IN LISTS AMAZE_MODULES)
   list(APPEND DM_HEADERS ${DM_GEN}/${NAME}.h)
 endforeach()
 
+# Fast AMaZE passes (amaze/shaders/fast, derived from PhotonCamera). gradcd has a float-buffer and a packed-image input variant.
+foreach(NAME amazef_bound amazef_hvwt amazef_nyq2 amazef_area amazef_green amazef_nyqref amazef_rbpm amazef_pmrbint
+             amazef_gcorr amazef_chroma amazef_final amazef_gradcd)
+  dm_embed(${NAME} ${AMAZE_SH}/fast/${NAME}.comp FLAGS --target-env=vulkan1.1 -O)
+endforeach()
+dm_embed(amazef_gradcd_packed ${AMAZE_SH}/fast/amazef_gradcd.comp FLAGS --target-env=vulkan1.1 -O -DAMAZE_PACKED_INPUT)
+
 set(RCD_SH ${DM}/rcd/shaders)
 foreach(SPEC "rcd_direction;4;32" "rcd_green;4;32" "rcd_diagonal;32;8" "rcd_green_sites;8;32" "rcd_export;4;32")
   list(GET SPEC 0 NAME)

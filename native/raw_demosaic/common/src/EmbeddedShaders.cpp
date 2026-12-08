@@ -9,6 +9,19 @@
 #include <vector>
 
 #include "amaze_import.h"
+#include "amazef_gradcd.h"
+#include "amazef_gradcd_packed.h"
+#include "amazef_bound.h"
+#include "amazef_hvwt.h"
+#include "amazef_nyq2.h"
+#include "amazef_area.h"
+#include "amazef_green.h"
+#include "amazef_nyqref.h"
+#include "amazef_rbpm.h"
+#include "amazef_pmrbint.h"
+#include "amazef_gcorr.h"
+#include "amazef_chroma.h"
+#include "amazef_final.h"
 #include "amaze_gradients.h"
 #include "amaze_candidates.h"
 #include "amaze_choose.h"
@@ -117,6 +130,19 @@ std::vector<uint32_t> words(const unsigned char* bytes, size_t size) {
         if (name == "amaze_correct_h.wgsl") return words(amaze_correct_h_spv, amaze_correct_h_spv_size);
         if (name == "amaze_chroma_h.wgsl") return words(amaze_chroma_h_spv, amaze_chroma_h_spv_size);
         if (name == "amaze_finish_h.wgsl") return words(amaze_finish_h_spv, amaze_finish_h_spv_size);
+        if (name == "amazef_gradcd.comp") return words(amazef_gradcd_spv, amazef_gradcd_spv_size);
+        if (name == "amazef_gradcd_packed.comp") return words(amazef_gradcd_packed_spv, amazef_gradcd_packed_spv_size);
+        if (name == "amazef_bound.comp") return words(amazef_bound_spv, amazef_bound_spv_size);
+        if (name == "amazef_hvwt.comp") return words(amazef_hvwt_spv, amazef_hvwt_spv_size);
+        if (name == "amazef_nyq2.comp") return words(amazef_nyq2_spv, amazef_nyq2_spv_size);
+        if (name == "amazef_area.comp") return words(amazef_area_spv, amazef_area_spv_size);
+        if (name == "amazef_green.comp") return words(amazef_green_spv, amazef_green_spv_size);
+        if (name == "amazef_nyqref.comp") return words(amazef_nyqref_spv, amazef_nyqref_spv_size);
+        if (name == "amazef_rbpm.comp") return words(amazef_rbpm_spv, amazef_rbpm_spv_size);
+        if (name == "amazef_pmrbint.comp") return words(amazef_pmrbint_spv, amazef_pmrbint_spv_size);
+        if (name == "amazef_gcorr.comp") return words(amazef_gcorr_spv, amazef_gcorr_spv_size);
+        if (name == "amazef_chroma.comp") return words(amazef_chroma_spv, amazef_chroma_spv_size);
+        if (name == "amazef_final.comp") return words(amazef_final_spv, amazef_final_spv_size);
         unknown("AMaZE", name);
     };
 }
