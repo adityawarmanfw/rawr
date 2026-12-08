@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -102,6 +103,7 @@ void MfsrCaptureService::configure(const Geometry& geometry, bool warmEnabled) {
     stopWarm();
     burstCoordinator_.reset();
     geometry_ = geometry;
+    warmArenaBytes_ = 0;
     if (vulkan_.device() == VK_NULL_HANDLE || !warmEnabled) return;
     // An arena is laid out for the whole frame, not for the tuned 12.5 MP
     // geometry: Rexture is ~0.8 GiB at 12.5 MP but ~3.3 GiB at 50 MP and
@@ -120,6 +122,7 @@ void MfsrCaptureService::configure(const Geometry& geometry, bool warmEnabled) {
         return;
     }
     stopWarm();
+    warmArenaBytes_ = arenaBytes;
     try {
         // Delayed start: compiling 26 pipelines + allocating the arena
         // during preview spin-up blanks the viewfinder on cold start
@@ -364,6 +367,14 @@ std::uint64_t MfsrCaptureService::start(std::unique_ptr<PendingMultiframeCapture
                     std::unique_lock<std::mutex> lock(current->mutex);
                     current->readyCondition.wait(lock, [&] { return current->ready; });
                 }
+                {
+                    bool idle;
+                    {
+                        std::lock_guard<std::mutex> lock(queueMutex_);
+                        idle = queuedWork_.empty();
+                    }
+                    if (idle) rewarmArena();
+                }
                 std::lock_guard<std::mutex> lock(queueMutex_);
                 if (!queuedWork_.empty()) {
                     current = std::move(queuedWork_.front());
@@ -586,6 +597,44 @@ void MfsrCaptureService::stopWorker() noexcept {
     std::lock_guard<std::mutex> lock(queueMutex_);
     queuedWork_.clear();
     workerActive_ = false;
+}
+
+namespace {
+// /proc MemAvailable; 0 when unreadable.
+std::uint64_t memAvailableBytes() noexcept {
+    std::FILE* f = std::fopen("/proc/meminfo", "r");
+    if (!f) return 0;
+    char line[160];
+    std::uint64_t kb = 0;
+    while (std::fgets(line, sizeof(line), f))
+        if (std::sscanf(line, "MemAvailable: %llu kB", reinterpret_cast<unsigned long long*>(&kb)) == 1) break;
+    std::fclose(f);
+    return kb * 1024u;
+}
+}  // namespace
+
+void MfsrCaptureService::rewarmArena() noexcept {
+    // A burst releases its arena before the render so the render has the memory (MfsrCaptureJob keeps it only when
+    // 4 GiB stay free next to it, which this phone never has: every shot after the first then paid ~250 ms to build
+    // it again). The camera holds the same arena while it is open (configure), so give it back once the burst is
+    // done, if the system still has room beside it.
+    if (warmArenaBytes_ == 0 || vulkan_.device() == VK_NULL_HANDLE) return;
+    constexpr std::uint64_t kRewarmHeadroomBytes = 1536ull * 1024u * 1024u;
+    const std::uint64_t avail = memAvailableBytes();
+    if (avail < warmArenaBytes_ + kRewarmHeadroomBytes) {
+        LOGI("MULTIFRAME_REWARM skip availMB=%.0f arenaMB=%.0f", double(avail) / 1048576.0, double(warmArenaBytes_) / 1048576.0);
+        return;
+    }
+    try {
+        const auto begin = std::chrono::steady_clock::now();
+        burstCoordinator_.warmAll(vulkan_.physicalDevice(), vulkan_.device(), vulkan_.queueFamily(), geometry_.rawWidth,
+                                  geometry_.rawHeight);
+        LOGI("MULTIFRAME_REWARM arena ready in %.1f ms (availMB=%.0f)",
+             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count(),
+             double(avail) / 1048576.0);
+    } catch (...) {
+        LOGE("MULTIFRAME_REWARM_FAIL (next burst builds its own arena)");
+    }
 }
 
 void MfsrCaptureService::stopWarm() noexcept {
