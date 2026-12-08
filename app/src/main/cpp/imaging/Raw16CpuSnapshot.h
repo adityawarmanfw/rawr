@@ -47,7 +47,7 @@ Raw16CpuSnapshotResult copyCompletedRaw16AhbToMemory(AHardwareBuffer* ahb, uint3
                                                      uint16_t* destination, size_t destinationBytes,
                                                      int acquireFenceFd = -1, AImage* image = nullptr) noexcept;
 
-// fullSizeBinnedCorner for a RAW10 camera frame the GPU will read in place: the same decision, taking the
+// fullSizeBinnedCorner for a RAW10 or RAW16 camera frame the GPU will read in place: the same decision, taking the
 // 128 grid samples through a short CPU lock instead of a decoded copy. Also returns the frame's row stride.
 // nullopt when the frame cannot be described or locked (the caller falls back to the CPU copy). The frame
 // must have no pending acquire fence.
