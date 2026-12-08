@@ -716,6 +716,15 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
     // write that reads the same buffer; NaN when not measured (reduced bursts, frames past the base window). Sized
     // up front and declared before the writes, which may still fill it until they are waited for.
     std::vector<float> sharpness(count, std::numeric_limits<float>::quiet_NaN());
+    // Per-frame costs (ms) for the diagnostics file, where vivo's log muting cannot hide them: journal backpressure,
+    // copy, remosaic on the burst thread; sharpness score and journal append on the write task.
+    struct FrameCost {
+        float journalWait = 0, copy = 0, remosaic = 0, score = 0, append = 0;
+    };
+    std::vector<FrameCost> costs(count);
+    const auto msSince = [](std::chrono::steady_clock::time_point t) {
+        return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t).count();
+    };
     std::array<std::future<void>, 2> journalWrites;
     size_t writeSeq = 0;  // journal writes launched; slot = writeSeq & 1
     // A second buffer costs one more frame of RAM: only frames up to 128 MiB (a 50 MP RAW16 is 100 MB) overlap. A
@@ -748,12 +757,16 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
             return UINT32_MAX;  // acquisition failed; never submit a replacement capture
     }
     const auto exposure = controller->deferredCaptureExposure();
-    const auto budgetMs = count * (8000 + (exposure ? exposure->exposureTimeNs / 1'000'000 : 0));
+    const int64_t exposureMs = exposure ? exposure->exposureTimeNs / 1'000'000 : 0;
+    const auto budgetMs = count * (8000 + exposureMs);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(budgetMs);
     const auto remainingMs = [&] {
         return std::max<int64_t>(0, std::chrono::duration_cast<std::chrono::milliseconds>(
                                         deadline - std::chrono::steady_clock::now()).count());
     };
+    // After a failed request, how long the burst waits for a next frame while the camera's sequence still runs.
+    const auto failureGrace = std::chrono::milliseconds(1500 + exposureMs);
+    std::string waitMsList;  // per-frame waits for the diagnostics file (stage timers are logcat only)
     for (uint32_t index = 0; index < count; ++index) {
         diagnostics::CaptureStageTimer frameTiming("fullres_frame", tag, index + 1);
         diagnostics::CaptureStageTimer waitTiming("fullres_wait_buffer_and_result", tag, index + 1);
@@ -768,9 +781,42 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
             }
             return n;
         };
-        const bool received = fullSize_.arrived.wait_until(lock, deadline, [&] {
-            return ready() >= 1 || fullSize_.failed || fullSize_.failures.count(tag) || fullSize_.context != context;
+        const auto waitBegin = std::chrono::steady_clock::now();
+        const auto outcome = [&] { return ready() >= 1 || fullSize_.failed || fullSize_.context != context; };
+        bool received = fullSize_.arrived.wait_until(lock, deadline, [&] {
+            return outcome() || fullSize_.failures.count(tag) != 0;
         });
+        // A failed request does not end the burst: the camera can fail some requests and still deliver the ones
+        // after them, their results well over a second behind the images. While its sequence runs, wait until the
+        // grace passes with no new image or result; salvage only after that.
+        if (received && !outcome()) {
+            const auto progress = [&] {
+                return fullSize_.burstResults.size() + fullSizeFrames_.load(std::memory_order_relaxed);
+            };
+            auto seen = progress();
+            auto graceEnd = std::min(deadline, std::chrono::steady_clock::now() + failureGrace);
+            while (!outcome() && std::chrono::steady_clock::now() < graceEnd) {
+                lock.unlock();  // the controller takes its own lock; never nest it under fullSize_
+                const bool running = controller->fullSizeSequenceRunning();
+                lock.lock();
+                if (!running) break;
+                if (const auto now = progress(); now != seen) {
+                    seen = now;
+                    graceEnd = std::min(deadline, std::chrono::steady_clock::now() + failureGrace);
+                }
+                fullSize_.arrived.wait_until(
+                    lock, std::min(graceEnd, std::chrono::steady_clock::now() + std::chrono::milliseconds(100)),
+                    outcome);
+            }
+        }
+        {
+            char item[24];
+            std::snprintf(item, sizeof item, "%s%lld", index ? "," : "",
+                          static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                     std::chrono::steady_clock::now() - waitBegin)
+                                                     .count()));
+            waitMsList += item;
+        }
         // A flushed, failed or timed-out burst keeps every frame the camera already delivered: frames in hand are
         // still processed, and a burst that ends early with two or more saved frames merges those.
         const bool contextLost = fullSize_.context != context;
@@ -781,7 +827,7 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
             if (!contextLost && frames.size() >= 2u) {
                 appendDiagnostic("FULL_SIZE_BURST_SALVAGED tag=" + std::to_string(tag) +
                                  " requested=" + std::to_string(requestedCount) + " kept=" + std::to_string(frames.size()) +
-                                 " binnedCorners=" + std::to_string(binnedCorners));
+                                 " binnedCorners=" + std::to_string(binnedCorners) + " waitMs=" + waitMsList);
                 for (; count > index; --count) journal->dropExpected();
                 salvaged = true;
                 break;
@@ -864,13 +910,17 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
         uint16_t* upload = nullptr;
         if (reducer && imaging::rawPixelFormatOf(lease.image()) == imaging::RawPixelFormat::Raw10)
             upload = reducer->uploadBuffer(reducedSubmitted % 2);
+        auto costBegin = std::chrono::steady_clock::now();
         if (overlapWrites) waitWrite(writeSeq & 1u);
+        costs[index].journalWait += msSince(costBegin);
+        costBegin = std::chrono::steady_clock::now();
         if (!upload && packed.size() != bytes) packed.resize(bytes);
         const auto copy = upload ? imaging::copyCompletedRaw16AhbToMemory(lease.ahb(), width, height, upload, bytes,
                                                                           lease.fence(), lease.image())
                                  : imaging::copyCompletedRaw16AhbToPacked(lease.ahb(), width, height, packed,
                                                                           lease.fence(), lease.image());
         copyTiming.finish();
+        costs[index].copy = msSince(costBegin);
         CAPTURE_DEBUG_LOG("FULLRES_COPY tag=%llu frame=%u lockMs=%.3f decodeMs=%.3f unlockMs=%.3f rowStride=%d success=%d target=%s",
              static_cast<unsigned long long>(tag), index + 1, copy.lockMs, copy.copyMs, copy.unlockMs,
              copy.sourceRowStrideBytes, copy.success ? 1 : 0, upload ? "upload" : "packed");
@@ -928,6 +978,7 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
         }
         if (context->cfaBlock > 1u) {
             diagnostics::CaptureStageTimer remosaicTiming("fullres_remosaic", tag, index + 1);
+            const auto remosaicBegin = std::chrono::steady_clock::now();
             // GPU first: the 50 MP Detail pass is ~40 ms there against ~300 ms on eight CPU cores.
             // A device that cannot hold the buffers (or a lens/quality the shader lacks) uses the CPU.
             if (!gpuRemosaicTried) {
@@ -945,6 +996,7 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
             CAPTURE_DEBUG_LOG("FULLRES_REMOSAIC tag=%llu frame=%u block=%u quality=%s gpu=%d",
                               static_cast<unsigned long long>(tag), index + 1, context->cfaBlock,
                               capture::remosaicQualityName(capture::photoRemosaicQuality(*context)), onGpu ? 1 : 0);
+            costs[index].remosaic = msSince(remosaicBegin);
         }
         // Only frames that can be the base are scored (FullSizeBaseFrame.h): those within the window of the first.
         const auto& black = frames.back().metadata.blackLevelPhysicalRggb;
@@ -962,12 +1014,19 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
         // The journal takes frames in order: the previous write finishes first, then this one runs beside the next
         // frame's copy and remosaic. The score reads the same buffer on the same thread, off the burst's path.
         if (overlapWrites) {
+            costBegin = std::chrono::steady_clock::now();
             waitWrite((writeSeq + 1u) & 1u);
-            journalWrites[writeSeq & 1u] =
-                std::async(std::launch::async, [&journal, &packed, tag, frame = index + 1, scored, score] {
+            costs[index].journalWait += msSince(costBegin);
+            journalWrites[writeSeq & 1u] = std::async(
+                std::launch::async, [&journal, &packed, &costs, &msSince, tag, frame = index + 1, scored, score] {
+                    auto& cost = costs[frame - 1];
+                    auto begin = std::chrono::steady_clock::now();
                     if (scored) score();
+                    cost.score = msSince(begin);
+                    begin = std::chrono::steady_clock::now();
                     diagnostics::CaptureStageTimer journalTiming("fullres_journal_append", tag, frame);
                     journal->append(packed);
+                    cost.append = msSince(begin);
                 });
             ++writeSeq;
         } else {
@@ -978,20 +1037,55 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
     }
     waitWrite(0);
     waitWrite(1);
+    {
+        std::string line = "FULL_SIZE_BURST_COSTS tag=" + std::to_string(tag) + " frames(jwait/copy/remosaic/score/append)=";
+        for (size_t i = 0; i < costs.size() && i < frames.size() + binnedCorners; ++i) {
+            char item[64];
+            const auto& c = costs[i];
+            std::snprintf(item, sizeof item, "%s%.0f/%.0f/%.0f/%.0f/%.0f", i ? "," : "", c.journalWait, c.copy,
+                          c.remosaic, c.score, c.append);
+            line += item;
+        }
+        appendDiagnostic(line);
+    }
     while (reducedCollected < reducedSubmitted) collectReduced();
     reducer.reset();
     gpuRemosaic.reset();
     std::vector<uint8_t>().swap(reducedPixels);
     // Completion belongs to the whole burst, never to each individual frame.
     diagnostics::CaptureStageTimer idleTiming("fullres_wait_sequence_end", tag);
-    if (!controller->waitFullSizeIdle(remainingMs())) {
+    int64_t idleBudgetMs = remainingMs();
+    if (salvaged) {
+        // A salvaged burst already holds its frames. Frames still arriving would fill the reader and stall the
+        // camera before its sequence ends: hand them back while it finishes, and never hold the press for the
+        // whole burst budget.
+        idleBudgetMs = std::min<int64_t>(idleBudgetMs, 3000 + exposureMs);
+        const auto idleEnd = std::chrono::steady_clock::now() + std::chrono::milliseconds(idleBudgetMs);
+        size_t late = 0;
+        while (controller->fullSizeSequenceRunning() && std::chrono::steady_clock::now() < idleEnd) {
+            {
+                std::unique_lock<std::mutex> lock(fullSize_.mutex);
+                late += fullSize_.frames.size();
+                fullSize_.frames.clear();
+                fullSize_.arrived.wait_until(
+                    lock, std::min(idleEnd, std::chrono::steady_clock::now() + std::chrono::milliseconds(50)));
+            }
+            captureFrameIngress_.resumeAfterRelease(context->cameraContextGeneration);
+        }
+        idleBudgetMs = std::max<int64_t>(0, std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                idleEnd - std::chrono::steady_clock::now()).count());
+        appendDiagnostic("FULL_SIZE_BURST_LATE_FRAMES tag=" + std::to_string(tag) + " released=" + std::to_string(late) +
+                         " sequenceRunning=" + (controller->fullSizeSequenceRunning() ? "1" : "0"));
+    }
+    if (!controller->waitFullSizeIdle(idleBudgetMs)) {
         failedCameraGeneration_.store(context->cameraContextGeneration);
         if (!salvaged) return UINT32_MAX;
     }
     idleTiming.finish();
     forget();
     appendDiagnostic("FULL_SIZE_BURST_FRAMES tag=" + std::to_string(tag) + " requested=" + std::to_string(requestedCount) +
-                     " received=" + std::to_string(frames.size()) + " binnedCorners=" + std::to_string(binnedCorners));
+                     " received=" + std::to_string(frames.size()) + " binnedCorners=" + std::to_string(binnedCorners) +
+                     " waitMs=" + waitMsList);
     if (frames.size() + binnedCorners != count) return UINT32_MAX;
     // Fewer than two full-size frames is no merge: the press falls back to a
     // single still, which also retries the sensor switch.
