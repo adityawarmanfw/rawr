@@ -16,7 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -212,8 +212,8 @@ private fun DiscreteExposureCapability.steppedIndex(from: Int, direction: Int): 
 }
 
 /**
- * Prototype rails are plain at rest; while [active] (being dragged) the four corners fade in with the plate's
- * glowing chamfers. The glow is drawn outside the clip so the bloom can leave the rail.
+ * Prototype rails are plain at rest; while [active] (being dragged) a thin glowing line fades in along the
+ * bottom edge. The glow is drawn outside any clip so the bloom can leave the rail.
  */
 @Composable
 internal fun Modifier.captureRulerSurface(prototype: Boolean, active: Boolean = false): Modifier {
@@ -222,25 +222,11 @@ internal fun Modifier.captureRulerSurface(prototype: Boolean, active: Boolean = 
         return clip(shape).captureControlSurface(shape = shape, textureStrength = .9f)
     }
 
-    val shape = ChamferShape(RulerChamfer)
-    val glow by animateFloatAsState(if (active) 1f else 0f, tween(160), label = "ruler-corner-glow")
-    return drawWithCache {
-        val cut = RulerChamfer.toPx()
-        val inset = .4.dp.toPx()
-        val width = 1.2.dp.toPx()
-        val lead = 3.dp.toPx()
-        onDrawWithContent {
-            drawContent()
-            if (glow > .01f) {
-                for (corner in PlateCorner.entries) {
-                    drawChamferAccent(
-                        corner, inset, inset, size.width - inset, size.height - inset,
-                        cut, lead, width, lit = true, color = PlateAccent.copy(alpha = glow), glow = .6f * glow
-                    )
-                }
-            }
-        }
-    }.clip(shape)
+    val glow by animateFloatAsState(if (active) 1f else 0f, tween(160), label = "ruler-glow-line")
+    return drawWithContent {
+        drawContent()
+        drawRulerGlowLine(glow)
+    }
 }
 
 @Composable

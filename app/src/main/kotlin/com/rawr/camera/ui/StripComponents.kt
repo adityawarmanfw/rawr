@@ -400,7 +400,7 @@ internal fun CaptureActionKey(
 ) {
     val haptics = LocalCaptureHaptics.current
     val contentColor = if (icon == null) {
-        if (active) Color.White else Color.White.copy(alpha = .66f)
+        if (active) PlateAccent else Color.White.copy(alpha = .66f)
     } else {
         if (active) CaptureColors.Accent else Color.White.copy(alpha = .55f)
     }
@@ -408,7 +408,6 @@ internal fun CaptureActionKey(
         modifier
             .widthIn(min = if (icon == null) 48.dp else CaptureDimens.CompactPillMinWidth)
             .height(if (icon == null) 46.dp else CaptureDimens.CompactPillHeight)
-            .plateGlow(active && icon == null)
             .testTag(testTag)
             .captureCombinedClickable(
                 shape = CapturePillRippleShape,
@@ -438,16 +437,15 @@ internal fun CaptureActionKey(
         contentAlignment = Alignment.Center
     ) {
         if (icon == null) {
-            Text(
-                label,
-                color = contentColor,
-                style = PrototypeLabelStyle.copy(
-                    fontSize = 11.sp, letterSpacing = .6.sp, fontFeatureSettings = null,
-                    shadow = if (active) plateTextGlow() else null
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            PlateGlowBox(active) { tint ->
+                Text(
+                    label,
+                    color = tint ?: contentColor,
+                    style = PrototypeLabelStyle.copy(fontSize = 11.sp, letterSpacing = .6.sp, fontFeatureSettings = null),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         } else {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,

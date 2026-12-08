@@ -406,11 +406,6 @@ internal fun ModeSelectorStrip(
     }
 }
 
-private val ShutterFace = Brush.verticalGradient(listOf(Color(0xFFADB5B4), Color(0xFFD2D6CE)))
-private val ShutterFaceEdge = Brush.verticalGradient(
-    listOf(Color.White.copy(alpha = .27f), Color.Black.copy(alpha = .18f))
-)
-
 @Composable
 internal fun Shutter(
     dispatch: CaptureDispatch,
@@ -480,12 +475,10 @@ internal fun Shutter(
         contentAlignment = Alignment.Center
     ) {
         if (prototype) {
-            Box(
-                Modifier.size(visualDiameter - 2.dp)
-                    .graphicsLayer { alpha = if (exposing) .35f else 1f }
-                    .background(ShutterFace, CircleShape)
-                    .border(.75.dp, ShutterFaceEdge, CircleShape)
-            )
+            Box(Modifier.graphicsLayer { alpha = if (exposing) .35f else 1f }, contentAlignment = Alignment.Center) {
+                PrototypeShutterRing(visualDiameter)
+                PrototypeShutterFace(visualDiameter - 12.dp, ShutterFace)
+            }
         } else {
             Box(
                 Modifier.size(CaptureDimens.ShutterInner)

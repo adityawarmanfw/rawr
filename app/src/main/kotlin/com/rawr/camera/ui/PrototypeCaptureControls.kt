@@ -63,9 +63,9 @@ private val ModeButtonGap = 10.dp
 /** The plate hugs the shutter: a fixed slot per side and a centre just wider than the shutter's touch area. */
 private val PlateSlot = 60.dp
 private val PlateCenter = 90.dp
-/** Clearance between a slot's label and the plate's glowing corners. */
+/** Horizontal clearance between a slot's label and the plate's edge. */
 private val PlateMargin = 16.dp
-/** Keeps the corners (and their glow) clear of the rulers above and the mode row below. */
+/** Keeps the plate clear of the rulers above and the mode row below. */
 private val PlateVerticalInset = 12.dp
 private val PlateWidth = PlateSlot * 2 + PlateCenter + PlateMargin * 2
 private val PreviewLabelMuted = Color(0xFFD1D3D4)
@@ -268,16 +268,7 @@ internal fun PrototypeCaptureControls(
         Box(Modifier.fillMaxWidth().height(PlateBoxHeight + FooterHeight - FooterOverlap)) {
             Box(Modifier.fillMaxWidth().height(PlateBoxHeight)) {
                 val plateLayout = if (photo) PlateLayout.Photo else PlateLayout.Video
-                val lit = { action: PlateAction ->
-                    when (action) {
-                        PlateAction.ExposureMode -> state.exposureControl.mode != ExposureMode.Auto
-                        PlateAction.ViewfinderControls -> showViewfinderControls
-                        PlateAction.Multiframe -> photo && state.experimentalMultiframeEnabled
-                        PlateAction.FilmSim -> photo && state.filmSimEnabled
-                        PlateAction.VideoResolution, PlateAction.VideoFps -> false
-                    }
-                }
-                PrototypePlate(plateLayout, plateLayout.left.map(lit), plateLayout.right.map(lit))
+                PrototypePlate(plateLayout)
                 @Composable
                 fun ActionButton(action: PlateAction, modifier: Modifier) {
                     when (action) {
@@ -296,7 +287,7 @@ internal fun PrototypeCaptureControls(
                                     ExposureMode.ShutterPriority -> "Shutter priority"
                                     ExposureMode.IsoPriority -> "ISO priority"
                                 },
-                                modifier = modifier.plateGlow(current != ExposureMode.Auto),
+                                modifier = modifier,
                                 onClick = { chooseMode(modes[(modes.indexOf(current) + 1) % modes.size]) },
                                 onHold = if (ExposureMode.Manual in modes) ({ chooseMode(ExposureMode.Manual) }) else null,
                                 holdLabel = "Manual exposure"
@@ -312,15 +303,17 @@ internal fun PrototypeCaptureControls(
                             description = "Viewfinder controls",
                             active = showViewfinderControls,
                             role = Role.Switch,
-                            modifier = modifier.plateGlow(showViewfinderControls),
+                            modifier = modifier,
                             onClick = onToggleViewfinderControls
                         ) {
                             val icon = Modifier.uprightInLandscape(state.orientation)
-                            val tint = if (showViewfinderControls) CaptureColors.Accent else mutedLabel
-                            if (overlay) {
-                                ContrastIcon(Icons.Outlined.Tune, tint, 21.dp, icon)
-                            } else {
-                                Icon(Icons.Outlined.Tune, null, icon.size(21.dp), tint = tint)
+                            PlateGlowBox(showViewfinderControls) { glowTint ->
+                                val tint = glowTint ?: if (showViewfinderControls) PlateAccent else mutedLabel
+                                if (overlay && glowTint == null) {
+                                    ContrastIcon(Icons.Outlined.Tune, tint, 21.dp, icon)
+                                } else {
+                                    Icon(Icons.Outlined.Tune, null, icon.size(21.dp), tint = tint)
+                                }
                             }
                         }
                         PlateAction.Multiframe -> MultiframeAction(state, dispatch, onOpenMultiframeSettings, modifier)
@@ -631,9 +624,6 @@ private fun PrototypeLensVariants(
     }
 }
 
-/** Half the length of the vertical bar that marks a single-button side. */
-private val SideBarHalfLength = 12.dp
-
 /** What a plate slot can hold. */
 internal enum class PlateAction { ExposureMode, ViewfinderControls, Multiframe, FilmSim, VideoResolution, VideoFps }
 
@@ -658,23 +648,15 @@ internal data class PlateLayout(val left: List<PlateAction>, val right: List<Pla
     }
 }
 
-/**
- * The frame around the shutter and its actions: accent corners (glowing when their action is on) and a faded
- * divider between the rows of a two-button side. [litLeft]/[litRight] are per action, in [PlateLayout] order.
- */
+/** The faded divider between the rows of a two-button side; an active action glows its own label instead. */
 @Composable
-private fun PrototypePlate(layout: PlateLayout, litLeft: List<Boolean>, litRight: List<Boolean>) {
-    Canvas(Modifier.fillMaxSize()) { drawPrototypePlate(layout, litLeft, litRight) }
+private fun PrototypePlate(layout: PlateLayout) {
+    Canvas(Modifier.fillMaxSize()) { drawPrototypePlate(layout) }
 }
 
-internal fun DrawScope.drawPrototypePlate(layout: PlateLayout, litLeft: List<Boolean>, litRight: List<Boolean>) {
+internal fun DrawScope.drawPrototypePlate(layout: PlateLayout) {
     val left = size.width / 2f - PlateWidth.toPx() / 2f
     val right = size.width / 2f + PlateWidth.toPx() / 2f
-    val top = PlateVerticalInset.toPx()
-    val bottom = size.height - top
-    val cut = 8.dp.toPx()
-    val lead = 5.dp.toPx()
-    val width = 1.5.dp.toPx()
 
     val centerLeft = size.width / 2f - PlateCenter.toPx() / 2f
     val centerRight = size.width / 2f + PlateCenter.toPx() / 2f
@@ -690,15 +672,4 @@ internal fun DrawScope.drawPrototypePlate(layout: PlateLayout, litLeft: List<Boo
     }
     if (layout.left.size == 2) divider(left + PlateMargin.toPx() + dividerInset, centerLeft - dividerInset / 2f)
     if (layout.right.size == 2) divider(centerRight + dividerInset / 2f, right - PlateMargin.toPx() - dividerInset)
-
-    fun side(lit: List<Boolean>, edge: Float, topCorner: PlateCorner, bottomCorner: PlateCorner) {
-        if (lit.size == 1) {
-            drawSideAccent(edge, midY - SideBarHalfLength.toPx(), midY + SideBarHalfLength.toPx(), width, lit.single())
-        } else {
-            drawChamferAccent(topCorner, left, top, right, bottom, cut, lead, width, lit.first())
-            drawChamferAccent(bottomCorner, left, top, right, bottom, cut, lead, width, lit.last())
-        }
-    }
-    side(litLeft, left, PlateCorner.TopLeft, PlateCorner.BottomLeft)
-    side(litRight, right, PlateCorner.TopRight, PlateCorner.BottomRight)
 }

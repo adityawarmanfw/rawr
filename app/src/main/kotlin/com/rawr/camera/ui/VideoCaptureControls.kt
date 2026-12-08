@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -44,7 +45,7 @@ internal fun VideoRecordButton(
     val visualDiameter = if (prototype) PrototypeShutterDiameter else CaptureDimens.ShutterOuter
     val ring = when {
         state.busy -> CaptureColors.Muted
-        prototype && !state.recording -> CaptureColors.RecordIdle
+        prototype && state.recording -> ShutterRed
         else -> CaptureColors.Danger
     }
     Box(
@@ -65,10 +66,24 @@ internal fun VideoRecordButton(
             },
         contentAlignment = Alignment.Center
     ) {
+        if (prototype) {
+            val dim = if (state.busy) .35f else 1f
+            Box(Modifier.graphicsLayer { alpha = dim }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(visualDiameter).background(CaptureColors.ActionKey, CircleShape))
+                PrototypeShutterRing(visualDiameter, tint = if (state.recording) ShutterRed else null)
+                if (state.recording) {
+                    Box(
+                        Modifier.size(CaptureDimens.VideoStopInner)
+                            .background(ShutterRed, RoundedCornerShape(5.dp))
+                    )
+                } else {
+                    PrototypeRecordCore(visualDiameter - 12.dp)
+                }
+            }
+            return@Box
+        }
         Box(
-            Modifier.size(visualDiameter)
-                .then(if (prototype) Modifier.background(CaptureColors.ActionKey, CircleShape) else Modifier)
-                .border(2.dp, ring, CircleShape),
+            Modifier.size(visualDiameter).border(2.dp, ring, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             if (state.recording) {
@@ -77,10 +92,7 @@ internal fun VideoRecordButton(
                         .background(Color.White, RoundedCornerShape(5.dp))
                 )
             } else {
-                Box(
-                    Modifier.size(if (prototype) visualDiameter - 10.dp else CaptureDimens.ShutterInner)
-                        .background(ring, CircleShape)
-                )
+                Box(Modifier.size(CaptureDimens.ShutterInner).background(ring, CircleShape))
             }
         }
     }

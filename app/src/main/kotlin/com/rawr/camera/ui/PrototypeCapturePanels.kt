@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -131,15 +132,18 @@ internal fun PrototypeText(
     emphasized: Boolean = false,
     glow: Color? = null
 ) {
-    Text(
-        label.uppercase(), modifier.uprightInLandscape(orientation),
-        style = PrototypeLabelStyle.copy(
-            fontSize = size.sp,
-            fontWeight = if (emphasized) FontWeight.SemiBold else PrototypeLabelStyle.fontWeight,
-            shadow = if (glow != null) plateTextGlow(glow) else if (overPreview) ViewfinderTextStyle.shadow else null
-        ),
-        color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis
-    )
+    PlateGlowBox(glow != null) { tint ->
+        Text(
+            label.uppercase(), modifier.uprightInLandscape(orientation),
+            style = PrototypeLabelStyle.copy(
+                fontSize = size.sp,
+                fontWeight = if (emphasized) FontWeight.SemiBold else PrototypeLabelStyle.fontWeight,
+                textAlign = TextAlign.Center,
+                shadow = if (overPreview) ViewfinderTextStyle.shadow else null
+            ),
+            color = tint ?: if (glow != null) glow else color, maxLines = maxLines, overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 @Composable

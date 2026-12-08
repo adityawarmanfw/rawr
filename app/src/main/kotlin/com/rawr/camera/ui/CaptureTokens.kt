@@ -13,7 +13,6 @@ internal object CaptureColors {
     val Danger = Color(0xFFFF6961)
     val Success = Color(0xFF65D17A)
     val ActionKey = Color(0xFF0B0C0D)
-    val RecordIdle = Color(0xFFAA4039)
 
     val GlassTop = Color(0xFF171A1C).copy(alpha = .42f)
     val GlassMiddle = Color(0xFF090B0D).copy(alpha = .76f)
