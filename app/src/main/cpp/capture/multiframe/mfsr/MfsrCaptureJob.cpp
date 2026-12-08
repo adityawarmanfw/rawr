@@ -35,6 +35,7 @@
 #include "capture/persistence/ProcessingRecipe.h"
 #include "capture/single/SingleFrameCaptureContextBuilder.h"
 #include "capture/single/SingleFrameCaptureDevelop.h"
+#include "capture/single/SingleFrameCaptureOutputs.h"
 #include "capture/single/StillEdgeCrop.h"
 #include "color/ColorMath.h"
 #include "color/FilmExposure.h"
@@ -536,6 +537,8 @@ void MfsrCaptureJob::runStages(Published& published) {
         rawrcam::capture::applySingleFrameCaptureMetadata(jpegContext.output, *captured);
         jpegContext.output.appliedLensShadingCorrection = jpegContext.develop.lensShadingCorrectionEnabled;
         jpegContext.output.appliedFccSteps = jpegContext.develop.fccSteps;
+        // The develop's stage timings: without them the TIMINGS Image Processing block reads all zeros.
+        rawrcam::capture::applySingleFrameDevelopTimings(jpegContext.output, *result);
         outputInfo.demosaicLabel = "single-frame demosaic on the stitched merge";
         outputInfo.jpegInput = "stitched strip merge CFA";
         {
@@ -646,6 +649,14 @@ void MfsrCaptureJob::runStages(Published& published) {
                 total.accumulationMs += t.accumulationMs;
                 total.finalizeMs += t.finalizeMs;
                 total.totalMs += t.totalMs;
+                // Where each strip's wall time went: without these the TIMINGS merge line reads GPU 0.0.
+                total.chunkCount += t.chunkCount;
+                total.chunkWallMs += t.chunkWallMs;
+                total.chunkRecordMs += t.chunkRecordMs;
+                total.chunkSubmitMs += t.chunkSubmitMs;
+                total.chunkWaitMs += t.chunkWaitMs;
+                total.chunkGpuMs += t.chunkGpuMs;
+                total.frameLoadWaitMs += t.frameLoadWaitMs;
                 LOGI("MULTIFRAME_STRIP y0=%u rows=%u write=%u..%u blend=%u mergeMs=%.1f", window.y0, window.rows,
                      window.writeBegin, window.writeEnd, window.blendEnd - window.writeBegin, t.totalMs);
                 mergeResult = std::move(merged);
