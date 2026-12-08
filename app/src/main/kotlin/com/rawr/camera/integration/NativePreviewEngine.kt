@@ -186,7 +186,9 @@ class NativePreviewEngine {
         dngCompression: Int = 0,
         gps: CaptureGps? = null,
         // {pitch, roll} degrees, NaN roll = absent; null = no reading. See CaptureLevel.toNative.
-        level: FloatArray? = null
+        level: FloatArray? = null,
+        // Shutter press, SystemClock.elapsedRealtimeNanos (CLOCK_BOOTTIME); 0 = unknown.
+        pressedAtNs: Long = 0L
     ): Long
 
     external fun cancelPreparedMultiframeCapture(handle: Long)
