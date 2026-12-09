@@ -129,13 +129,19 @@ void MfsrCaptureService::configure(const Geometry& geometry, bool warmEnabled) {
         // (startup already compiles preview's own pipelines). Wait until
         // preview is up; abort early if reconfigured meanwhile. A shutter
         // before the delay simply falls back to cold init.
-        const std::uint64_t generation = warmGeneration_.load() + 1u;
-        warmGeneration_.store(generation);
+        std::uint64_t generation = 0;
+        {
+            std::lock_guard<std::mutex> lock(warmMutex_);
+            generation = warmGeneration_.load() + 1u;
+            warmGeneration_.store(generation);
+        }
         const std::uint32_t rawW = geometry_.rawWidth, rawH = geometry_.rawHeight;
         warmThread_ = std::thread([this, generation, rawW, rawH] {
-            for (int i = 0; i < 25; ++i) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                if (generation != warmGeneration_.load()) return;
+            {
+                std::unique_lock<std::mutex> lock(warmMutex_);
+                if (warmCv_.wait_for(lock, std::chrono::milliseconds(2500),
+                                     [&] { return generation != warmGeneration_.load(); }))
+                    return;
             }
             try {
                 const auto begin = std::chrono::steady_clock::now();
@@ -638,7 +644,11 @@ void MfsrCaptureService::rewarmArena() noexcept {
 }
 
 void MfsrCaptureService::stopWarm() noexcept {
-    ++warmGeneration_;
+    {
+        std::lock_guard<std::mutex> lock(warmMutex_);
+        ++warmGeneration_;
+    }
+    warmCv_.notify_all();
     if (warmThread_.joinable()) warmThread_.join();
 }
 

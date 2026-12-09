@@ -127,6 +127,8 @@ class MfsrCaptureService {
     std::thread workerThread_;
     std::thread warmThread_;
     std::atomic<std::uint64_t> warmGeneration_{0};
+    std::mutex warmMutex_;  // with warmCv_: a cancelled warm thread wakes at once instead of at its next poll
+    std::condition_variable warmCv_;
     // Arena size of the configured geometry when it is small enough to be held while the camera is open, else 0.
     std::uint64_t warmArenaBytes_ = 0;
     // Worker thread, after a burst: put back the arena the burst released for its render, so the next shot starts warm.
