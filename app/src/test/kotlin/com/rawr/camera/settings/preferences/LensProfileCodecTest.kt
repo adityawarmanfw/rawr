@@ -81,7 +81,8 @@ class LensProfileCodecTest {
         assertEquals("0x3", lens.streams.photo?.bufferUsage)
         assertEquals(BufferSettings("gpuDataBuffer", 8, testFirst = true), lens.streams.raw.buffers)
         assertEquals(true, lens.session.stillTemplate)
-        assertEquals(LensSensorLayout(2, "GRBG", "fast", "standard"), lens.image.sensorLayout)
+        // An older profile's "standard" reads as Detail.
+        assertEquals(LensSensorLayout(2, "GRBG", "fast", "detail"), lens.image.sensorLayout)
         // An unknown schema is refused rather than read as something it isn't.
         assertNull(LensProfileCodec.decode("""{"schema":3,"lenses":[{"id":"T","camera":{"id":"0"}}]}"""))
         assertFailsWith<IllegalArgumentException> {
@@ -373,7 +374,7 @@ class LensProfileCodecTest {
             .session { copy(gate = "vivoFullSize") }
             .streams { copy(photo = PhotoStreamSettings(RawStreamChoice(RawStreamFormat.Raw16, 16320, 12288),
                 mergeFrameLimit = 3, mergeFramesOneByOne = true)) }
-            .image { copy(sensorLayout = LensSensorLayout(4, "GRBG", "fast", "standard")) }
+            .image { copy(sensorLayout = LensSensorLayout(4, "GRBG", "fast", "detail+")) }
         val json = LensProfileCodec.encode(listOf(seamless))
         assertEquals(seamless, requireNotNull(LensProfileCodec.decode(json)).single())
         val lens = lensJson(json)

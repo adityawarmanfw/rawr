@@ -534,7 +534,7 @@
         },
         "sensorLayout": {
           "photoBlock": 4,
-          "photoRemosaic": "standard",
+          "photoRemosaic": "detail",
           "photoOutput": "reduced",
           "photoPhaseFit": false
         }
@@ -615,7 +615,7 @@
         },
         "sensorLayout": {
           "photoBlock": 4,
-          "photoRemosaic": "standard",
+          "photoRemosaic": "detail",
           "photoOutput": "reduced25",
           "photoPhaseFit": false
         }
@@ -696,7 +696,7 @@
         },
         "sensorLayout": {
           "photoBlock": 4,
-          "photoRemosaic": "standard",
+          "photoRemosaic": "detail",
           "photoOutput": "full",
           "photoPhaseFit": false
         }
@@ -1011,7 +1011,7 @@
         },
         "sensorLayout": {
           "photoBlock": 4,
-          "photoRemosaic": "standard",
+          "photoRemosaic": "detail",
           "photoOutput": "reduced",
           "photoPhaseFit": false
         }
@@ -1110,7 +1110,7 @@
         },
         "sensorLayout": {
           "photoBlock": 4,
-          "photoRemosaic": "standard",
+          "photoRemosaic": "detail",
           "photoOutput": "reduced25",
           "photoPhaseFit": false
         }
@@ -1209,7 +1209,7 @@
         },
         "sensorLayout": {
           "photoBlock": 4,
-          "photoRemosaic": "standard",
+          "photoRemosaic": "detail",
           "photoOutput": "full",
           "photoPhaseFit": false
         }

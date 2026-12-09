@@ -21,6 +21,8 @@ namespace rawr::raw_ingress {
 class RawRemosaicker final {
    public:
     static constexpr std::uint32_t kSlots = 3;
+    // Descriptor bindings: the remosaic set (3 buffers, 12 images) and the thin-feature cell-grid set (5 images).
+    static constexpr std::uint32_t kMainBindings = 15, kConvertBindings = 5;
     // 16 surfaces x 6 quadratic terms, then 16 surfaces x 32 x 24 residual grid nodes (QuadGainField::kFloats).
     static constexpr std::uint32_t kGainFieldFloats = 96 + 16 * 32 * 24;
 
@@ -81,17 +83,18 @@ class RawRemosaicker final {
         bool disparity = false;
         float noiseSlope = 0.0f, noiseFloor = 0.0f;
         // Quad Detail only: the thin-feature stage on Detail's output (app imaging/QuadConvert.h,
-        // shaders/raw_convert.comp): each pixel's own sample colour-converted along thin lines and diagonals, and
-        // the colour dots of aliased thin lines pulled back. Needs width and height multiples of 4 and the window to
-        // start on a multiple of 4 rows (strips: 8). Its reach adds ~33 rows to the remosaic's: strips need margins
-        // of 80 (StripLayout::make(..., StripLayout::kConvertMargin)). Detail then writes an internal image and
-        // `destination` gets the final result. `convertClip` is the sample code from which a sample counts as clipped
+        // shaders/raw_convert.comp + Detail's passes): each pixel's own sample colour-converted wherever the colour
+        // is smooth, and the colour dots of aliased thin lines pulled back. Needs width and height multiples of 4
+        // and the window to start on a multiple of 4 rows (strips: 8). Its reach adds ~33 rows to the remosaic's:
+        // strips need margins of 80 (StripLayout::make(..., StripLayout::kConvertMargin)). Fused into Detail: its
+        // green pass writes the cell statistics, two cell-grid passes follow, its Bayer-out pass blends each pixel
+        // straight into `destination`. `convertClip` is the sample code from which a sample counts as clipped
         // (10-bit sensors: 1020).
         bool convert = false;
         float convertClip = 1020.0f;
         // Optional: timestamps 0..3 around raw-in, green + block diff (Detail: green + block moments), Bayer out (profiling);
         // with phaseFit also 5, 6, 7 after block sums, statistics and curve (pool of 8); with disparity
-        // 4 after the load and 5 after its gate pass (its correction pass ends at 1); with convert 6 and 7 around the thin-feature stage.
+        // 4 after the load and 5 after its gate pass (its correction pass ends at 1); with convert 6 and 7 after its two cell-grid passes (between 2 and Bayer out).
         VkQueryPool timestamps = VK_NULL_HANDLE;
     };
     // Records the three passes. Scratch is (re)allocated when the size
@@ -110,8 +113,8 @@ class RawRemosaicker final {
     struct Scratch {
         bool needsDiff = false, needsMoments = false, needsPd = false, needsConvert = false;
         rawr::vk::OwnedImage raw, green, moments, pd;
-        // Convert: Detail's output, then cell grids (4 x 4 px): statistics, coarse (+ ratio disagreement), fine, weights.
-        rawr::vk::OwnedImage detailOut, cell, ls, lf, wm;
+        // Convert cell grids (4 x 4 px): statistics, coarse (+ ratio disagreement), fine, weights.
+        rawr::vk::OwnedImage cell, ls, lf, wm;
         VkBuffer diff = VK_NULL_HANDLE;
         VkDeviceMemory diffMemory = VK_NULL_HANDLE;
         std::uint32_t width = 0, height = 0, block = 0;

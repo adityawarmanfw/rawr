@@ -1022,7 +1022,7 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
                                              context->rawPreviewCfa, quality,
                                              0.25f * (black[0] + black[1] + black[2] + black[3]),
                                              gainField ? &*gainField : nullptr, disparity,
-                                             disparity && quality == imaging::CfaRemosaicQuality::Detail);
+                                             capture::photoThinStage(*context));
                 } catch (const std::exception& e) {
                     error = e.what();
                 }
@@ -1145,7 +1145,7 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
                                                                frames.back().metadata.effectiveWhiteLevel, &gainField);
             CAPTURE_DEBUG_LOG("FULLRES_REMOSAIC tag=%llu frame=%u block=%u quality=%s gpu=%d",
                               static_cast<unsigned long long>(tag), index + 1, context->cfaBlock,
-                              capture::remosaicQualityName(capture::photoRemosaicQuality(*context)), onGpu ? 1 : 0);
+                              capture::photoRemosaicName(*context), onGpu ? 1 : 0);
             costs[index].remosaic = msSince(remosaicBegin);
         }
         journalFrame(packed.data());
