@@ -77,6 +77,16 @@ Device (V2562, Adreno 840, standalone validator, thermal status 0):
 | 5 iterations | 105 ms | 451 ms |
 | 10 iterations | 165 ms | 725 ms |
 
+Validator switches: `CS_BAND_ROWS=16` runs the deconvolution in bands as the app does, `CS_CLIP_STATE=1` binds an
+all-unclipped sensor clip state (the app always has one) and `=2` a sparse random one that exercises the clip mask. It
+prints each run's wall time and per-pass GPU time; compare `md5sum gpu_rgb.f32` between builds for bit-identity.
+
+Exact speed-ups (V2562, 12.5 MP, sensor clip state bound, output md5 unchanged on a frame with clipped sites):
+the blend-mask clip test keeps per-row bit masks dilated by 2 and by 1, so a pixel reads 5 words instead of 21 flags
+(`blendRaw` 12.8 -> 9.0 ms); the Young-van Vliet passes load 4 samples ahead of each group (`iirRows` 7.4 -> 6.8,
+`iirCols` 5.3 -> 5.1; 8 and 16 gave no more). Real captures pick radius 0.6-0.8 (3 and 5 tap kernels), where the
+analysis passes before the deconvolution cost about as much as the 2-3 iterations themselves.
+
 Tried and slower on Adreno 840: 8-row register blocks, skipping the zero
 disc-corner taps through a specialization-constant branch, and reading the
 original luminance from global memory to halve shared memory.
