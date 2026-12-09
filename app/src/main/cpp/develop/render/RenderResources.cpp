@@ -190,6 +190,9 @@ double RenderResources::prepareEngines(const RenderedStillContext& rendered) {
         tci.context.device = device_;
         tci.shaderSpirv = reinterpret_cast<const uint32_t*>(tonemap_spv);
         tci.shaderSpirvBytes = tonemap_spv_size;
+        // tonemap.comp's default local size (no LOCAL_X/LOCAL_Y flags in the embed).
+        tci.workgroupSizeX = 8;
+        tci.workgroupSizeY = 16;
         tci.maxFramesInFlight = 1;
         if (renderLut) renderLut->intensity = rendered.lutStrength;
         tci.lutChain = renderLut ? &*renderLut : nullptr;
