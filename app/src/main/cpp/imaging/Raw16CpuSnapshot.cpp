@@ -24,7 +24,8 @@ double elapsedMs(Clock::time_point begin, Clock::time_point end) {
 constexpr uint32_t kHalPixelFormatRaw16 = 0x20;
 
 Raw16CpuSnapshotResult copyToPacked(AImage* image, AHardwareBuffer* ahb, int lockFenceFd, uint32_t width,
-                                    uint32_t height, uint16_t* destination, size_t destinationBytes) noexcept {
+                                    uint32_t height, uint16_t* destination, size_t destinationBytes,
+                                    bool measureMaximum = false, bool readerCpuReadable = true) noexcept {
     Raw16CpuSnapshotResult out{};
     out.gpuAcquireFenceFd = lockFenceFd;
     if (ahb == nullptr || destination == nullptr || width == 0 || height == 0) {
@@ -46,7 +47,9 @@ Raw16CpuSnapshotResult copyToPacked(AImage* image, AHardwareBuffer* ahb, int loc
         int32_t imageHeight = 0;
         int32_t planeCount = 0;
         const auto imageFormat = rawPixelFormatOf(image);
-        layoutOk = layoutOk && imageFormat && AImage_getWidth(image, &imageWidth) == AMEDIA_OK &&
+        // No CPU read usage on the buffer: the plane queries are known to fail, so they are not made.
+        layoutOk = layoutOk && imageFormat && readerCpuReadable && bufferCpuReadable(ahb) &&
+                   AImage_getWidth(image, &imageWidth) == AMEDIA_OK &&
                    AImage_getHeight(image, &imageHeight) == AMEDIA_OK &&
                    AImage_getNumberOfPlanes(image, &planeCount) == AMEDIA_OK && planeCount == 1 &&
                    AImage_getPlaneRowStride(image, 0, &out.sourceRowStrideBytes) == AMEDIA_OK &&
@@ -101,7 +104,7 @@ Raw16CpuSnapshotResult copyToPacked(AImage* image, AHardwareBuffer* ahb, int loc
     const auto copyBegin = Clock::now();
     const RawPixelSource source{static_cast<const uint8_t*>(address), format, width, height,
                                 static_cast<size_t>(sourceRowBytes)};
-    const bool copied = copyRawToPackedRaw16(source, destination);
+    const bool copied = copyRawToPackedRaw16(source, destination, measureMaximum ? &out.sourceMaximum : nullptr);
     out.copyMs = elapsedMs(copyBegin, Clock::now());
 
     int cpuReleaseFenceFd = -1;
@@ -138,16 +141,17 @@ Raw16CpuSnapshotResult copyRaw16AhbToPacked(AImage* image, AHardwareBuffer* ahb,
 
 Raw16CpuSnapshotResult copyCompletedRaw16AhbToPacked(AHardwareBuffer* ahb, uint32_t width, uint32_t height,
                                                      std::vector<uint8_t>& destination, int acquireFenceFd,
-                                                     AImage* image) noexcept {
+                                                     AImage* image, bool readerCpuReadable) noexcept {
     return copyCompletedRaw16AhbToMemory(ahb, width, height, reinterpret_cast<uint16_t*>(destination.data()),
-                                         destination.size(), acquireFenceFd, image);
+                                         destination.size(), acquireFenceFd, image, false, readerCpuReadable);
 }
 
 Raw16CpuSnapshotResult copyCompletedRaw16AhbToMemory(AHardwareBuffer* ahb, uint32_t width, uint32_t height,
                                                      uint16_t* destination, size_t destinationBytes,
-                                                     int acquireFenceFd, AImage* image) noexcept {
-    Raw16CpuSnapshotResult out =
-        copyToPacked(image, ahb, acquireFenceFd, width, height, destination, destinationBytes);
+                                                     int acquireFenceFd, AImage* image, bool measureMaximum,
+                                                     bool readerCpuReadable) noexcept {
+    Raw16CpuSnapshotResult out = copyToPacked(image, ahb, acquireFenceFd, width, height, destination, destinationBytes,
+                                              measureMaximum, readerCpuReadable);
     // Worker copies never hand a fence onward; only a release fence created
     // by the unlock is ours to close.
     if (out.gpuAcquireFenceFd >= 0 && out.gpuAcquireFenceFd != acquireFenceFd) close(out.gpuAcquireFenceFd);
@@ -158,13 +162,14 @@ Raw16CpuSnapshotResult copyCompletedRaw16AhbToMemory(AHardwareBuffer* ahb, uint3
 std::optional<SampledFullSizeCheck> sampleFullSizeBinnedCorner(AImage* image, AHardwareBuffer* ahb, uint32_t width,
                                                                uint32_t height, uint32_t pixelArrayWidth,
                                                                uint32_t pixelArrayHeight,
-                                                               std::optional<int64_t> seamlessMode) noexcept {
+                                                               std::optional<int64_t> seamlessMode,
+                                                               bool readerCpuReadable) noexcept {
     if (!image || !ahb || width == 0 || height == 0 || width % 4u != 0) return std::nullopt;
     const auto format = rawPixelFormatOf(image);
     if (format != RawPixelFormat::Raw10 && format != RawPixelFormat::Raw16) return std::nullopt;
     int32_t imageWidth = 0, imageHeight = 0, planes = 0, rowStride = 0;
     const bool imageLayout =
-        AImage_getWidth(image, &imageWidth) == AMEDIA_OK && AImage_getHeight(image, &imageHeight) == AMEDIA_OK &&
+        readerCpuReadable && bufferCpuReadable(ahb) && AImage_getWidth(image, &imageWidth) == AMEDIA_OK && AImage_getHeight(image, &imageHeight) == AMEDIA_OK &&
         AImage_getNumberOfPlanes(image, &planes) == AMEDIA_OK && planes == 1 &&
         AImage_getPlaneRowStride(image, 0, &rowStride) == AMEDIA_OK && imageWidth >= static_cast<int32_t>(width) &&
         imageHeight >= static_cast<int32_t>(height) && rowStride > 0;

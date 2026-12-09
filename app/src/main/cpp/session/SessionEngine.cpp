@@ -708,6 +708,10 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
         if (released) captureFrameIngress_.resumeAfterRelease(context->cameraContextGeneration);
     }};
     const bool gpuDirect = reduced && stillGpuDirectEnabled();
+    // The capture reader's usage (GPU_DATA_BUFFER unless the profile names another) decides whether the AImage plane
+    // queries can lock; the buffers' own usage bits (0x20103) claim CPU read even when the reader has none.
+    const bool captureReaderCpuReadable =
+        context->photoBufferUsage && (*context->photoBufferUsage & AHARDWAREBUFFER_USAGE_CPU_READ_MASK) != 0;
     std::unique_ptr<capture::ReducedRaw> reducer;
     if (reduced) reducer = std::make_unique<capture::ReducedRaw>(vulkanContext_, *context, width, height);
     std::vector<uint8_t> reducedPixels;
@@ -940,15 +944,19 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
                 journal->append(pixels, bytes);
             }
         };
-        // Zero copy: a reduced RAW10 frame is imported and reduced in place by the GPU; only the 128 binned-corner
+        // Zero copy: a reduced RAW10 or RAW16 frame is imported and reduced in place by the GPU; only the 128 binned-corner
         // samples are read on the CPU. Any refusal (fence, layout, import) falls back to the CPU decode below.
-        if (gpuDirect && lease.fence() < 0 &&
-            imaging::rawPixelFormatOf(lease.image()) == imaging::RawPixelFormat::Raw10) {
+        // A RAW16 frame (F35/F85's 200 MP stream) takes the same route into the Bayer bin.
+        const auto cameraFormat = imaging::rawPixelFormatOf(lease.image());
+        const bool inPlaceFormat =
+            reducer && ((cameraFormat == imaging::RawPixelFormat::Raw10 && reducer->readsRaw10InPlace()) ||
+                        (cameraFormat == imaging::RawPixelFormat::Raw16 && reducer->readsRaw16InPlace()));
+        if (gpuDirect && lease.fence() < 0 && inPlaceFormat) {
             diagnostics::CaptureStageTimer directTiming("fullres_gpu_direct", tag, index + 1);
             const uint32_t slot = reducedSubmitted % 2;
             const auto sampled = imaging::sampleFullSizeBinnedCorner(
                 lease.image(), lease.ahb(), width, height, context->geometry.pixelArrayWidth,
-                context->geometry.pixelArrayHeight, frames.back().metadata.vendorSeamlessMode);
+                context->geometry.pixelArrayHeight, frames.back().metadata.vendorSeamlessMode, captureReaderCpuReadable);
             if (sampled && sampled->check.divisor > 1) {
                 appendDiagnostic("FULL_SIZE_BINNED_CORNER tag=" + std::to_string(tag) +
                                  " timestampNs=" + std::to_string(frames.back().metadata.timestampNs) +
@@ -962,7 +970,7 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
             }
             std::string error = sampled ? std::string() : std::string("binned_corner_sample_failed");
             if (sampled && reducer->submitImported(slot, lease.ahb(), sampled->rowStrideBytes, frames.back().metadata,
-                                                   &error)) {
+                                                   &error, cameraFormat == imaging::RawPixelFormat::Raw10)) {
                 CAPTURE_DEBUG_LOG("FULLRES_GPU_DIRECT tag=%llu frame=%u rowStride=%u slot=%u",
                      static_cast<unsigned long long>(tag), index + 1, sampled->rowStrideBytes, slot);
                 heldLeases[slot].emplace(std::move(lease));
@@ -984,7 +992,7 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
             capture::BlockRemosaicGpu::supports(context->cfaBlock, capture::photoRemosaicQuality(*context))) {
             const auto sampled = imaging::sampleFullSizeBinnedCorner(
                 lease.image(), lease.ahb(), width, height, context->geometry.pixelArrayWidth,
-                context->geometry.pixelArrayHeight, frames.back().metadata.vendorSeamlessMode);
+                context->geometry.pixelArrayHeight, frames.back().metadata.vendorSeamlessMode, captureReaderCpuReadable);
             if (sampled && sampled->check.divisor > 1) {
                 appendDiagnostic("FULL_SIZE_BINNED_CORNER tag=" + std::to_string(tag) +
                                  " timestampNs=" + std::to_string(frames.back().metadata.timestampNs) +
@@ -1045,10 +1053,11 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
                              std::to_string(index + 1) + " reason=" + error);
         }
         diagnostics::CaptureStageTimer copyTiming("fullres_copy_raw_to_u16", tag, index + 1);
-        // RAW10 codes never exceed 1023, so a reduced RAW10 frame needs no copy-and-scan pass: it is decoded
-        // once, into the upload buffer the reduce reads.
+        // A reduced frame is decoded once, straight into the upload buffer the reduce reads: no CPU frame buffer
+        // and no second pass over it. RAW10 codes never exceed 1023; a RAW16 frame's largest code is taken while
+        // its rows are copied.
         uint16_t* upload = nullptr;
-        if (reducer && imaging::rawPixelFormatOf(lease.image()) == imaging::RawPixelFormat::Raw10)
+        if (reducer && imaging::rawPixelFormatOf(lease.image()).has_value())
             upload = reducer->uploadBuffer(reducedSubmitted % 2);
         auto costBegin = std::chrono::steady_clock::now();
         if (overlapWrites) waitWrite(writeSeq & 1u);
@@ -1056,9 +1065,10 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
         costBegin = std::chrono::steady_clock::now();
         if (!upload && packed.size() != bytes) packed.resize(bytes);
         const auto copy = upload ? imaging::copyCompletedRaw16AhbToMemory(lease.ahb(), width, height, upload, bytes,
-                                                                          lease.fence(), lease.image())
+                                                                          lease.fence(), lease.image(), true, captureReaderCpuReadable)
                                  : imaging::copyCompletedRaw16AhbToPacked(lease.ahb(), width, height, packed,
-                                                                          lease.fence(), lease.image());
+                                                                          lease.fence(), lease.image(),
+                                                                          captureReaderCpuReadable);
         copyTiming.finish();
         costs[index].copy = msSince(costBegin);
         CAPTURE_DEBUG_LOG("FULLRES_COPY tag=%llu frame=%u lockMs=%.3f decodeMs=%.3f unlockMs=%.3f rowStride=%d success=%d target=%s",
@@ -1097,7 +1107,7 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
             diagnostics::CaptureStageTimer reduceTiming("fullres_reduce_gpu_submit", tag, index + 1);
             try {
                 if (upload)
-                    reducer->submitUploaded(reducedSubmitted % 2, frames.back().metadata, 1023);
+                    reducer->submitUploaded(reducedSubmitted % 2, frames.back().metadata, copy.sourceMaximum);
                 else
                     reducer->submit(reducedSubmitted % 2, packed, frames.back().metadata);
             } catch (const std::exception& e) {

@@ -36,18 +36,22 @@ void unpackRaw10Row(const uint8_t* packed, uint32_t width, uint16_t* destination
     }
 }
 
-bool copyRawToPackedRaw16(const RawPixelSource& source, uint16_t* destination) noexcept {
+bool copyRawToPackedRaw16(const RawPixelSource& source, uint16_t* destination, uint16_t* maximum) noexcept {
     if (!source.base || !destination || source.width == 0 || source.height == 0) return false;
     if (source.rowStrideBytes < minimumRowBytes(source.format, source.width)) return false;
     if (source.format == RawPixelFormat::Raw10 && source.width % 4u != 0) return false;
+    uint16_t rowMaximum = 0;
     for (uint32_t y = 0; y < source.height; ++y) {
         const uint8_t* row = source.base + static_cast<size_t>(y) * source.rowStrideBytes;
         uint16_t* out = destination + static_cast<size_t>(y) * source.width;
-        if (source.format == RawPixelFormat::Raw10)
+        if (source.format == RawPixelFormat::Raw10) {
             unpackRaw10Row(row, source.width, out);
-        else
+        } else {
             std::memcpy(out, row, static_cast<size_t>(source.width) * sizeof(uint16_t));
+            if (maximum) rowMaximum = std::max(rowMaximum, *std::max_element(out, out + source.width));
+        }
     }
+    if (maximum) *maximum = source.format == RawPixelFormat::Raw10 ? uint16_t(1023) : rowMaximum;
     return true;
 }
 
