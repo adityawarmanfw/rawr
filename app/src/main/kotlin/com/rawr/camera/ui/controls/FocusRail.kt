@@ -67,7 +67,7 @@ internal fun MfExposureScrub(
     val renderedTrackOffsetPx = -(if (dragging) rawTrackOffsetPx else animatedTrackOffsetPx)
 
     // Detents fire when landing on a ladder anchor (NEAR / hyperfocal / ∞),
-    // the same stops the compact focus button snaps to.
+    // the same stops the viewfinder AF button snaps to.
     fun setFocus(value: Float) {
         if (!interactive) return
         val clamped = value.coerceIn(capability.minNormalized, capability.maxNormalized)

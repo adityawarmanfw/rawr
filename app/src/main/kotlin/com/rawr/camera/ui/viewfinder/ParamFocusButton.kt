@@ -26,7 +26,7 @@ import com.rawr.camera.ui.LocalCaptureHaptics
 import com.rawr.camera.ui.ParamShell
 
 /**
- * Compact focus scrub, same gesture grammar as SS/ISO: drag enters MF from
+ * Viewfinder AF scrub, same gesture grammar as SS/ISO: drag enters MF from
  * the exact live lens position and scrubs the [FocusLadder] continuously
  * (right/up = farther),
  * long-press locks AF (AF-L), double-tap returns to continuous AF.

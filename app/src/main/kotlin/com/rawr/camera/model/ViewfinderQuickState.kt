@@ -37,7 +37,7 @@ data class DeviceAeQuickState(
     val boostLimited: Boolean get() = maxPostGainId != "gain.100"
 }
 
-/** Capture-screen projection of the settings the compact viewfinder rail edits. */
+/** Capture-screen projection of the settings the elements and drawers edit, and of the user's arrangement. */
 data class ViewfinderQuickState(
     /** Every rawr AE setting; [RawrAeSettings.enabled] false means the camera's own AE runs. */
     val rawrAe: RawrAeSettings = RawrAeSettings(enabled = false),

@@ -26,7 +26,7 @@ import com.rawr.camera.ui.CaptureTestTags
 @Composable
 internal fun ExposureMonitor(state: CaptureMonitorState) {
     val meterLabel = if (state.exposureMode == ExposureMode.Manual) "METER" else "EV"
-    // Same WB source as the compact strip and drawer rails
+    // Same WB source as the viewfinder param row and the rails
     // (live HAL estimate in auto/preset, requested sliders in manual),
     // so the three can never drift apart.
     val wbTint = state.whiteBalanceTint

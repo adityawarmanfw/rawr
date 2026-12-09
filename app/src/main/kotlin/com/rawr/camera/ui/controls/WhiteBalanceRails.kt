@@ -31,7 +31,7 @@ import com.rawr.camera.ui.CaptureDimens
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.LocalCaptureHaptics
 
-/** Compact top-bar white-balance controls: HAL presets + manual temp/tint rails. */
+/** White balance: the HAL presets offered in the palette, and the manual temperature/tint rails. */
 internal fun whiteBalanceChoices(supported: Set<WhiteBalanceMode>): List<WhiteBalanceMode> =
     listOf(WhiteBalanceMode.Auto, WhiteBalanceMode.ManualTempTint) +
         supported.filter { it != WhiteBalanceMode.Auto && it != WhiteBalanceMode.ManualTempTint }
