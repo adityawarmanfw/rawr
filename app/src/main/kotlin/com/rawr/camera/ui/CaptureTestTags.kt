@@ -1,5 +1,7 @@
 package com.rawr.camera.ui
 
+import com.rawr.camera.model.CaptureElement
+
 /**
  * Stable automation identifiers for the Capture screen.
  *
@@ -17,8 +19,8 @@ object CaptureTestTags {
     const val VIDEO_RECORD_TIMER = "capture_video_record_timer"
     const val VIDEO_AUDIO_METER = "capture_video_audio_meter"
     const val VIDEO_RECORD_DROPS = "capture_video_record_drops"
-    const val VIDEO_FPS = "capture_video_fps"
-    const val VIDEO_RESOLUTION = "capture_video_resolution"
+    val VIDEO_FPS = element(CaptureElement.VideoFps)
+    val VIDEO_RESOLUTION = element(CaptureElement.VideoResolution)
     const val VIDEO_TIMING_MONITOR = "capture_video_timing_monitor"
     const val THUMBNAIL = "capture_thumbnail"
     const val THUMBNAIL_PROCESSING = "capture_thumbnail_processing"
@@ -49,14 +51,23 @@ object CaptureTestTags {
     const val EXPOSURE_MONITOR = "capture_exposure_monitor"
     const val LENS_RAIL = "capture_lens_rail"
     const val LENS_VARIANTS = "capture_lens_variants"
-    const val WB_BUTTON = "capture_wb_button"
-    const val FOCUS_BUTTON = "capture_focus_button"
-    const val EXPOSURE_MODE_BUTTON = "capture_exposure_mode_button"
-    const val VIEWFINDER_CONTROLS = "capture_viewfinder_controls"
-    const val QUICK_CONTROLS_OPEN = "capture_quick_controls_open"
-    const val LOOK_OPEN = "capture_look_open"
-    const val QUICK_CONTROLS_DRAWER = "capture_quick_controls_drawer"
+    val WB_BUTTON = element(CaptureElement.WhiteBalance)
+    val FOCUS_BUTTON = element(CaptureElement.Focus)
+    val EXPOSURE_MODE_BUTTON = element(CaptureElement.ExposureMode)
+    val VIEWFINDER_CONTROLS = element(CaptureElement.ViewfinderStrip)
+    const val TOP_DRAWER_OPEN = "capture_top_drawer_open"
+    const val BOTTOM_DRAWER_OPEN = "capture_bottom_drawer_open"
+    const val TOP_DRAWER = "capture_top_drawer"
+    const val BOTTOM_DRAWER = "capture_bottom_drawer"
     const val LOOK_DRAWER = "capture_look_drawer"
+    /** Every placeable element, wherever it sits. */
+    fun element(element: CaptureElement): String = "capture_element_${element.id}"
+    fun editSlot(slot: com.rawr.camera.model.ControlSlot): String = "capture_edit_slot_${slot.id}"
+    fun editChoice(element: CaptureElement?): String = "capture_edit_choice_${element?.id ?: "empty"}"
+    fun drawerPage(page: com.rawr.camera.model.DrawerPage): String = "capture_drawer_page_${page.id}"
+    const val EDIT_PANEL = "capture_edit_panel"
+    const val EDIT_DONE = "capture_edit_done"
+    const val EDIT_RESET = "capture_edit_reset"
     fun panelItem(id: String) = "capture_panel_$id"
     const val PARAM_ROW = "capture_param_row"
     const val PARAM_WB = "capture_param_wb"
@@ -64,14 +75,10 @@ object CaptureTestTags {
     const val PARAM_ISO = "capture_param_iso"
     const val PARAM_EV = "capture_param_ev"
     const val PARAM_FOCUS = "capture_param_focus"
-    const val MULTIFRAME_BUTTON = "capture_multiframe_button"
-    const val FILM_SIM_BUTTON = "capture_film_sim_button"
+    val MULTIFRAME_BUTTON = element(CaptureElement.Multiframe)
+    val FILM_SIM_BUTTON = element(CaptureElement.FilmSim)
 
-    const val RAIL_AE = "capture_rail_ae"
-    const val RAIL_METERING = "capture_rail_metering"
-    const val RAIL_HIGHLIGHT = "capture_rail_highlight"
 
-    const val TONEMAP_STRIP = "capture_tonemap_strip"
 
     fun lens(lensId: String): String = "capture_lens_$lensId"
 

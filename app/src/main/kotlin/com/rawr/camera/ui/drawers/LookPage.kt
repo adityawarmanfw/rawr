@@ -82,8 +82,8 @@ private class LookSource(
 private class LookChoice(val id: String, val label: String, val selected: Boolean, val onSelect: () -> Unit)
 
 /**
- * Bottom drawer for the render look, opened by swiping up on the viewfinder. It takes the place of the shutter and
- * controls (same height). One layout serves every look: the header names it, tabs pick a section, chips pick a
+ * The Look page: the render look editor. By default it is the whole bottom drawer, opened by swiping up on the
+ * viewfinder, and takes the place of the shutter controls (same height). One layout serves every look: the header names it, tabs pick a section, chips pick a
  * subsection, and cards edit the items. Film and AgX bring their own sections; the plain profile gets the tone
  * sliders. No scrim, so the preview stays unobstructed while a look is adjusted.
  */
@@ -98,7 +98,9 @@ internal fun LookControls(
     videoMode: Boolean,
     onCompare: (Boolean) -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    /** Inside a drawer with other pages: the drawer owns the panel, the close button and the swipe. */
+    embedded: Boolean = false
 ) {
     val sent = remember { mutableMapOf<String, Float>() }
     // Gesture handlers outlive recompositions, so the callbacks below read the live state, never a captured copy.
@@ -165,12 +167,12 @@ internal fun LookControls(
             scrubDiscrete = { _, _ -> }, setFlag = { _, _ -> }, finished = { key -> sent.remove(key) }
         )
     }
-    LookDrawer(source, onCompare, onClose, modifier)
+    LookDrawer(source, onCompare, onClose, embedded, modifier)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose: () -> Unit, modifier: Modifier) {
+private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose: () -> Unit, embedded: Boolean, modifier: Modifier) {
     // Never leave the preview on the compare view if the drawer goes away while it is held.
     DisposableEffect(Unit) { onDispose { onCompare(false) } }
     var choosing by remember { mutableStateOf(false) }
@@ -184,13 +186,15 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
 
     Column(
         modifier.testTag(CaptureTestTags.LOOK_DRAWER)
-            .background(PanelColor, RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
-            .pointerInput(Unit) { detectTapGestures(onTap = {}) }
-            .padding(horizontal = 12.dp)
+            .then(
+                if (embedded) Modifier else Modifier.background(PanelColor, RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+                    .pointerInput(Unit) { detectTapGestures(onTap = {}) }
+                    .padding(horizontal = 12.dp)
+            )
     ) {
         // Header: the look's name (tap to change it), Reset all while anything is off its default, and close.
         Row(
-            Modifier.fillMaxWidth().height(48.dp).verticalSwipe(down = true, onSwipe = onClose),
+            Modifier.fillMaxWidth().height(48.dp).then(if (embedded) Modifier else Modifier.verticalSwipe(down = true, onSwipe = onClose)),
             verticalAlignment = Alignment.CenterVertically
         ) {
             CaptureButton(
@@ -247,7 +251,7 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                     onClick = { changedParams.forEach { source.reset(it.key) } }
                 ) { CaptureText("Reset all", CaptureColors.Accent, modifier = Modifier.padding(horizontal = 12.dp)) }
             }
-            CaptureButton(
+            if (!embedded) CaptureButton(
                 tag = CaptureTestTags.panelItem("close_look"),
                 description = "Close look controls",
                 modifier = Modifier.size(48.dp),

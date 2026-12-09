@@ -5,35 +5,31 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
 import com.rawr.camera.architecture.*
 import com.rawr.camera.model.*
-import com.rawr.camera.ui.icons.Icons
-import com.rawr.camera.ui.icons.outlined.Tune
 import com.rawr.camera.ui.CaptureButton
 import com.rawr.camera.ui.CaptureColors
 import com.rawr.camera.ui.CaptureDimens
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.CaptureText
-import com.rawr.camera.ui.ContrastIcon
 import com.rawr.camera.ui.LabelColor
-import com.rawr.camera.ui.MutedLabelColor
 import com.rawr.camera.ui.TileColor
-import com.rawr.camera.ui.uprightInLandscape
 
 internal val CameraRowHeight = 48.dp
-private val PlateActionHeight = 46.dp
+internal val PlateActionHeight = 46.dp
 private val PlateRowGap = 8.dp
 private val PlateHeight = PlateActionHeight * 2 + PlateRowGap
 /** Room above and below the buttons so the plate's corners frame the labels instead of running along them. */
@@ -59,44 +55,42 @@ internal val UtilityShape = RoundedCornerShape(UtilityCorner)
 internal val ControlTrayHeight = CameraRowHeight + CaptureDimens.ExposureControlHeight + PlateBoxHeight + FooterHeight - FooterOverlap
 internal enum class RulerPanel { Exposure, Focus, WhiteBalance }
 
-private val ExposureCycle = listOf(
-    ExposureMode.Auto,
-    ExposureMode.ShutterPriority,
-    ExposureMode.IsoPriority,
-    ExposureMode.Manual
-)
+/** Present while the user is rearranging the slots: which slot is picked, and how to pick one. */
+internal class SlotEditing(val selected: ControlSlot?, val onSelect: (ControlSlot) -> Unit)
 
+/**
+ * The controls below the viewfinder: the camera row (two slots around the lens rail), the ruler row, the plate
+ * (two slots on each side of the shutter) and the footer (gallery, Photo/Video, drawer chevrons). What sits in
+ * each slot comes from the user's [com.rawr.camera.model.ControlArrangement].
+ */
 @Composable
 internal fun ControlTray(
-    state: CaptureUiState,
-    dispatch: CaptureDispatch,
+    context: ElementContext,
     latestImageUri: Uri?,
     onOpenLatestImage: () -> Unit,
     onOpenRenderer: () -> Unit,
-    onOpenFilmSimSettings: () -> Unit,
-    onOpenMultiframeSettings: () -> Unit,
     onOpenLensSettings: (String) -> Unit,
-    onOpenWhiteBalance: () -> Unit,
     videoControls: VideoControlState,
     onToggleVideoRecording: () -> Unit,
-    overlay: Boolean,
     selectedRulers: RulerPanel,
-    onSelectRulers: (RulerPanel) -> Unit,
-    showViewfinderControls: Boolean,
-    onToggleViewfinderControls: () -> Unit,
     lensPickerOpen: Boolean,
     lensGroups: List<PhysicalLensGroup>,
     preferredLensVariants: Map<String, String>,
     onOpenLensPicker: () -> Unit,
     onCloseLensPicker: () -> Unit,
     onPickLensVariant: (String) -> Unit,
-    onOpenQuickControls: () -> Unit,
-    onOpenLook: () -> Unit,
+    editing: SlotEditing?,
+    onStartEditing: () -> Unit,
     modifier: Modifier
 ) {
+    val state = context.state
+    val dispatch = context.dispatch
+    val overlay = context.overPreview
     val photo = state.captureMode == CaptureMode.Photo
-    val videoLocked = !photo && (videoControls.busy || videoControls.recording)
-    val mutedLabel = if (overlay) PreviewLabelMuted else MutedLabelColor
+    val videoLocked = context.videoLocked
+    val arrangement = context.quick.arrangement
+    val slots = arrangement.slots(state.captureMode)
+    val onSelectRulers = context.onSelectRulers
     val rulers = when (selectedRulers) {
         RulerPanel.Focus -> if (state.focus.mode == FocusMode.Mf) selectedRulers else RulerPanel.Exposure
         RulerPanel.WhiteBalance -> if (state.whiteBalanceMode == WhiteBalanceMode.ManualTempTint) {
@@ -114,6 +108,16 @@ internal fun ControlTray(
         if (state.focus.mode == FocusMode.Mf) onSelectRulers(RulerPanel.Focus)
     }
 
+    @Composable
+    fun Slot(slot: ControlSlot, size: Modifier) {
+        val element = slots[slot]
+        if (editing != null) {
+            EditableSlot(slot, element, context, editing.selected == slot, size) { editing.onSelect(slot) }
+        } else if (element != null) {
+            ElementButton(element, context, size)
+        }
+    }
+
     Column(
         modifier.then(if (overlay) Modifier else Modifier.background(Color.Black)),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -124,39 +128,12 @@ internal fun ControlTray(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            val manualWb = state.whiteBalanceMode == WhiteBalanceMode.ManualTempTint
-            val wbLabel = when (state.whiteBalanceMode) {
-                WhiteBalanceMode.Auto -> "AWB"
-                WhiteBalanceMode.ManualTempTint -> "MWB"
-                else -> "WB"
-            }
-            CaptureButton(
-                tag = CaptureTestTags.WB_BUTTON,
-                description = "White balance: ${state.whiteBalanceMode.label}",
-                modifier = Modifier.size(48.dp),
-                onClick = onOpenWhiteBalance,
-                onHold = if (state.capabilities.manualWhiteBalanceSupported) ({
-                    dispatch(CloseTopBarPanels)
-                    dispatch(SetWhiteBalanceMode(WhiteBalanceMode.ManualTempTint))
-                    onSelectRulers(RulerPanel.WhiteBalance)
-                }) else null,
-                holdLabel = "Manual white balance",
-                doubleTapLabel = "Auto white balance",
-                onDoubleTap = {
-                    dispatch(CloseTopBarPanels)
-                    dispatch(SetWhiteBalanceMode(WhiteBalanceMode.Auto))
-                    onSelectRulers(RulerPanel.Exposure)
-                }
-            ) {
-                CaptureText(
-                    wbLabel, if (manualWb) CaptureColors.Accent else mutedLabel, state.orientation, overPreview = overlay
-                )
-            }
+            Slot(ControlSlot.CameraRowStart, Modifier.size(48.dp))
             LensRail(
                 state = state,
                 groups = lensGroups,
                 preferredVariants = preferredLensVariants,
-                enabled = !videoLocked,
+                enabled = !videoLocked && editing == null,
                 overPreview = overlay,
                 pickerOpen = lensPickerOpen,
                 onOpenPicker = onOpenLensPicker,
@@ -166,49 +143,7 @@ internal fun ControlTray(
                 onOpenLensSettings = onOpenLensSettings,
                 modifier = Modifier.weight(1f)
             )
-            val focus = state.focus.mode
-            val mfSupported = state.capabilities.manualFocus.supported
-            val canLockAf = state.capabilities.tapAfSupported
-            CaptureButton(
-                tag = CaptureTestTags.FOCUS_BUTTON,
-                description = when (focus) {
-                    FocusMode.Af -> "Focus mode: Autofocus"
-                    FocusMode.AfLock -> "Focus mode: Autofocus locked"
-                    FocusMode.Mf -> "Focus mode: Manual focus"
-                },
-                modifier = Modifier.size(48.dp),
-                enabled = mfSupported || canLockAf || focus != FocusMode.Af,
-                onClick = {
-                    dispatch(CloseFocusSelector)
-                    val next = if (focus == FocusMode.Mf || !mfSupported) FocusMode.Af else FocusMode.Mf
-                    dispatch(SetFocusMode(next))
-                    onSelectRulers(if (next == FocusMode.Mf) RulerPanel.Focus else RulerPanel.Exposure)
-                },
-                onHold = {
-                    if (focus == FocusMode.Af && canLockAf) {
-                        dispatch(CloseFocusSelector)
-                        dispatch(SetFocusMode(FocusMode.AfLock))
-                        onSelectRulers(RulerPanel.Exposure)
-                    }
-                },
-                holdLabel = if (focus == FocusMode.Af && canLockAf) "Lock autofocus" else null,
-                doubleTapLabel = "Autofocus",
-                onDoubleTap = {
-                    dispatch(CloseFocusSelector)
-                    dispatch(SetFocusMode(FocusMode.Af))
-                    onSelectRulers(RulerPanel.Exposure)
-                }
-            ) {
-                val label = when (focus) {
-                    FocusMode.Af -> "AF"
-                    FocusMode.AfLock -> "AF-L"
-                    FocusMode.Mf -> "MF"
-                }
-                CaptureText(
-                    label, if (focus == FocusMode.Af) mutedLabel else CaptureColors.Accent, state.orientation,
-                    overPreview = overlay
-                )
-            }
+            Slot(ControlSlot.CameraRowEnd, Modifier.size(48.dp))
         }
 
         Row(
@@ -242,108 +177,43 @@ internal fun ControlTray(
         }
 
         Box(Modifier.fillMaxWidth().height(PlateBoxHeight + FooterHeight - FooterOverlap)) {
-            Box(Modifier.fillMaxWidth().height(PlateBoxHeight)) {
-                val plateLayout = if (photo) PlateLayout.Photo else PlateLayout.Video
-                PlateDividers(plateLayout)
-                @Composable
-                fun ActionButton(action: PlateAction, modifier: Modifier) {
-                    when (action) {
-                        PlateAction.ExposureMode -> {
-                            val modes = ExposureCycle.filter(state.capabilities.supportedExposureModes::contains)
-                            val current = state.exposureControl.mode
-                            fun chooseMode(mode: ExposureMode) {
-                                dispatch(SetExposureMode(mode))
-                                onSelectRulers(RulerPanel.Exposure)
-                            }
-                            CaptureButton(
-                                tag = CaptureTestTags.EXPOSURE_MODE_BUTTON,
-                                description = "Exposure mode: " + when (current) {
-                                    ExposureMode.Auto -> "Auto"
-                                    ExposureMode.Manual -> "Manual"
-                                    ExposureMode.ShutterPriority -> "Shutter priority"
-                                    ExposureMode.IsoPriority -> "ISO priority"
-                                },
-                                modifier = modifier,
-                                onClick = { chooseMode(modes[(modes.indexOf(current) + 1) % modes.size]) },
-                                onHold = if (ExposureMode.Manual in modes) ({ chooseMode(ExposureMode.Manual) }) else null,
-                                holdLabel = "Manual exposure"
-                            ) {
-                                CaptureText(
-                                    current.shortLabel, Color.White, state.orientation, overPreview = overlay,
-                                    glow = if (current != ExposureMode.Auto) PlateAccent else null
-                                )
-                            }
-                        }
-                        PlateAction.ViewfinderControls -> CaptureButton(
-                            tag = CaptureTestTags.VIEWFINDER_CONTROLS,
-                            description = "Viewfinder controls",
-                            active = showViewfinderControls,
-                            role = Role.Switch,
-                            modifier = modifier,
-                            onClick = onToggleViewfinderControls
-                        ) {
-                            val icon = Modifier.uprightInLandscape(state.orientation)
-                            PlateGlowBox(showViewfinderControls) { glowTint ->
-                                val tint = glowTint ?: if (showViewfinderControls) PlateAccent else mutedLabel
-                                if (overlay && glowTint == null) {
-                                    ContrastIcon(Icons.Outlined.Tune, tint, 21.dp, icon)
-                                } else {
-                                    Icon(Icons.Outlined.Tune, null, icon.size(21.dp), tint = tint)
-                                }
-                            }
-                        }
-                        PlateAction.Multiframe -> MultiframeAction(state, dispatch, onOpenMultiframeSettings, modifier)
-                        PlateAction.FilmSim -> FilmSimAction(state, dispatch, onOpenFilmSimSettings, modifier)
-                        PlateAction.VideoResolution -> {
-                            val resolution = state.videoResolution.label
-                            CaptureButton(
-                                tag = CaptureTestTags.VIDEO_RESOLUTION,
-                                description = "Video resolution $resolution",
-                                enabled = !videoLocked,
-                                modifier = modifier,
-                                onClick = { dispatch(CycleVideoResolution) }
-                            ) {
-                                CaptureText(
-                                    resolution, if (videoLocked) mutedLabel else LabelColor, state.orientation,
-                                    size = 11, maxLines = 2, overPreview = overlay
-                                )
-                            }
-                        }
-                        PlateAction.VideoFps -> CaptureButton(
-                            tag = CaptureTestTags.VIDEO_FPS,
-                            description = "Video frame rate ${state.videoFps} fps",
-                            enabled = !videoLocked,
-                            modifier = modifier,
-                            onClick = { dispatch(CycleVideoFps) }
-                        ) {
-                            CaptureText(
-                                "${state.videoFps} FPS", if (videoLocked) mutedLabel else LabelColor,
-                                state.orientation, size = 11, overPreview = overlay
-                            )
-                        }
-                    }
-                }
+            val left = listOf(ControlSlot.PlateLeftTop, ControlSlot.PlateLeftBottom)
+            val right = listOf(ControlSlot.PlateRightTop, ControlSlot.PlateRightBottom)
+            // Editing shows every slot, filled or not; otherwise a side with one element centres it.
+            val shownLeft = if (editing != null) left else left.filter { it in slots }
+            val shownRight = if (editing != null) right else right.filter { it in slots }
+            Box(
+                Modifier.fillMaxWidth().height(PlateBoxHeight)
+                    // A long press on the plate itself, between and around its buttons, starts rearranging.
+                    .then(if (editing == null) Modifier.pointerInput(Unit) {
+                        detectTapGestures(onLongPress = { onStartEditing() })
+                    } else Modifier)
+            ) {
+                PlateDividers(shownLeft.size, shownRight.size)
                 Row(
                     Modifier.align(Alignment.Center).fillMaxHeight().width(PlateWidth - PlateMargin * 2),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val actionModifier = Modifier.fillMaxWidth().height(PlateActionHeight)
-                    // A side with one action leaves the Row to centre it; with two they stack around the divider.
                     Column(Modifier.width(PlateSlot), verticalArrangement = Arrangement.spacedBy(PlateRowGap)) {
-                        plateLayout.left.forEach { ActionButton(it, actionModifier) }
+                        shownLeft.forEach { Slot(it, actionModifier) }
                     }
                     Box(Modifier.width(PlateCenter), contentAlignment = Alignment.Center) {
-                        if (photo) {
-                            Shutter(dispatch, Modifier, state.selfTimerRemainingMs != null, state.longExposure)
-                        } else {
-                            VideoRecordButton(
-                                videoControls, state.orientation, onToggleVideoRecording,
-                                countingDown = state.selfTimerRemainingMs != null
-                            )
+                        Box(if (editing != null) Modifier.alpha(.3f) else Modifier) {
+                            if (photo) {
+                                Shutter(dispatch, Modifier, state.selfTimerRemainingMs != null, state.longExposure)
+                            } else {
+                                VideoRecordButton(
+                                    videoControls, state.orientation, onToggleVideoRecording,
+                                    countingDown = state.selfTimerRemainingMs != null
+                                )
+                            }
                         }
+                        // No captures while rearranging.
+                        if (editing != null) Box(Modifier.size(ShutterTouchSize).pointerInput(Unit) { detectTapGestures { } })
                     }
                     Column(Modifier.width(PlateSlot), verticalArrangement = Arrangement.spacedBy(PlateRowGap)) {
-                        plateLayout.right.forEach { ActionButton(it, actionModifier) }
+                        shownRight.forEach { Slot(it, actionModifier) }
                     }
                 }
             }
@@ -352,7 +222,7 @@ internal fun ControlTray(
                     Thumbnail(
                         state, latestImageUri, onOpenLatestImage, Modifier,
                         onLongClick = onOpenRenderer,
-                        enabled = !videoLocked
+                        enabled = !videoLocked && editing == null
                     )
                 }
                 Row(
@@ -371,7 +241,7 @@ internal fun ControlTray(
                             onClick = { if (!active) dispatch(SetCaptureMode(mode)) }
                         ) {
                             CaptureText(
-                                mode.name, if (active) LabelColor else mutedLabel, Orientation.Portrait,
+                                mode.name, if (active) LabelColor else context.mutedLabel, Orientation.Portrait,
                                 overPreview = overlay
                             )
                             if (active) {
@@ -383,11 +253,19 @@ internal fun ControlTray(
                         }
                     }
                 }
-                // Two separate full-size buttons that mirror the two gestures: ^ opens the Look drawer (the
-                // swipe-up), v opens the quick controls (the pull-down).
-                Row(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)) {
-                    DrawerChevron(CaptureTestTags.LOOK_OPEN, "Look controls", up = true, enabled = !videoLocked, onClick = onOpenLook)
-                    DrawerChevron(CaptureTestTags.QUICK_CONTROLS_OPEN, "Quick controls", up = false, enabled = true, onClick = onOpenQuickControls)
+                // ^ opens the bottom drawer (the swipe-up), v the top drawer (the pull-down); a drawer with no
+                // pages has no chevron.
+                if (editing == null) Row(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)) {
+                    if (arrangement.bottomDrawer.isNotEmpty()) {
+                        DrawerChevron(CaptureTestTags.BOTTOM_DRAWER_OPEN, "Bottom drawer", up = true, enabled = !videoLocked) {
+                            context.onOpenDrawer(DrawerEdge.Bottom, null)
+                        }
+                    }
+                    if (arrangement.topDrawer.isNotEmpty()) {
+                        DrawerChevron(CaptureTestTags.TOP_DRAWER_OPEN, "Top drawer", up = false, enabled = true) {
+                            context.onOpenDrawer(DrawerEdge.Top, null)
+                        }
+                    }
                 }
             }
         }
@@ -403,53 +281,18 @@ private fun DrawerChevron(tag: String, description: String, up: Boolean, enabled
         enabled = enabled,
         modifier = Modifier.size(width = 44.dp, height = 48.dp),
         onClick = onClick
-    ) {
-        Canvas(Modifier.size(width = 16.dp, height = 9.dp)) {
-            val stroke = 1.8.dp.toPx()
-            val tip = if (up) 0f else size.height
-            val base = if (up) size.height else 0f
-            drawLine(DrawerChevronColor, Offset(0f, base), Offset(size.width / 2f, tip), stroke, StrokeCap.Round)
-            drawLine(DrawerChevronColor, Offset(size.width / 2f, tip), Offset(size.width, base), stroke, StrokeCap.Round)
-        }
-    }
-}
-
-private val DrawerChevronColor = Color(0xFFB9BCBE)
-
-/** What a plate slot can hold. */
-internal enum class PlateAction { ExposureMode, ViewfinderControls, Multiframe, FilmSim, VideoResolution, VideoFps }
-
-/**
- * Which actions sit on each side of the shutter, top to bottom: one or two per side (the plan is for the user to
- * assign them). Two on both sides is the default; a side with one centres its button, drops its divider and shows a vertical bar instead of corners.
- */
-internal data class PlateLayout(val left: List<PlateAction>, val right: List<PlateAction>) {
-    init {
-        require(left.size in 1..2 && right.size in 1..2) { "A plate side holds one or two actions" }
-    }
-
-    companion object {
-        val Photo = PlateLayout(
-            listOf(PlateAction.ExposureMode, PlateAction.ViewfinderControls),
-            listOf(PlateAction.Multiframe, PlateAction.FilmSim)
-        )
-        val Video = PlateLayout(
-            listOf(PlateAction.ExposureMode, PlateAction.ViewfinderControls),
-            listOf(PlateAction.VideoResolution, PlateAction.VideoFps)
-        )
-    }
+    ) { DrawerChevronGlyph(up) }
 }
 
 /** The faded divider between the rows of a two-button side; an active action glows its own label instead. */
 @Composable
-private fun PlateDividers(layout: PlateLayout) {
-    Canvas(Modifier.fillMaxSize()) { drawPlateDividers(layout) }
+private fun PlateDividers(left: Int, right: Int) {
+    Canvas(Modifier.fillMaxSize()) { drawPlateDividers(left, right) }
 }
 
-internal fun DrawScope.drawPlateDividers(layout: PlateLayout) {
-    val left = size.width / 2f - PlateWidth.toPx() / 2f
-    val right = size.width / 2f + PlateWidth.toPx() / 2f
-
+internal fun DrawScope.drawPlateDividers(left: Int, right: Int) {
+    val start = size.width / 2f - PlateWidth.toPx() / 2f
+    val end = size.width / 2f + PlateWidth.toPx() / 2f
     val centerLeft = size.width / 2f - PlateCenter.toPx() / 2f
     val centerRight = size.width / 2f + PlateCenter.toPx() / 2f
     val midY = size.height / 2f
@@ -462,6 +305,6 @@ internal fun DrawScope.drawPlateDividers(layout: PlateLayout) {
         )
         drawLine(line, Offset(from, midY), Offset(to, midY), .8.dp.toPx())
     }
-    if (layout.left.size == 2) divider(left + PlateMargin.toPx() + dividerInset, centerLeft - dividerInset / 2f)
-    if (layout.right.size == 2) divider(centerRight + dividerInset / 2f, right - PlateMargin.toPx() - dividerInset)
+    if (left == 2) divider(start + PlateMargin.toPx() + dividerInset, centerLeft - dividerInset / 2f)
+    if (right == 2) divider(centerRight + dividerInset / 2f, end - PlateMargin.toPx() - dividerInset)
 }

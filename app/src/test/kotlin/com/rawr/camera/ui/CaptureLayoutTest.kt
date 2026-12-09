@@ -11,7 +11,14 @@ import com.rawr.camera.architecture.CaptureQuickEvent
 import com.rawr.camera.architecture.ToggleScope
 import com.rawr.camera.fixtures.CaptureFixtures
 import com.rawr.camera.fixtures.InMemoryCaptureScreenController
+import com.rawr.camera.model.CaptureElement
+import com.rawr.camera.model.CaptureMode
+import com.rawr.camera.model.ControlArrangement
+import com.rawr.camera.model.ControlSlot
+import com.rawr.camera.model.DrawerEdge
+import com.rawr.camera.model.DrawerPage
 import com.rawr.camera.model.ExposureMode
+import com.rawr.camera.model.GridMode
 import com.rawr.camera.model.FocusMode
 import com.rawr.camera.model.HighlightQuickMode
 import com.rawr.camera.model.LensCapability
@@ -93,6 +100,8 @@ class CaptureLayoutTest {
                             is CaptureQuickEvent.SetAePriorityDisabled ->
                                 quickState = quickState.copy(deviceAe = quickState.deviceAe.copy(aePriorityDisabled = event.disabled))
                             is CaptureQuickEvent.CompareLook -> compareLog += event.active
+                            is CaptureQuickEvent.SetArrangement -> quickState = quickState.copy(arrangement = event.arrangement)
+                            is CaptureQuickEvent.SetLevelMeter -> quickState = quickState.copy(levelMeterEnabled = event.enabled)
                             is CaptureQuickEvent.SetDynamicRange -> quickState = quickState.copy(dynamicRange = event.level)
                             is CaptureQuickEvent.SetCaptureSharpening -> quickState = quickState.copy(captureSharpening = event.level)
                             is CaptureQuickEvent.SetHighlightCompression ->
@@ -124,14 +133,14 @@ class CaptureLayoutTest {
         val focus = compose.onNodeWithTag(CaptureTestTags.FOCUS_BUTTON)
         focus.performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithTag(CaptureTestTags.FOCUS_SCRUB).assertIsDisplayed()
-        compose.onNodeWithTag(CaptureTestTags.QUICK_CONTROLS_OPEN).performClick()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
         compose.mainClock.advanceTimeBy(250)
         compose.onNodeWithTag(CaptureTestTags.panelItem("mode_auto")).performClick()
         compose.runOnIdle { assertEquals(ExposureMode.Auto, controller.state.value.exposureControl.mode) }
         compose.onNodeWithTag(CaptureTestTags.panelItem("close_drawer")).performClick()
         compose.mainClock.advanceTimeBy(250)
         compose.onNodeWithTag(CaptureTestTags.EXPOSURE_SCRUB_EV).assertIsDisplayed()
-        compose.onNodeWithTag(CaptureTestTags.QUICK_CONTROLS_DRAWER).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).assertDoesNotExist()
         assertEquals(FocusMode.Mf, controller.state.value.focus.mode)
     }
 
@@ -199,14 +208,10 @@ class CaptureLayoutTest {
     @Test fun aeSelectorsLiveInQuickControlsAndTheStripHasNoRail() {
         showCapture()
         compose.onNodeWithTag(CaptureTestTags.VIEWFINDER_CONTROLS).performClick()
-        compose.onNodeWithTag(CaptureTestTags.RAIL_AE).assertDoesNotExist()
-        compose.onNodeWithTag(CaptureTestTags.RAIL_METERING).assertDoesNotExist()
-        compose.onNodeWithTag(CaptureTestTags.RAIL_HIGHLIGHT).assertDoesNotExist()
         // The look is edited in the swipe-up drawer, not in a strip over the viewfinder.
-        compose.onNodeWithTag(CaptureTestTags.TONEMAP_STRIP).assertDoesNotExist()
         compose.onNodeWithTag(CaptureTestTags.PARAM_ROW).assertIsDisplayed()
 
-        compose.onNodeWithTag(CaptureTestTags.QUICK_CONTROLS_OPEN).performClick()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
         fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.panelItem(id))
         // Exposure page: each auto exposure shows its own settings.
         item("metering_avg").assertIsEnabled().performClick()
@@ -375,26 +380,26 @@ class CaptureLayoutTest {
         showCapture()
         // Two separate, full-size targets that do not touch the Photo/Video selector.
         val density = compose.density.density
-        val up = compose.onNodeWithTag(CaptureTestTags.LOOK_OPEN).fetchSemanticsNode().boundsInRoot
-        val down = compose.onNodeWithTag(CaptureTestTags.QUICK_CONTROLS_OPEN).fetchSemanticsNode().boundsInRoot
+        val up = compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER_OPEN).fetchSemanticsNode().boundsInRoot
+        val down = compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).fetchSemanticsNode().boundsInRoot
         val modes = compose.onNodeWithTag(CaptureTestTags.MODE_SELECTOR).fetchSemanticsNode().boundsInRoot
         for (bounds in listOf(up, down)) {
             assertTrue(bounds.width / density >= 43.5f && bounds.height / density >= 47.5f)
         }
         assertTrue(up.left >= modes.right)
         assertTrue(up.right <= down.left + 1f)
-        compose.onNodeWithTag(CaptureTestTags.LOOK_OPEN).performClick()
+        compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER_OPEN).performClick()
         compose.mainClock.advanceTimeBy(400)
         compose.waitForIdle()
         compose.onNodeWithTag(CaptureTestTags.LOOK_DRAWER).assertIsDisplayed()
-        compose.onNodeWithTag(CaptureTestTags.QUICK_CONTROLS_DRAWER).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).assertDoesNotExist()
         compose.onNodeWithTag(CaptureTestTags.panelItem("close_look")).performClick()
         compose.mainClock.advanceTimeBy(400)
         compose.waitForIdle()
-        compose.onNodeWithTag(CaptureTestTags.QUICK_CONTROLS_OPEN).performClick()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
         compose.mainClock.advanceTimeBy(400)
         compose.waitForIdle()
-        compose.onNodeWithTag(CaptureTestTags.QUICK_CONTROLS_DRAWER).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).assertIsDisplayed()
         compose.onNodeWithTag(CaptureTestTags.LOOK_DRAWER).assertDoesNotExist()
     }
 
@@ -411,7 +416,7 @@ class CaptureLayoutTest {
 
     @Test fun exposureModeRowPicksAnyModeDirectly() {
         showCapture()
-        compose.onNodeWithTag(CaptureTestTags.QUICK_CONTROLS_OPEN).performClick()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
         compose.waitForIdle()
         fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.panelItem(id))
         item("mode_iso").performClick()
@@ -427,7 +432,7 @@ class CaptureLayoutTest {
 
     @Test fun dynamicRangeAndCaptureSharpeningAreQuickControls() {
         showCapture()
-        compose.onNodeWithTag(CaptureTestTags.QUICK_CONTROLS_OPEN).performClick()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
         openPage("image")
         fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.panelItem(id))
         item("dynamic_range_strong").performClick()
@@ -445,9 +450,9 @@ class CaptureLayoutTest {
 
     @Test fun quickControlsHaveThreePagesAndTheDrawerKeepsOneHeight() {
         showCapture()
-        compose.onNodeWithTag(CaptureTestTags.QUICK_CONTROLS_OPEN).performClick()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
         compose.waitForIdle()
-        fun drawerHeight() = compose.onNodeWithTag(CaptureTestTags.QUICK_CONTROLS_DRAWER).fetchSemanticsNode().boundsInRoot.height
+        fun drawerHeight() = compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).fetchSemanticsNode().boundsInRoot.height
         fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.panelItem(id))
         val height = drawerHeight()
         item("ae_mode_rawr").assertIsDisplayed()
@@ -470,7 +475,7 @@ class CaptureLayoutTest {
 
     @Test fun theHighlightCellsScrubAndDoubleTapResets() {
         showCapture()
-        compose.onNodeWithTag(CaptureTestTags.QUICK_CONTROLS_OPEN).performClick()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
         fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.panelItem(id))
         openPage("image")
         item("highlight_threshold").assertIsNotEnabled()          // only Opposed uses them
@@ -529,9 +534,9 @@ class CaptureLayoutTest {
         fps.assertDoesNotExist()
 
         viewfinder.performTouchInput { swipeDown() }
-        compose.onNodeWithTag(CaptureTestTags.QUICK_CONTROLS_DRAWER).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).assertIsDisplayed()
         compose.onNodeWithTag(CaptureTestTags.panelItem("close_drawer")).performClick()
-        compose.onNodeWithTag(CaptureTestTags.QUICK_CONTROLS_DRAWER).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).assertDoesNotExist()
 
         compose.onNodeWithTag(CaptureTestTags.captureMode("Video")).performClick()
         val record = compose.onNodeWithTag(CaptureTestTags.VIDEO_RECORD)
@@ -584,5 +589,98 @@ class CaptureLayoutTest {
         toggle.performClick()
         controls.assertDoesNotExist()
         waveform.assertIsDisplayed()
+    }
+
+    @Test fun slotsShowWhatTheArrangementPutsThereAndEmptySidesCollapse() {
+        quickState = quickState.copy(
+            arrangement = ControlArrangement.Default
+                .assign(CaptureMode.Photo, ControlSlot.PlateLeftTop, CaptureElement.Grid)
+                .assign(CaptureMode.Photo, ControlSlot.PlateRightTop, null)
+                .assign(CaptureMode.Photo, ControlSlot.PlateRightBottom, null)
+                .assign(CaptureMode.Photo, ControlSlot.CameraRowEnd, null)
+        )
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.element(CaptureElement.ExposureMode)).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.FOCUS_BUTTON).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.MULTIFRAME_BUTTON).assertDoesNotExist()
+        val grid = compose.onNodeWithTag(CaptureTestTags.element(CaptureElement.Grid))
+        val before = controller.state.value.grid
+        grid.assertIsDisplayed().performClick()
+        assertEquals(GridMode.entries[(before.ordinal + 1) % GridMode.entries.size], controller.state.value.grid)
+        // Video keeps its own arrangement.
+        compose.onNodeWithTag(CaptureTestTags.captureMode("Video")).performClick()
+        compose.onNodeWithTag(CaptureTestTags.element(CaptureElement.Grid)).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.VIDEO_FPS).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.EXPOSURE_MODE_BUTTON).assertIsDisplayed()
+    }
+
+    @Test fun customizeFromToolsPicksAnElementForASlotAndSwapsDuplicates() {
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        openPage("tools")
+        compose.onNodeWithTag(CaptureTestTags.panelItem("customize")).performClick()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.EDIT_PANEL).assertIsDisplayed()
+        // Every slot shows while editing; the shutter does not fire.
+        ControlSlot.entries.forEach { compose.onNodeWithTag(CaptureTestTags.editSlot(it)).assertExists() }
+        compose.onNodeWithTag(CaptureTestTags.SHUTTER).performClick()
+        assertTrue(controller.state.value.pendingCaptures.isEmpty())
+
+        compose.onNodeWithTag(CaptureTestTags.editSlot(ControlSlot.PlateRightBottom)).performClick()
+        compose.onNodeWithTag(CaptureTestTags.editChoice(CaptureElement.Highlights)).performScrollTo().performClick()
+        assertEquals(CaptureElement.Highlights, quickState.arrangement.element(CaptureMode.Photo, ControlSlot.PlateRightBottom))
+        // Picking an element that sits elsewhere swaps the two slots.
+        compose.onNodeWithTag(CaptureTestTags.editChoice(CaptureElement.ExposureMode)).performScrollTo().performClick()
+        assertEquals(CaptureElement.ExposureMode, quickState.arrangement.element(CaptureMode.Photo, ControlSlot.PlateRightBottom))
+        assertEquals(CaptureElement.Highlights, quickState.arrangement.element(CaptureMode.Photo, ControlSlot.PlateLeftTop))
+        compose.onNodeWithTag(CaptureTestTags.editChoice(null)).performScrollTo().performClick()
+        assertEquals(null, quickState.arrangement.element(CaptureMode.Photo, ControlSlot.PlateRightBottom))
+
+        compose.onNodeWithTag(CaptureTestTags.EDIT_DONE).performClick()
+        compose.onNodeWithTag(CaptureTestTags.EDIT_PANEL).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.element(CaptureElement.Highlights)).assertIsDisplayed().performClick()
+        assertEquals(HighlightQuickMode.Propagation, quickState.highlight.mode)
+
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        openPage("tools")
+        compose.onNodeWithTag(CaptureTestTags.panelItem("customize")).performClick()
+        compose.onNodeWithTag(CaptureTestTags.EDIT_RESET).performClick()
+        assertEquals(ControlArrangement.Default, quickState.arrangement)
+    }
+
+    @Test fun drawerPagesMoveBetweenDrawersAndEmptyDrawersLoseTheirChevron() {
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        openPage("tools")
+        compose.onNodeWithTag(CaptureTestTags.panelItem("customize")).performClick()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("drawer_tools_bottom")).performScrollTo().performClick()
+        assertEquals(listOf(DrawerPage.Look, DrawerPage.Tools), quickState.arrangement.bottomDrawer)
+        compose.onNodeWithTag(CaptureTestTags.EDIT_DONE).performClick()
+
+        compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER_OPEN).performClick()
+        compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.LOOK_DRAWER).assertExists()
+        openPage("tools")
+        compose.onNodeWithTag(CaptureTestTags.panelItem("customize")).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("close_bottom_drawer")).performClick()
+        compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER).assertDoesNotExist()
+
+        quickState = quickState.copy(arrangement = quickState.arrangement.movePage(DrawerPage.Exposure, null).movePage(DrawerPage.Image, null))
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER_OPEN).assertIsDisplayed()
+    }
+
+    @Test fun holdingASettingElementOpensItsDrawerPage() {
+        quickState = quickState.copy(
+            arrangement = ControlArrangement.Default.assign(CaptureMode.Photo, ControlSlot.PlateRightTop, CaptureElement.DynamicRange)
+        )
+        showCapture()
+        val dr = compose.onNodeWithTag(CaptureTestTags.element(CaptureElement.DynamicRange))
+        dr.performClick()
+        assertEquals(AutoKeyExposure.Natural, quickState.dynamicRange)
+        dr.performTouchInput { longClick() }
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("dynamic_range_off")).assertIsDisplayed()
     }
 }

@@ -46,7 +46,7 @@ import com.rawr.camera.ui.PanelColor
 import com.rawr.camera.ui.SelectionColor
 import com.rawr.camera.ui.TileColor
 import com.rawr.camera.ui.TileShape
-import com.rawr.camera.ui.controls.Shutter
+import com.rawr.camera.ui.controls.ControlTrayHeight
 import com.rawr.camera.ui.controls.whiteBalanceChoices
 import com.rawr.camera.ui.verticalSwipe
 
@@ -56,25 +56,30 @@ private fun PanelShell(
     tag: String,
     onClose: () -> Unit,
     modifier: Modifier,
-    drawer: Boolean = false,
+    /** Null for a floating palette; a drawer squares the edge it comes in from and swipes back out that way. */
+    edge: DrawerEdge? = null,
+    closeTag: String = CaptureTestTags.panelItem("close_${tag.substringAfterLast('_')}"),
     titleContent: @Composable () -> Unit = { CaptureText(title, size = 15, modifier = Modifier.padding(start = 2.dp)) },
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val topRadius = if (drawer) 0.dp else 14.dp
-    val shape = RoundedCornerShape(topStart = topRadius, topEnd = topRadius, bottomStart = 14.dp, bottomEnd = 14.dp)
+    val top = if (edge == DrawerEdge.Top) 0.dp else 14.dp
+    val bottom = if (edge == DrawerEdge.Bottom) 0.dp else 14.dp
+    val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
     Column(
         modifier.testTag(tag).background(PanelColor, shape)
             .pointerInput(Unit) { detectTapGestures(onTap = {}) }
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Row(
-            Modifier.fillMaxWidth().then(if (drawer) Modifier.verticalSwipe(false, onSwipe = onClose) else Modifier),
+            Modifier.fillMaxWidth().then(
+                if (edge != null) Modifier.verticalSwipe(down = edge == DrawerEdge.Bottom, onSwipe = onClose) else Modifier
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             titleContent()
             CaptureButton(
-                tag = CaptureTestTags.panelItem("close_${tag.substringAfterLast('_')}"),
+                tag = closeTag,
                 description = "Close ${title.lowercase()}",
                 modifier = Modifier.size(48.dp),
                 onClick = onClose
@@ -86,75 +91,75 @@ private fun PanelShell(
     }
 }
 
-private val QuickPages = listOf("Exposure", "Image", "Tools")
-
-/**
- * Swipeable pages under tabs, grouped like Settings: Exposure (how the frame is exposed), Image (how it is
- * rendered: highlights, dynamic range, sharpening) and Tools (everything else).
- * The pager is as tall as its tallest page, so swiping never resizes the drawer.
- */
-@Composable
-internal fun QuickControlsDrawer(
-    state: CaptureUiState,
-    dispatch: CaptureDispatch,
-    videoLocked: Boolean,
-    quick: ViewfinderQuickState,
-    onQuickEvent: (CaptureQuickEvent) -> Unit,
-    initialPage: Int,
-    onPageChange: (Int) -> Unit,
-    onClose: () -> Unit,
-    onSelectExposureMode: (ExposureMode) -> Unit,
-    onOpenMonitoring: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenRenderer: () -> Unit,
-    modifier: Modifier
+/** What the drawer pages need from the screen. */
+internal class DrawerContext(
+    val state: CaptureUiState,
+    val dispatch: CaptureDispatch,
+    val quick: ViewfinderQuickState,
+    val onQuickEvent: (CaptureQuickEvent) -> Unit,
+    val videoLocked: Boolean,
+    val renderProfiles: RenderProfileQuickState,
+    val onSelectRenderProfile: (RenderProfileSelection) -> Unit,
+    val filmQuick: FilmSimQuickState?,
+    val onFilmEvent: (CaptureFilmEvent) -> Unit,
+    /** Hold in the Look page: true while the preview shows the look without the user's changes. */
+    val onCompareLook: (Boolean) -> Unit,
+    val onSelectExposureMode: (ExposureMode) -> Unit,
+    val onOpenMonitoring: () -> Unit,
+    val onOpenSettings: () -> Unit,
+    val onOpenRenderer: () -> Unit,
+    val onCustomize: () -> Unit,
+    val onClose: () -> Unit
 ) {
-    PagedDrawer(
-        title = "Quick controls", tag = CaptureTestTags.QUICK_CONTROLS_DRAWER, pages = QuickPages,
-        initialPage = initialPage, onPageChange = onPageChange, onClose = onClose, modifier = modifier
-    ) { page ->
-        when (page) {
-            0 -> QuickExposurePage(state, quick, onQuickEvent, onSelectExposureMode)
-            1 -> QuickImagePage(quick, onQuickEvent, photo = state.captureMode == CaptureMode.Photo)
-            else -> QuickToolsPage(state, dispatch, videoLocked, onOpenMonitoring, onOpenSettings, onOpenRenderer)
-        }
-    }
+    /** The Look page is locked while recording, so a drawer with nothing else in it has nothing to offer. */
+    fun usable(pages: List<DrawerPage>): Boolean = pages.any { it != DrawerPage.Look || !videoLocked }
 }
 
+/** Height of the bottom drawer, and of the Look page wherever it sits: the shutter controls it covers. */
+internal val LookPageHeight = ControlTrayHeight
+
 /**
- * Tabs in the header, swipeable pages, and page dots. The pager is as tall as its tallest page, so swiping never
- * resizes the drawer. [fromBottom] flips the corners and the dismiss swipe for a drawer that rises from the bottom.
+ * One of the two capture drawers, holding the pages the user put in it. Several pages get tabs and swipe
+ * sideways; a drawer with only the Look page is the Look editor itself. The top drawer is as tall as its tallest
+ * page, so swiping never resizes it; the bottom drawer is the height of the controls it covers.
  */
 @Composable
-private fun PagedDrawer(
-    title: String,
-    tag: String,
-    pages: List<String>,
-    initialPage: Int,
-    onPageChange: (Int) -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier,
-    pageContent: @Composable ColumnScope.(Int) -> Unit
+internal fun CaptureDrawer(
+    edge: DrawerEdge,
+    pages: List<DrawerPage>,
+    context: DrawerContext,
+    initialPage: DrawerPage?,
+    onPageChange: (DrawerPage) -> Unit,
+    modifier: Modifier
 ) {
-    val pager = rememberPagerState(initialPage = initialPage.coerceIn(0, pages.lastIndex)) { pages.size }
+    if (pages == listOf(DrawerPage.Look)) {
+        LookPage(context, embedded = false, modifier = modifier.then(if (edge == DrawerEdge.Top) Modifier.height(LookPageHeight) else Modifier))
+        return
+    }
+    val start = pages.indexOf(initialPage).coerceAtLeast(0)
+    val pager = rememberPagerState(initialPage = start) { pages.size }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect(onPageChange) }
+    LaunchedEffect(pager, pages) { snapshotFlow { pager.settledPage }.collect { pages.getOrNull(it)?.let(onPageChange) } }
+    val title = if (edge == DrawerEdge.Top) "Top drawer" else "Bottom drawer"
     PanelShell(
-        title, tag, onClose, modifier, drawer = true,
+        title,
+        if (edge == DrawerEdge.Top) CaptureTestTags.TOP_DRAWER else CaptureTestTags.BOTTOM_DRAWER,
+        context.onClose, modifier, edge = edge,
+        closeTag = CaptureTestTags.panelItem(if (edge == DrawerEdge.Top) "close_drawer" else "close_bottom_drawer"),
         titleContent = {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                pages.forEachIndexed { index, name ->
+                pages.forEachIndexed { index, page ->
                     val active = pager.targetPage == index
                     CaptureButton(
-                        tag = CaptureTestTags.panelItem("page_${name.lowercase()}"),
-                        description = "$name page",
+                        tag = CaptureTestTags.panelItem("page_${page.id}"),
+                        description = "${page.label} page",
                         active = active,
                         role = Role.Tab,
                         modifier = Modifier.height(48.dp).widthIn(min = 48.dp),
                         onClick = { scope.launch { pager.animateScrollToPage(index) } }
                     ) {
                         CaptureText(
-                            name, if (active) LabelColor else MutedLabelColor,
+                            page.label, if (active) LabelColor else MutedLabelColor,
                             modifier = Modifier.padding(horizontal = 8.dp), size = 15, emphasized = active
                         )
                     }
@@ -164,21 +169,68 @@ private fun PagedDrawer(
     ) {
         var tallest by remember { mutableIntStateOf(0) }
         val density = LocalDensity.current
+        val fixedHeight = edge == DrawerEdge.Bottom
         HorizontalPager(
             pager,
-            Modifier.fillMaxWidth().weight(1f, fill = false)
-                .then(if (tallest > 0) Modifier.height(with(density) { tallest.toDp() }) else Modifier),
+            Modifier.fillMaxWidth().then(
+                when {
+                    fixedHeight -> Modifier.weight(1f)
+                    tallest > 0 -> Modifier.weight(1f, fill = false).height(with(density) { tallest.toDp() })
+                    else -> Modifier.weight(1f, fill = false)
+                }
+            ),
             beyondViewportPageCount = pages.lastIndex,
             verticalAlignment = Alignment.Top
-        ) { page ->
-            Column(
-                Modifier.fillMaxWidth().onSizeChanged { tallest = maxOf(tallest, it.height) }
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) { pageContent(page) }
+        ) { index ->
+            val page = pages[index]
+            if (page == DrawerPage.Look) {
+                // The Look editor scrolls inside itself, so it gets a fixed height instead of a scroll.
+                LookPage(
+                    context, embedded = true,
+                    modifier = Modifier.fillMaxWidth().then(if (fixedHeight) Modifier.fillMaxHeight() else Modifier.height(LookPageHeight - 64.dp))
+                        .onSizeChanged { if (!fixedHeight) tallest = maxOf(tallest, it.height) }
+                )
+            } else {
+                Column(
+                    Modifier.fillMaxWidth().onSizeChanged { if (!fixedHeight) tallest = maxOf(tallest, it.height) }
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) { DrawerPageContent(page, context) }
+            }
         }
         PageDots(pages.size, pager.targetPage)
     }
+}
+
+@Composable
+private fun DrawerPageContent(page: DrawerPage, context: DrawerContext) {
+    val state = context.state
+    when (page) {
+        DrawerPage.Exposure -> QuickExposurePage(state, context.quick, context.onQuickEvent, context.onSelectExposureMode)
+        DrawerPage.Image -> QuickImagePage(context.quick, context.onQuickEvent, photo = state.captureMode == CaptureMode.Photo)
+        DrawerPage.Tools -> QuickToolsPage(
+            state, context.dispatch, context.videoLocked, context.onOpenMonitoring, context.onOpenSettings,
+            context.onOpenRenderer, context.onCustomize
+        )
+        DrawerPage.Look -> Unit
+    }
+}
+
+@Composable
+private fun LookPage(context: DrawerContext, embedded: Boolean, modifier: Modifier) {
+    LookControls(
+        state = context.state,
+        dispatch = context.dispatch,
+        renderProfiles = context.renderProfiles.copy(locked = context.renderProfiles.locked || context.videoLocked),
+        onSelectRenderProfile = context.onSelectRenderProfile,
+        filmQuick = context.filmQuick,
+        onFilmEvent = context.onFilmEvent,
+        videoMode = context.state.captureMode == CaptureMode.Video,
+        onCompare = context.onCompareLook,
+        onClose = context.onClose,
+        embedded = embedded,
+        modifier = modifier
+    )
 }
 
 /** The current page is a short bar, the others are dots; also tells you the drawer slides sideways. */
@@ -342,7 +394,8 @@ private fun QuickToolsPage(
     videoLocked: Boolean,
     onOpenMonitoring: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenRenderer: () -> Unit
+    onOpenRenderer: () -> Unit,
+    onCustomize: () -> Unit
 ) {
     val gridLabel = when (state.grid) {
         GridMode.Off -> "Off"
@@ -365,6 +418,10 @@ private fun QuickToolsPage(
         QuickTile("renderer", "Renderer", Modifier.weight(1f), enabled = !videoLocked, onClick = onOpenRenderer)
         QuickTile("settings", "Settings", Modifier.weight(1f), enabled = !videoLocked, onClick = onOpenSettings)
     }
+    QuickTile(
+        "customize", "Customize controls", Modifier.fillMaxWidth(), detail = "Buttons and drawers",
+        enabled = !videoLocked, onClick = onCustomize
+    )
 }
 
 /**
@@ -372,7 +429,7 @@ private fun QuickToolsPage(
  * [stacked] puts the label above the choices so a long list gets the full width.
  */
 @Composable
-private fun SegmentedRow(
+internal fun SegmentedRow(
     id: String,
     label: String,
     options: List<String>,
