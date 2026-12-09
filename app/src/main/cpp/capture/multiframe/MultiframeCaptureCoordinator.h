@@ -17,6 +17,9 @@ class MultiframeCaptureCoordinator final {
     MultiframeCaptureCoordinator(vulkan::VulkanContext& context, std::mutex& queueMutex, std::string filesDir,
                                  PostGain postGain);
     ~MultiframeCaptureCoordinator();
+    // Set before configure() when the camera route has a capture stream: configureFullSize follows within the same
+    // camera start, so configure() builds neither the viewfinder-size ZSL ring nor a warm arena for that size.
+    void setFullSizeExpected(bool expected) noexcept { fullSizeExpected_ = expected; }
     void configure(uint32_t width, uint32_t height, uint32_t cfa);
     // Capture-stream lens: merges take full-size bursts (adoptPreparedCapture)
     // at this size, and the viewfinder ZSL ring stays unallocated.
@@ -90,6 +93,7 @@ class MultiframeCaptureCoordinator final {
     bool configured_ = false;
     bool persistZslRingEnabled_ = false;
     bool fullSizeOnly_ = false;
+    bool fullSizeExpected_ = false;
     bool experimentalMultiframeEnabled_ = false;
     std::unique_ptr<MultiframeFrameRing> multiframeFrameRing_;
     std::unique_ptr<MfsrCaptureService> mfsrService_;
