@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
 import com.rawr.camera.architecture.CaptureQuickEvent
@@ -19,6 +20,7 @@ import com.rawr.camera.model.DrawerEdge
 import com.rawr.camera.model.DrawerPage
 import com.rawr.camera.model.ExposureMode
 import com.rawr.camera.model.GridMode
+import com.rawr.camera.model.GlowColor
 import com.rawr.camera.model.FocusMode
 import com.rawr.camera.model.HighlightQuickMode
 import com.rawr.camera.model.LensCapability
@@ -682,5 +684,88 @@ class CaptureLayoutTest {
         dr.performTouchInput { longClick() }
         compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).assertIsDisplayed()
         compose.onNodeWithTag(CaptureTestTags.panelItem("dynamic_range_off")).assertIsDisplayed()
+    }
+
+    @Test fun theBottomDrawerClosesWithATapOrASwipeDownAboveItLikeTheTopOne() {
+        showCapture()
+        fun openLook() {
+            compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER_OPEN).performClick()
+            compose.mainClock.advanceTimeBy(400)
+            compose.waitForIdle()
+            compose.onNodeWithTag(CaptureTestTags.LOOK_DRAWER).assertIsDisplayed()
+        }
+        fun assertClosed() {
+            compose.mainClock.advanceTimeBy(400)
+            compose.waitForIdle()
+            compose.onNodeWithTag(CaptureTestTags.LOOK_DRAWER).assertDoesNotExist()
+        }
+        openLook()
+        // Clear, not dimmed like the top drawer's scrim, so the look stays visible.
+        compose.onNodeWithTag(CaptureTestTags.panelItem("panel_scrim")).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("bottom_scrim")).performTouchInput { click(Offset(centerX, top + 60f)) }
+        assertClosed()
+        openLook()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("bottom_scrim")).performTouchInput {
+            swipeDown(startY = top + 40f, endY = top + 400f)
+        }
+        assertClosed()
+    }
+
+    @Test fun minimalControlsKeepLensesShutterAndGalleryAndToolsTurnsThemOff() {
+        quickState = quickState.copy(
+            arrangement = ControlArrangement.Default.assign(CaptureMode.Photo, ControlSlot.ShutterRightBottom, CaptureElement.Minimal)
+        )
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.element(CaptureElement.Minimal)).performClick()
+        assertTrue(quickState.arrangement.minimal)
+        compose.waitForIdle()
+        listOf(CaptureTestTags.MULTIFRAME_BUTTON, CaptureTestTags.WB_BUTTON, CaptureTestTags.FOCUS_BUTTON,
+            CaptureTestTags.EXPOSURE_MODE_BUTTON, CaptureTestTags.TOPBAR_SETTINGS
+        ).forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
+        compose.onNodeWithTag(CaptureTestTags.SHUTTER).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.lens("L35")).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.MODE_SELECTOR).assertIsDisplayed()
+
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        openPage("tools")
+        compose.onNodeWithTag(CaptureTestTags.panelItem("minimal")).performClick()
+        assertEquals(false, quickState.arrangement.minimal)
+        compose.onNodeWithTag(CaptureTestTags.panelItem("close_drawer")).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.WB_BUTTON).assertIsDisplayed()
+    }
+
+    @Test fun theShutterCanBeHiddenButTheRecordButtonStays() {
+        quickState = quickState.copy(arrangement = ControlArrangement.Default.copy(showShutter = false))
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.SHUTTER).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.MULTIFRAME_BUTTON).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.captureMode("Video")).performClick()
+        compose.onNodeWithTag(CaptureTestTags.VIDEO_RECORD).assertIsDisplayed()
+    }
+
+    @Test fun separateLensesGiveEveryVariantItsOwnButtonAndNoPicker() {
+        quickState = quickState.copy(arrangement = ControlArrangement.Default.copy(groupLenses = false))
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.lens("D35")).assertExists()
+        compose.onNodeWithTag(CaptureTestTags.lens("L35")).performClick()
+        compose.onNodeWithTag(CaptureTestTags.LENS_VARIANTS).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.lens("D35")).performScrollTo().performClick()
+        assertEquals("D35", controller.state.value.selectedLensId)
+    }
+
+    @Test fun customizeSetsTheGlowColourAndScreenOptions() {
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        openPage("tools")
+        compose.onNodeWithTag(CaptureTestTags.panelItem("customize")).performClick()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("glow_sky")).performScrollTo().performClick()
+        assertEquals(GlowColor.Sky, quickState.arrangement.glow)
+        compose.onNodeWithTag(CaptureTestTags.panelItem("shutter_hide")).performScrollTo().performClick()
+        assertEquals(false, quickState.arrangement.showShutter)
+        compose.onNodeWithTag(CaptureTestTags.panelItem("lenses_separate")).performScrollTo().performClick()
+        assertEquals(false, quickState.arrangement.groupLenses)
+        compose.onNodeWithTag(CaptureTestTags.EDIT_RESET).performClick()
+        assertEquals(ControlArrangement.Default, quickState.arrangement)
     }
 }

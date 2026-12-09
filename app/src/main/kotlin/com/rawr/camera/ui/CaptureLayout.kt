@@ -42,6 +42,8 @@ import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.FilmSimQuickState
 import com.rawr.camera.model.RenderProfileQuickState
 import com.rawr.camera.model.physicalLensGroups
+import com.rawr.camera.model.separated
+import com.rawr.camera.ui.controls.LocalGlowColor
 import com.rawr.camera.video.VideoResolutionMode
 import kotlin.math.roundToInt
 import com.rawr.camera.model.ControlSlot
@@ -94,7 +96,10 @@ internal fun PhysicalCaptureLayout(
     val videoLocked = isVideo && (videoControls.busy || videoControls.recording)
     val videoBleed = isVideo && state.videoResolution != VideoResolutionMode.OPEN_GATE
     val arrangement = quick.arrangement
-    val lensGroups = remember(state.capabilities.lenses) { physicalLensGroups(state.capabilities.lenses) }
+    val lensGroups = remember(state.capabilities.lenses, arrangement.groupLenses) {
+        physicalLensGroups(state.capabilities.lenses).let { if (arrangement.groupLenses) it else it.separated() }
+    }
+    val minimal = arrangement.minimal
     var showViewfinderControls by rememberSaveable { mutableStateOf(false) }
     var rulers by rememberSaveable { mutableStateOf(RulerPanel.Exposure) }
     var openEdge by remember { mutableStateOf<DrawerEdge?>(null) }
@@ -212,6 +217,7 @@ internal fun PhysicalCaptureLayout(
     }
     val drawerShift by animateIntAsState(targetShift, if (drag == null) tween(220) else snap(), label = "top drawer")
 
+    CompositionLocalProvider(LocalGlowColor provides Color(arrangement.glow.argb)) {
     BoxWithConstraints(modifier) {
         val viewfinderMaxHeight = (maxHeight - CaptureDimens.TopBarHeight - CaptureDimens.MonitorHeight -
             ControlTrayHeight).coerceAtLeast(1.dp)
@@ -221,7 +227,9 @@ internal fun PhysicalCaptureLayout(
         val maxDrawerHeight = (maxHeight - CaptureDimens.TopBarHeight - 100.dp).coerceIn(140.dp, ControlTrayHeight + 100.dp)
 
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            CaptureTopBar(
+            // Minimal keeps the bar's height so the viewfinder never moves.
+            if (minimal && !editing) Spacer(Modifier.fillMaxWidth().height(CaptureDimens.TopBarHeight))
+            else CaptureTopBar(
                 state, dispatch, onOpenSettings, videoLocked = videoLocked,
                 onOpenMonitoring = { openViewfinderPanel(whiteBalance = false) },
                 controlsEnabled = !panelVisible && !editing
@@ -238,7 +246,7 @@ internal fun PhysicalCaptureLayout(
                             .align(Alignment.TopCenter),
                         slotFrame = photoFrame,
                         quick = quick,
-                        showControls = showViewfinderControls && !editing,
+                        showControls = showViewfinderControls && !editing && !minimal,
                         onParamScrub = { rulers = it },
                         onPullProgress = if (canOpenTop && !editing) ({ pullDistance = it }) else null,
                         onPullDown = if (!panelVisible && !editing && canOpenTop) {
@@ -324,8 +332,18 @@ internal fun PhysicalCaptureLayout(
                         .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) { CaptureText("Before", LabelColor, size = 12, emphasized = true, overPreview = true) }
                 }
+                if (bottomOpen) {
+                    // Like the top drawer's scrim, but clear, so the look being edited stays visible: a tap or a
+                    // swipe down anywhere above the drawer closes it.
+                    Box(
+                        Modifier.matchParentSize()
+                            .verticalSwipe(true) { closeDrawers() }
+                            .captureClickable(shape = RectangleShape, onClick = { closeDrawers() })
+                            .testTag(CaptureTestTags.panelItem("bottom_scrim"))
+                            .semantics { contentDescription = "Close bottom drawer" }
+                    )
+                }
                 Box(Modifier.matchParentSize()) {
-                    // No scrim: the preview stays unobstructed while the bottom drawer covers the controls.
                     androidx.compose.animation.AnimatedVisibility(
                         visible = bottomOpen && arrangement.bottomDrawer.isNotEmpty(),
                         modifier = Modifier.align(Alignment.BottomCenter),
@@ -360,9 +378,10 @@ internal fun PhysicalCaptureLayout(
                     .background(Color.Black)
             ) {
                 if (isVideo && videoControls.recording) VideoTimingMonitor(videoControls, showAudioMeter = false)
-                else monitor()
+                else if (!minimal || editing) monitor()
             }
         }
+    }
     }
 }
 

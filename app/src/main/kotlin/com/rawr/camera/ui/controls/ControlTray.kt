@@ -21,7 +21,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import com.rawr.camera.architecture.*
 import com.rawr.camera.model.*
 import com.rawr.camera.ui.CaptureButton
-import com.rawr.camera.ui.CaptureColors
 import com.rawr.camera.ui.CaptureDimens
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.CaptureText
@@ -89,7 +88,11 @@ internal fun ControlTray(
     val photo = state.captureMode == CaptureMode.Photo
     val videoLocked = context.videoLocked
     val arrangement = context.quick.arrangement
-    val slots = arrangement.slots(state.captureMode)
+    // Minimal leaves the lenses, the shutter, the gallery and Photo/Video; rearranging shows everything again.
+    val minimal = arrangement.minimal && editing == null
+    val slots = if (minimal) emptyMap() else arrangement.slots(state.captureMode)
+    // Volume down still shoots with the shutter hidden; a running self-timer brings it back to show the count.
+    val shutterShown = !photo || arrangement.showShutter || state.selfTimerRemainingMs != null
     val onSelectRulers = context.onSelectRulers
     val rulers = when (selectedRulers) {
         RulerPanel.Focus -> if (state.focus.mode == FocusMode.Mf) selectedRulers else RulerPanel.Exposure
@@ -152,7 +155,7 @@ internal fun ControlTray(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (rulers != RulerPanel.Exposure) {
+            if (rulers != RulerPanel.Exposure && !minimal) {
                 Box(Modifier.width(SideColumnWidth), contentAlignment = Alignment.Center) {
                     CaptureButton(
                         tag = CaptureTestTags.panelItem("exposure_rulers"),
@@ -162,7 +165,7 @@ internal fun ControlTray(
                     ) { CaptureText("EXP", orientation = state.orientation, size = 10) }
                 }
             }
-            Box(Modifier.weight(1f)) {
+            if (!minimal) Box(Modifier.weight(1f)) {
                 when (rulers) {
                     RulerPanel.Exposure -> ExposureArea(state, dispatch)
                     RulerPanel.Focus -> MfExposureScrub(state, dispatch, Modifier.fillMaxWidth())
@@ -200,9 +203,9 @@ internal fun ControlTray(
                     }
                     Box(Modifier.width(ClusterCenter), contentAlignment = Alignment.Center) {
                         Box(if (editing != null) Modifier.alpha(.3f) else Modifier) {
-                            if (photo) {
+                            if (photo && shutterShown) {
                                 Shutter(dispatch, Modifier, state.selfTimerRemainingMs != null, state.longExposure)
-                            } else {
+                            } else if (!photo) {
                                 VideoRecordButton(
                                     videoControls, state.orientation, onToggleVideoRecording,
                                     countingDown = state.selfTimerRemainingMs != null
@@ -210,7 +213,7 @@ internal fun ControlTray(
                             }
                         }
                         // No captures while rearranging.
-                        if (editing != null) Box(Modifier.size(ShutterTouchSize).pointerInput(Unit) { detectTapGestures { } })
+                        if (editing != null && shutterShown) Box(Modifier.size(ShutterTouchSize).pointerInput(Unit) { detectTapGestures { } })
                     }
                     Column(Modifier.width(ClusterSlotWidth), verticalArrangement = Arrangement.spacedBy(ClusterRowGap)) {
                         shownRight.forEach { Slot(it, actionModifier) }
@@ -247,7 +250,7 @@ internal fun ControlTray(
                             if (active) {
                                 Box(
                                     Modifier.align(Alignment.Center).offset(y = 10.dp)
-                                        .size(width = 6.dp, height = 1.dp).background(CaptureColors.Accent)
+                                        .size(width = 6.dp, height = 1.dp).background(GlowAccent)
                                 )
                             }
                         }

@@ -19,6 +19,17 @@ import com.rawr.camera.model.ControlArrangement
 import com.rawr.camera.model.ControlSlot
 import com.rawr.camera.model.DrawerEdge
 import com.rawr.camera.model.DrawerPage
+import com.rawr.camera.model.GlowColor
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import com.rawr.camera.ui.TileColor
+import com.rawr.camera.ui.TileShape
 import com.rawr.camera.ui.CaptureButton
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.CaptureText
@@ -81,10 +92,63 @@ private fun DrawerChoices(mode: CaptureMode, arrangement: ControlArrangement, on
         "Tap a slot below to choose what goes there. ${mode.name} and the other mode each keep their own.",
         MutedLabelColor, size = 11, maxLines = 3, modifier = Modifier.padding(horizontal = 2.dp)
     )
+    SectionLabel("Drawers")
     val edges = listOf(DrawerEdge.Top, DrawerEdge.Bottom, null)
     DrawerPage.entries.forEach { page ->
         SegmentedRow("drawer_${page.id}", page.label, listOf("Top", "Bottom", "Off"), edges.indexOf(arrangement.drawerOf(page)),
             enabled = true) { picked -> onChange(arrangement.movePage(page, edges[picked])) }
+    }
+    SectionLabel("Screen")
+    SegmentedRow("minimal", "Minimal controls", listOf("Off", "On"), if (arrangement.minimal) 1 else 0, enabled = true) {
+        onChange(arrangement.copy(minimal = it == 1))
+    }
+    SegmentedRow("shutter", "Shutter button", listOf("Show", "Hide"), if (arrangement.showShutter) 0 else 1, enabled = true) {
+        onChange(arrangement.copy(showShutter = it == 0))
+    }
+    SegmentedRow("lenses", "Lenses", listOf("Grouped", "Separate"), if (arrangement.groupLenses) 0 else 1, enabled = true) {
+        onChange(arrangement.copy(groupLenses = it == 0))
+    }
+    CaptureText(
+        "Minimal keeps the lenses, shutter and gallery; turn it off from Tools, or hold beside the shutter to come back " +
+            "here. With the shutter hidden, volume down still takes the photo. Separate gives every lens variant its own button.",
+        MutedLabelColor, size = 10, maxLines = 4, modifier = Modifier.padding(horizontal = 2.dp)
+    )
+    GlowColorRow(arrangement.glow) { onChange(arrangement.copy(glow = it)) }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    CaptureText(text, MutedLabelColor, size = 11, emphasized = true, modifier = Modifier.padding(start = 2.dp, top = 6.dp))
+}
+
+/** The colour active controls glow in, as a row of swatches; the chosen one is ringed. */
+@Composable
+private fun GlowColorRow(selected: GlowColor, onSelect: (GlowColor) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(TileColor, TileShape).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CaptureText("Active glow", LabelColor, modifier = Modifier.width(96.dp), maxLines = 2, emphasized = true)
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+            GlowColor.entries.forEach { color ->
+                val active = color == selected
+                CaptureButton(
+                    tag = CaptureTestTags.panelItem("glow_${color.id}"),
+                    description = "${color.label} glow",
+                    active = active,
+                    role = Role.RadioButton,
+                    modifier = Modifier.size(width = 26.dp, height = 40.dp),
+                    onClick = { onSelect(color) }
+                ) {
+                    Box(
+                        Modifier.size(20.dp)
+                            .then(if (active) Modifier.border(1.5.dp, LabelColor, CircleShape) else Modifier)
+                            .padding(if (active) 3.dp else 2.dp)
+                            .background(Color(color.argb), CircleShape)
+                    )
+                }
+            }
+        }
     }
 }
 

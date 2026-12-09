@@ -72,4 +72,21 @@ class ControlArrangementTest {
         assertEquals(ControlArrangement.Default, ControlArrangement.decode("not json"))
         assertEquals(ControlArrangement.Default, ControlArrangement.decode(null))
     }
+
+    @Test fun screenOptionsRoundTripAndOldSavesGetTheDefaults() {
+        val a = ControlArrangement.Default.copy(glow = GlowColor.Sky, showShutter = false, groupLenses = false, minimal = true)
+        assertEquals(a, ControlArrangement.decode(a.encode()))
+        val old = ControlArrangement.decode("""{"version":1,"top":["tools"],"bottom":["look"]}""")
+        assertEquals(GlowColor.Ember, old.glow)
+        assertEquals(true, old.showShutter)
+        assertEquals(true, old.groupLenses)
+        assertEquals(false, old.minimal)
+        assertEquals(GlowColor.Ember, ControlArrangement.decode("""{"glow":"plaid"}""").glow)
+    }
+
+    @Test fun separatedLensesGiveEveryVariantItsOwnGroupInOrder() {
+        val lenses = listOf("L35", "D35", "F85").map { LensCapability(it, it, cameraId = if (it.endsWith("35")) "3" else "5") }
+        val separated = physicalLensGroups(lenses).separated()
+        assertEquals(listOf(listOf("L35"), listOf("D35"), listOf("F85")), separated.map { g -> g.lenses.map { it.id } })
+    }
 }

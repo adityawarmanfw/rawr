@@ -25,7 +25,6 @@ import com.rawr.camera.architecture.*
 import com.rawr.camera.model.*
 import kotlinx.coroutines.flow.first
 import com.rawr.camera.ui.CaptureButton
-import com.rawr.camera.ui.CaptureColors
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.CaptureText
 import com.rawr.camera.ui.MutedLabelColor
@@ -108,13 +107,9 @@ internal fun LensRail(
         contentPadding = PaddingValues(horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
     ) {
-        itemsIndexed(lenses, key = { index, _ -> groups[index].id }) { _, lens ->
+        itemsIndexed(lenses, key = { index, _ -> groups[index].id }) { index, lens ->
             val active = lens.id == state.selectedLensId
-            val tint = when {
-                active -> CaptureColors.Accent
-                overPreview -> PreviewLabelMuted
-                else -> MutedLabelColor
-            }
+            val tint = if (overPreview) PreviewLabelMuted else MutedLabelColor
             CaptureButton(
                 tag = CaptureTestTags.lens(lens.id),
                 description = "Lens ${lens.displayName}",
@@ -123,7 +118,8 @@ internal fun LensRail(
                 role = Role.RadioButton,
                 enabled = enabled,
                 modifier = Modifier.widthIn(min = 48.dp, max = 170.dp).height(CameraRowHeight),
-                onClick = { if (active) onOpenPicker() else onSelectLens(lens.id) },
+                // Tapping the selected lens again opens its variants, when it has any.
+                onClick = { if (!active) onSelectLens(lens.id) else if (groups[index].lenses.size > 1) onOpenPicker() },
                 onHold = { onOpenLensSettings(lens.id) },
                 holdLabel = "Lens settings"
             ) {
@@ -134,7 +130,8 @@ internal fun LensRail(
                     Modifier.padding(horizontal = 8.dp),
                     size = 15,
                     overPreview = overPreview,
-                    emphasized = active
+                    emphasized = active,
+                    glow = if (active) GlowAccent else null
                 )
             }
         }
@@ -196,13 +193,9 @@ private fun LensVariantRow(
                 ) {
                     CaptureText(
                         lens.displayName,
-                        when {
-                            active -> CaptureColors.Accent
-                            overPreview -> PreviewLabelMuted
-                            else -> MutedLabelColor
-                        },
+                        if (overPreview) PreviewLabelMuted else MutedLabelColor,
                         orientation, Modifier.padding(horizontal = 5.dp), size = 15,
-                        overPreview = overPreview, emphasized = active
+                        overPreview = overPreview, emphasized = active, glow = if (active) GlowAccent else null
                     )
                 }
             }

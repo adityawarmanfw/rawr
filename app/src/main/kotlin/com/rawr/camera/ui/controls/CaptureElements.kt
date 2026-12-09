@@ -144,15 +144,7 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
                 modifier = modifier,
                 onClick = context.onToggleViewfinderControls
             ) {
-                val icon = Modifier.uprightInLandscape(state.orientation)
-                GlowBox(on) { glowTint ->
-                    val tint = glowTint ?: if (on) GlowAccent else context.mutedLabel
-                    if (context.overPreview && glowTint == null) {
-                        ContrastIcon(Icons.Outlined.Tune, tint, 21.dp, icon)
-                    } else {
-                        Icon(Icons.Outlined.Tune, null, icon.size(21.dp), tint = tint)
-                    }
-                }
+                GlowIcon(context, Icons.Outlined.Tune, on)
             }
         }
         CaptureElement.WhiteBalance -> {
@@ -180,7 +172,10 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
                     WhiteBalanceMode.ManualTempTint -> "MWB"
                     else -> "WB"
                 }
-                CaptureText(label, if (manual) CaptureColors.Accent else context.mutedLabel, state.orientation, overPreview = context.overPreview)
+                CaptureText(
+                    label, context.mutedLabel, state.orientation, overPreview = context.overPreview,
+                    glow = if (manual) GlowAccent else null
+                )
             }
         }
         CaptureElement.Focus -> {
@@ -223,8 +218,8 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
                     FocusMode.Mf -> "MF"
                 }
                 CaptureText(
-                    label, if (focus == FocusMode.Af) context.mutedLabel else CaptureColors.Accent, state.orientation,
-                    overPreview = context.overPreview
+                    label, context.mutedLabel, state.orientation, overPreview = context.overPreview,
+                    glow = if (focus == FocusMode.Af) null else GlowAccent
                 )
             }
         }
@@ -351,6 +346,14 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
             val on = state.armedOverlays.isNotEmpty() || state.falseColorManual || state.activeScopes.isNotEmpty()
             IconElement(context, tag, "Monitoring and overlays", Icons.Outlined.Visibility, on, true, modifier, context.onOpenMonitoring)
         }
+        CaptureElement.Minimal -> CaptureButton(
+            tag = tag,
+            description = "Minimal controls: keep only the lenses and the shutter. Turn off from the Tools page.",
+            modifier = modifier,
+            onClick = { context.onQuickEvent(CaptureQuickEvent.SetArrangement(quick.arrangement.copy(minimal = true))) }
+        ) {
+            CaptureText("MIN", context.mutedLabel, state.orientation, overPreview = context.overPreview)
+        }
         CaptureElement.QuickControls -> ChevronElement(context, tag, "Top drawer", up = false, DrawerEdge.Top, modifier)
         CaptureElement.Look -> ChevronElement(context, tag, "Bottom drawer", up = true, DrawerEdge.Bottom, modifier)
     }
@@ -397,12 +400,9 @@ internal fun ElementLabel(context: ElementContext, caption: String, value: Strin
         CaptureText(caption, context.mutedLabel.copy(alpha = if (enabled) 1f else .5f), size = 9, overPreview = context.overPreview)
         CaptureText(
             value,
-            when {
-                !enabled -> context.mutedLabel.copy(alpha = .5f)
-                active -> GlowAccent
-                else -> LabelColor
-            },
-            size = 12, overPreview = context.overPreview, emphasized = active
+            if (enabled) LabelColor else context.mutedLabel.copy(alpha = .5f),
+            size = 12, overPreview = context.overPreview, emphasized = active,
+            glow = if (active && enabled) GlowAccent else null
         )
     }
 }
@@ -419,10 +419,18 @@ private fun IconElement(
     onClick: () -> Unit
 ) {
     CaptureButton(tag = tag, description = description, modifier = modifier, enabled = enabled, onClick = onClick) {
-        val iconModifier = Modifier.uprightInLandscape(context.state.orientation)
-        val tint = if (active) GlowAccent else context.mutedLabel
-        if (context.overPreview) ContrastIcon(icon, tint, 21.dp, iconModifier)
-        else Icon(icon, null, iconModifier.size(21.dp), tint = tint)
+        GlowIcon(context, icon, active)
+    }
+}
+
+/** An element's icon; while [active] it takes the glow colour and glows, like an active label. */
+@Composable
+private fun GlowIcon(context: ElementContext, icon: ImageVector, active: Boolean) {
+    val modifier = Modifier.uprightInLandscape(context.state.orientation)
+    val color = if (active) GlowAccent else context.mutedLabel
+    GlowBox(active) { glowTint ->
+        if (context.overPreview && glowTint == null) ContrastIcon(icon, color, 21.dp, modifier)
+        else Icon(icon, null, modifier.size(21.dp), tint = glowTint ?: color)
     }
 }
 

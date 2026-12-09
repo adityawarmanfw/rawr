@@ -210,7 +210,11 @@ private fun DrawerPageContent(page: DrawerPage, context: DrawerContext) {
         DrawerPage.Image -> QuickImagePage(context.quick, context.onQuickEvent, photo = state.captureMode == CaptureMode.Photo)
         DrawerPage.Tools -> QuickToolsPage(
             state, context.dispatch, context.videoLocked, context.onOpenMonitoring, context.onOpenSettings,
-            context.onOpenRenderer, context.onCustomize
+            context.onOpenRenderer, context.onCustomize,
+            minimal = context.quick.arrangement.minimal,
+            onToggleMinimal = {
+                context.onQuickEvent(CaptureQuickEvent.SetArrangement(context.quick.arrangement.copy(minimal = !context.quick.arrangement.minimal)))
+            }
         )
         DrawerPage.Look -> Unit
     }
@@ -395,7 +399,9 @@ private fun QuickToolsPage(
     onOpenMonitoring: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenRenderer: () -> Unit,
-    onCustomize: () -> Unit
+    onCustomize: () -> Unit,
+    minimal: Boolean,
+    onToggleMinimal: () -> Unit
 ) {
     val gridLabel = when (state.grid) {
         GridMode.Off -> "Off"
@@ -418,10 +424,16 @@ private fun QuickToolsPage(
         QuickTile("renderer", "Renderer", Modifier.weight(1f), enabled = !videoLocked, onClick = onOpenRenderer)
         QuickTile("settings", "Settings", Modifier.weight(1f), enabled = !videoLocked, onClick = onOpenSettings)
     }
-    QuickTile(
-        "customize", "Customize controls", Modifier.fillMaxWidth(), detail = "Buttons and drawers",
-        enabled = !videoLocked, onClick = onCustomize
-    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        QuickTile(
+            "customize", "Customize controls", Modifier.weight(1f), detail = "Buttons and drawers",
+            enabled = !videoLocked, onClick = onCustomize
+        )
+        QuickTile(
+            "minimal", "Minimal controls", Modifier.weight(1f), active = minimal,
+            detail = if (minimal) "On" else "Off", onClick = onToggleMinimal
+        )
+    }
 }
 
 /**
