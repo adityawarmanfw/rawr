@@ -609,7 +609,10 @@ data class SettingsValues(
     val lensProfiles: List<LensProfile>? = null,
     /** Lens in use when the app last switched lenses; null = the profile's first lens. Shared by photo and video. */
     val lastLensId: String? = null,
-    val prototypeLensVariants: Map<String, String> = emptyMap(),
+    /** Preferred variant per physical lens group, keyed by [com.rawr.camera.model.PhysicalLensGroup.preferenceKey]. */
+    val lensVariants: Map<String, String> = emptyMap(),
+    /** What the user placed in each capture-screen slot and drawer. */
+    val controlArrangement: com.rawr.camera.model.ControlArrangement = com.rawr.camera.model.ControlArrangement.Default,
     val antiFlicker: AntiFlicker = AntiFlicker.Auto,
     val exposureStep: ExposureStep = ExposureStep.Third,
     val highlightProtection: HighlightProtection = HighlightProtection.High,
@@ -630,7 +633,6 @@ data class SettingsValues(
     val dngCompressionId: String = "dng.lossless",
     val gridMode: GridMode = GridMode.Thirds,
     /** Capture-screen DCP shortcut next to the lens selector. */
-    val showDcpQuickSelect: Boolean = true,
     /** Horizon/level overlay on the capture viewfinder. */
     val levelMeterEnabled: Boolean = false,
     // Preview-only look-stage (tonemap or film) downsample divisor, 1..4.

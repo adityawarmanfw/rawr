@@ -198,7 +198,7 @@ internal fun PhysicalCaptureLayout(
                             },
                             lensPickerOpen = lensPickerOpen,
                             lensGroups = lensGroups,
-                            preferredLensVariants = quick.prototypeLensVariants,
+                            preferredLensVariants = quick.lensVariants,
                             onOpenLensPicker = {
                                 dispatch(CloseTopBarPanels)
                                 dispatch(CloseFocusSelector)

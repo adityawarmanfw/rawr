@@ -274,13 +274,15 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                     val group = com.rawr.camera.model.physicalLensGroups(capabilities.lenses)
                         .firstOrNull { group -> group.lenses.any { it.id == event.lensId } }
                     if (group == null || capabilities.cameraProfileId.isBlank()) c
-                    else c.copy(prototypeLensVariants = c.prototypeLensVariants +
+                    else c.copy(lensVariants = c.lensVariants +
                         (group.preferenceKey(capabilities.cameraProfileId) to event.lensId))
                 }
                 is CaptureQuickEvent.SelectDcp -> if (controller.state.value.selectedLensId != event.lensId) c else
                     c.copy(lensProfiles = c.effectiveLensProfiles(DeviceLensDefaults.lenses).map { lens ->
                         if (lens.name == event.lensId) lens.image { selectDcp(event.file) } else lens
                     })
+                is CaptureQuickEvent.SetArrangement -> c.copy(controlArrangement = event.arrangement)
+                is CaptureQuickEvent.SetLevelMeter -> c.copy(levelMeterEnabled = event.enabled)
                 CaptureQuickEvent.ToggleRawrAe -> c.copy(rawrAe = c.rawrAe.copy(enabled = !c.rawrAe.enabled))
                 is CaptureQuickEvent.SetMetering -> c.copy(rawrAe = c.rawrAe.copy(metering = event.metering))
                 is CaptureQuickEvent.SetRawrAe -> c.copy(rawrAe = event.value)

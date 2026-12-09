@@ -53,7 +53,8 @@ data class ViewfinderQuickState(
     val levelMeterEnabled: Boolean = false,
     /** Recording locks the rail like it locks the render profile. */
     val locked: Boolean = false,
-    val prototypeLensVariants: Map<String, String> = emptyMap()
+    val lensVariants: Map<String, String> = emptyMap(),
+    val arrangement: ControlArrangement = ControlArrangement.Default
 ) {
     val rawrAeEnabled: Boolean get() = rawrAe.enabled
     val metering: RawrMetering get() = rawrAe.metering
@@ -71,8 +72,9 @@ internal fun SettingsValues.toViewfinderQuickState(
     val compressionDefault =
         if (isVideo) VIDEO_HIGHLIGHT_COMPRESSION_DEFAULT else PHOTO_HIGHLIGHT_COMPRESSION_DEFAULT
     return ViewfinderQuickState(
-        prototypeLensVariants = prototypeLensVariants,
-        dcps = if (!showDcpQuickSelect) emptyList() else (lensProfiles ?: deviceDefaults).map { DcpQuickState(it.name, it.image.availableDcps, it.image.dcp?.file) },
+        lensVariants = lensVariants,
+        arrangement = controlArrangement,
+        dcps = (lensProfiles ?: deviceDefaults).map { DcpQuickState(it.name, it.image.availableDcps, it.image.dcp?.file) },
         levelMeterEnabled = levelMeterEnabled,
         rawrAe = rawrAe,
         deviceAe = DeviceAeQuickState(autoMinFpsId, maxPostGainId, highlightProtection, aePriorityDisabled),

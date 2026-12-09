@@ -74,7 +74,7 @@ class PrototypeCaptureLayoutTest {
                 CaptureScreen(
                     state, controller::dispatch,
                     videoControls = videoControls,
-                    quick = quickState.copy(prototypeLensVariants = preferredVariants),
+                    quick = quickState.copy(lensVariants = preferredVariants),
                     onQuickEvent = { event ->
                         when (event) {
                             CaptureQuickEvent.ToggleRawrAe -> quickState = quickState.copy(rawrAe = quickState.rawrAe.copy(enabled = !quickState.rawrAeEnabled))

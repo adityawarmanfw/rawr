@@ -507,7 +507,6 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
                     ?: d.dngCompressionId,
             saveBaseDng = p[Keys.saveBaseDng] ?: true,
             gridMode = enumOrDefault(p[Keys.gridMode], d.gridMode),
-            showDcpQuickSelect = p[Keys.showDcpQuickSelect] ?: d.showDcpQuickSelect,
             levelMeterEnabled = p[Keys.levelMeterEnabled] ?: d.levelMeterEnabled,
             armedOverlays = decodeArmedOverlays(p, d.armedOverlays),
             falseColorManual = p[Keys.falseColorManual] ?: d.falseColorManual,
@@ -561,7 +560,8 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
             userLutProfiles = LutProfileCodec.decode(p[Keys.userLutProfiles]),
             lensProfiles = LensProfileCodec.decode(p[Keys.lensProfiles])?.takeIf { it.isNotEmpty() },
             lastLensId = p[Keys.lastLensId]?.takeIf { it.isNotBlank() },
-            prototypeLensVariants = decodeLensVariants(p[Keys.prototypeLensVariants]),
+            lensVariants = decodeLensVariants(p[Keys.lensVariants]),
+            controlArrangement = com.rawr.camera.model.ControlArrangement.decode(p[Keys.controlArrangement]),
             rawrBaseTone = rawrBaseTone,
             pipelineDiagnosticsEnabled = p[Keys.pipelineDiagnosticsEnabled] ?: d.pipelineDiagnosticsEnabled,
             experimentalZeroCopyEnabled = p[Keys.experimentalZeroCopyEnabled] ?: d.experimentalZeroCopyEnabled,
@@ -716,7 +716,8 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         p[Keys.dngCompressionId] = v.dngCompressionId
         p[Keys.saveBaseDng] = v.saveBaseDng
         p[Keys.gridMode] = v.gridMode.name
-        p[Keys.showDcpQuickSelect] = v.showDcpQuickSelect
+        // Placing the DCP element on the capture screen replaced this switch.
+        p.remove(Keys.showDcpQuickSelect)
         p[Keys.levelMeterEnabled] = v.levelMeterEnabled
         // Blank (not absent) = all off, so a non-empty default can't come back.
         p[Keys.armedOverlays] = v.armedOverlays.map { it.name }.distinct().sorted().joinToString(",")
@@ -774,8 +775,10 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         if (lensProfiles == null) p.remove(Keys.lensProfiles) else p[Keys.lensProfiles] = LensProfileCodec.encode(lensProfiles)
         val lastLensId = v.lastLensId
         if (lastLensId == null) p.remove(Keys.lastLensId) else p[Keys.lastLensId] = lastLensId
-        if (v.prototypeLensVariants.isEmpty()) p.remove(Keys.prototypeLensVariants)
-        else p[Keys.prototypeLensVariants] = JSONObject(v.prototypeLensVariants).toString()
+        if (v.lensVariants.isEmpty()) p.remove(Keys.lensVariants)
+        else p[Keys.lensVariants] = JSONObject(v.lensVariants).toString()
+        if (v.controlArrangement == com.rawr.camera.model.ControlArrangement.Default) p.remove(Keys.controlArrangement)
+        else p[Keys.controlArrangement] = v.controlArrangement.encode()
         p[Keys.rawrToneRenderExposure] = v.rawrBaseTone.renderExposure
         p[Keys.rawrToneBlacks] = v.rawrBaseTone.blacks
         p[Keys.rawrToneShadows] = v.rawrBaseTone.shadows
@@ -1059,7 +1062,9 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         val bundledDcpVersion = intPreferencesKey("bundled_dcp_version")
         val lensProfiles = stringPreferencesKey("lens_profiles")
         val lastLensId = stringPreferencesKey("last_lens_id")
-        val prototypeLensVariants = stringPreferencesKey("prototype_lens_variants")
+        // Named for the layout it came from; kept so saved choices survive.
+        val lensVariants = stringPreferencesKey("prototype_lens_variants")
+        val controlArrangement = stringPreferencesKey("capture_control_arrangement")
         val rawrToneRenderExposure = floatPreferencesKey("profile_tone_rawr_render_exposure")
         val rawrToneBlacks = floatPreferencesKey("profile_tone_rawr_blacks")
         val rawrToneShadows = floatPreferencesKey("profile_tone_rawr_shadows")
