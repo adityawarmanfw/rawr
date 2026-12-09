@@ -140,6 +140,16 @@ struct RenderedStillContext {
     bool hasGainmapCst = false;
 };
 
+// The Inpaint Opposed SDR tone tap feeds only the Existing render transform's
+// tone input, film and DCP. With none of them it is never read, so the
+// post-demosaic stage can skip that full-size pass.
+inline bool sdrToneTapUnused(const RenderedStillContext& rendered) noexcept {
+    if (rendered.filmEnabled || rendered.dcpProfile) return false;
+    tonemap::TonemapParams params = rendered.tonemapParams;
+    tonemap_integration::applyRenderProfile(rendered.colorRenderProfile, params);
+    return params.renderTransform != tonemap::RenderTransform::Existing;
+}
+
 struct RenderedStillCompletion {
     std::optional<color::GainMapFitResult> fittedGainMap;
     uint64_t requestId = 0;

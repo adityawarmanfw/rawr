@@ -923,6 +923,8 @@ std::vector<uint8_t> RendererEngine::render(DngSource& source, const std::string
                   << ',' << context.tonemapParams.localTone.sigma << ',' << context.tonemapParams.localTone.coarsestMip
                   << ',' << context.tonemapParams.localTone.boostLocalContrast
                   << ',' << context.tonemapParams.aePostGain << ',' << context.tonemapParams.exposureEV;
+    // A linear result rendered without the SDR tone tap cannot serve a profile that reads it.
+    linearKey << ",tap:" << develop::rendered::sdrToneTapUnused(context);
     context.reuseLinearResult = options.overview && linearResultKey_ == linearKey.str();
     linearResultKey_.clear();
     if (options.overview && !context.reuseLinearResult) {
