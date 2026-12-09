@@ -307,9 +307,10 @@ internal fun SensorLayoutGroup(
                 selected = layout.photoOutput,
                 values = PHOTO_OUTPUTS,
                 label = { photoOutputLabel(it, layout.photoBlock) },
-                supportingText = "Reduced turns each photo frame into a smaller Bayer frame (200 MP to 50 MP, or " +
+                supportingText = "Bin or resample turns each photo frame into a smaller Bayer frame before it is stored " +
+                    "and merged (a 200 MP frame becomes 50 MP, or " +
                     (if (layout.photoBlock == 4) "25 MP" else "22 MP") +
-                    ") before it is stored and merged: much faster merges, smaller files, JPEG available. " +
+                    "): much faster merges, smaller files, JPEG available. " +
                     (if (layout.photoBlock == 4) "4×4 frames are summed in 2×2 blocks."
                     else "Bayer frames are binned with grid-free, anti-aliased weights that keep colour detail; no sharpening."),
                 testTag = lensEditorTag("photo_output"),
@@ -352,12 +353,18 @@ internal fun SensorLayoutGroup(
     }
 }
 
-// The smaller size: Bayer frames bin 3x per side (22 MP from 200 MP), 4x4 frames resample to 25 MP.
+// Named by the reduction, not by a megapixel count: the output size depends on the stream (a 200 MP stream bins to
+// 50 or 22 MP, a 12 MP stream to 3 or 1.3 MP). Bayer frames bin 2x or 3x per side; 4x4 frames sum 2x2 blocks, or
+// resample to half those pixels.
 internal fun photoOutputLabel(output: String, photoBlock: Int): String = when (output) {
-    "reduced" -> "Reduced (50 MP)"
-    "reduced25" -> if (photoBlock == 4) "Reduced (25 MP)" else "Reduced (22 MP)"
+    "reduced" -> "Bin 2× (¼ of the pixels)"
+    "reduced25" -> if (photoBlock == 4) "Resample (⅛ of the pixels)" else "Bin 3× (⅑ of the pixels)"
     else -> "Full"
 }
+
+// The label without its pixel fraction, for the one-line lens summary.
+internal fun photoOutputShortLabel(output: String, photoBlock: Int): String =
+    photoOutputLabel(output, photoBlock).substringBefore(" (")
 
 internal fun remosaicQualityLabel(quality: String): String = when (quality) {
     "fast" -> "Fast"
