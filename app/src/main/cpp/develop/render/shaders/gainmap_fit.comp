@@ -18,15 +18,12 @@ layout(push_constant) uniform Params {
     float offsetSdr, offsetHdr;
 } p;
 shared uint localHistogram[766];
-// Remap passes: the sRGB decode table, copied once per workgroup instead of
-// three scratch-buffer gathers per texel.
-shared float localLinear[256];
 const vec3 lumaWeights = vec3(.2126, .7152, .0722);
 
 ivec2 texelCoord(uint i) { return ivec2(i % p.width, i / p.width); }
 vec3 baseLinear(ivec2 xy) {
     uvec3 c = uvec3(round(imageLoad(baseImage, xy).rgb * 255.0));
-    return vec3(localLinear[c.r], localLinear[c.g], localLinear[c.b]);
+    return vec3(linearSrgb[c.r], linearSrgb[c.g], linearSrgb[c.b]);
 }
 
 float highlightBlend(vec3 base) { return smoothstep(.75, .95, max(base.r, max(base.g, base.b))); }
@@ -139,9 +136,9 @@ void main() {
     else if (pass == 3)
         prepareRequantization(gl_LocalInvocationIndex);
     else {
-        // 32x4 texel tiles.
-        for (uint k = gl_LocalInvocationIndex; k < 256u; k += 128u) localLinear[k] = linearSrgb[k];
-        barrier();
+        // 32x4 texel tiles. The sRGB decode table stays in its buffer: a
+        // per-workgroup shared copy made both remap passes ~3.5x slower on
+        // Adreno 840 (98k groups each paying 256 loads and a barrier).
         uint lane = gl_LocalInvocationIndex;
         ivec2 xy = ivec2(gl_WorkGroupID.x * 32u + lane % 32u, gl_WorkGroupID.y * 4u + lane / 32u);
         if (uint(xy.x) < p.width && uint(xy.y) < p.count / p.width) remapPixel(xy);
