@@ -51,7 +51,7 @@ import com.rawr.camera.ui.controls.whiteBalanceChoices
 import com.rawr.camera.ui.verticalSwipe
 
 @Composable
-private fun PanelShell(
+internal fun PanelShell(
     title: String,
     tag: String,
     onClose: () -> Unit,

@@ -47,11 +47,11 @@ import kotlin.math.roundToInt
 import com.rawr.camera.model.ControlSlot
 import com.rawr.camera.model.DrawerEdge
 import com.rawr.camera.model.DrawerPage
-import com.rawr.camera.ui.controls.ArrangementPanel
 import com.rawr.camera.ui.controls.ControlTray
 import com.rawr.camera.ui.controls.ElementContext
 import com.rawr.camera.ui.controls.SlotEditing
 import com.rawr.camera.ui.drawers.CaptureDrawer
+import com.rawr.camera.ui.drawers.CustomizeDrawer
 import com.rawr.camera.ui.drawers.DrawerContext
 import com.rawr.camera.ui.drawers.LookPageHeight
 import com.rawr.camera.ui.controls.ControlTrayHeight
@@ -289,16 +289,20 @@ internal fun PhysicalCaptureLayout(
                         )
                     }
                 }
-                if (editing) {
-                    ArrangementPanel(
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = editing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    enter = slideInVertically(tween(220)) { -it },
+                    exit = slideOutVertically(tween(220)) { -it }
+                ) {
+                    CustomizeDrawer(
                         mode = state.captureMode,
                         arrangement = arrangement,
                         selectedSlot = editSlotId?.let(ControlSlot::fromId),
                         onChange = { onQuickEvent(CaptureQuickEvent.SetArrangement(it)) },
                         onDeselect = { editSlotId = null },
                         onDone = { editing = false },
-                        maxHeight = photoFrame.height - 20.dp,
-                        modifier = Modifier.align(Alignment.TopCenter).padding(10.dp).widthIn(max = 420.dp).fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().heightIn(max = minOf(maxDrawerHeight, photoFrame.height))
                     )
                 }
                 if (topOpen || drawerShift > 0) {

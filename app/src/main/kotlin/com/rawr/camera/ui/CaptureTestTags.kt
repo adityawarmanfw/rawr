@@ -63,7 +63,8 @@ object CaptureTestTags {
     /** Every placeable element, wherever it sits. */
     fun element(element: CaptureElement): String = "capture_element_${element.id}"
     fun editSlot(slot: com.rawr.camera.model.ControlSlot): String = "capture_edit_slot_${slot.id}"
-    fun editChoice(element: CaptureElement?): String = "capture_edit_choice_${element?.id ?: "empty"}"
+    fun choiceId(element: CaptureElement?): String = "choice_${element?.id ?: "empty"}"
+    fun editChoice(element: CaptureElement?): String = panelItem(choiceId(element))
     fun drawerPage(page: com.rawr.camera.model.DrawerPage): String = "capture_drawer_page_${page.id}"
     const val EDIT_PANEL = "capture_edit_panel"
     const val EDIT_DONE = "capture_edit_done"
