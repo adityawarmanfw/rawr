@@ -38,19 +38,19 @@ enum class CaptureElement(val id: String, val label: String, val photo: Boolean 
 }
 
 /**
- * The assignable places on the capture screen. The camera row flanks the lens rail; the plate holds up to two
- * buttons on each side of the shutter, top to bottom.
+ * The assignable places on the capture screen. The camera row flanks the lens rail; the shutter cluster holds up
+ * to two buttons on each side of the shutter, top to bottom.
  */
 enum class ControlSlot(val id: String, val label: String) {
     CameraRowStart("camera_row_start", "Left of the lenses"),
     CameraRowEnd("camera_row_end", "Right of the lenses"),
-    PlateLeftTop("plate_left_top", "Shutter, upper left"),
-    PlateLeftBottom("plate_left_bottom", "Shutter, lower left"),
-    PlateRightTop("plate_right_top", "Shutter, upper right"),
-    PlateRightBottom("plate_right_bottom", "Shutter, lower right");
+    ShutterLeftTop("shutter_left_top", "Shutter, upper left"),
+    ShutterLeftBottom("shutter_left_bottom", "Shutter, lower left"),
+    ShutterRightTop("shutter_right_top", "Shutter, upper right"),
+    ShutterRightBottom("shutter_right_bottom", "Shutter, lower right");
 
     companion object {
-        val Plate = listOf(PlateLeftTop, PlateLeftBottom, PlateRightTop, PlateRightBottom)
+        val ShutterCluster = listOf(ShutterLeftTop, ShutterLeftBottom, ShutterRightTop, ShutterRightBottom)
         fun fromId(id: String): ControlSlot? = entries.firstOrNull { it.id == id }
     }
 }
@@ -135,18 +135,18 @@ data class ControlArrangement(
         val DefaultPhoto = mapOf(
             ControlSlot.CameraRowStart to CaptureElement.WhiteBalance,
             ControlSlot.CameraRowEnd to CaptureElement.Focus,
-            ControlSlot.PlateLeftTop to CaptureElement.ExposureMode,
-            ControlSlot.PlateLeftBottom to CaptureElement.ViewfinderStrip,
-            ControlSlot.PlateRightTop to CaptureElement.Multiframe,
-            ControlSlot.PlateRightBottom to CaptureElement.FilmSim
+            ControlSlot.ShutterLeftTop to CaptureElement.ExposureMode,
+            ControlSlot.ShutterLeftBottom to CaptureElement.ViewfinderStrip,
+            ControlSlot.ShutterRightTop to CaptureElement.Multiframe,
+            ControlSlot.ShutterRightBottom to CaptureElement.FilmSim
         )
         val DefaultVideo = mapOf(
             ControlSlot.CameraRowStart to CaptureElement.WhiteBalance,
             ControlSlot.CameraRowEnd to CaptureElement.Focus,
-            ControlSlot.PlateLeftTop to CaptureElement.ExposureMode,
-            ControlSlot.PlateLeftBottom to CaptureElement.ViewfinderStrip,
-            ControlSlot.PlateRightTop to CaptureElement.VideoResolution,
-            ControlSlot.PlateRightBottom to CaptureElement.VideoFps
+            ControlSlot.ShutterLeftTop to CaptureElement.ExposureMode,
+            ControlSlot.ShutterLeftBottom to CaptureElement.ViewfinderStrip,
+            ControlSlot.ShutterRightTop to CaptureElement.VideoResolution,
+            ControlSlot.ShutterRightBottom to CaptureElement.VideoFps
         )
         val DefaultTopDrawer = listOf(DrawerPage.Exposure, DrawerPage.Image, DrawerPage.Tools)
         val DefaultBottomDrawer = listOf(DrawerPage.Look)

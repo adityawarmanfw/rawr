@@ -29,38 +29,38 @@ import com.rawr.camera.ui.LabelColor
 import com.rawr.camera.ui.TileColor
 
 internal val CameraRowHeight = 48.dp
-internal val PlateActionHeight = 46.dp
-private val PlateRowGap = 8.dp
-private val PlateHeight = PlateActionHeight * 2 + PlateRowGap
-/** Room above and below the buttons so the plate's corners frame the labels instead of running along them. */
-private val PlateBleed = 6.dp
-private val PlateBoxHeight = PlateHeight + PlateBleed * 2
+internal val ClusterSlotHeight = 46.dp
+private val ClusterRowGap = 8.dp
+private val ClusterHeight = ClusterSlotHeight * 2 + ClusterRowGap
+/** Room above and below the buttons so the cluster's corners frame the labels instead of running along them. */
+private val ClusterBleed = 6.dp
+private val ClusterBoxHeight = ClusterHeight + ClusterBleed * 2
 private val FooterHeight = 48.dp
 private val FooterOverlap = 12.dp
-private val PlateSide = 54.dp
+private val SideColumnWidth = 54.dp
 internal val ShutterDiameter = 72.dp
 internal val ShutterTouchSize = 80.dp
 private val ModeButtonWidth = 48.dp
 private val ModeButtonGap = 10.dp
-/** The plate hugs the shutter: a fixed slot per side and a centre just wider than the shutter's touch area. */
-private val PlateSlot = 60.dp
-private val PlateCenter = 90.dp
-/** Horizontal clearance between a slot's label and the plate's edge. */
-private val PlateMargin = 16.dp
-private val PlateWidth = PlateSlot * 2 + PlateCenter + PlateMargin * 2
+/** The shutter cluster hugs the shutter: a fixed slot per side and a centre just wider than the shutter's touch area. */
+private val ClusterSlotWidth = 60.dp
+private val ClusterCenter = 90.dp
+/** Horizontal clearance between a slot's label and the cluster's edge. */
+private val ClusterMargin = 16.dp
+private val ClusterWidth = ClusterSlotWidth * 2 + ClusterCenter + ClusterMargin * 2
 internal val PreviewLabelMuted = Color(0xFFD1D3D4)
 internal val UtilitySize = 34.dp
 internal val UtilityCorner = 9.dp
 internal val UtilityShape = RoundedCornerShape(UtilityCorner)
-internal val ControlTrayHeight = CameraRowHeight + CaptureDimens.ExposureControlHeight + PlateBoxHeight + FooterHeight - FooterOverlap
+internal val ControlTrayHeight = CameraRowHeight + CaptureDimens.ExposureControlHeight + ClusterBoxHeight + FooterHeight - FooterOverlap
 internal enum class RulerPanel { Exposure, Focus, WhiteBalance }
 
 /** Present while the user is rearranging the slots: which slot is picked, and how to pick one. */
 internal class SlotEditing(val selected: ControlSlot?, val onSelect: (ControlSlot) -> Unit)
 
 /**
- * The controls below the viewfinder: the camera row (two slots around the lens rail), the ruler row, the plate
- * (two slots on each side of the shutter) and the footer (gallery, Photo/Video, drawer chevrons). What sits in
+ * The controls below the viewfinder: the camera row (two slots around the lens rail), the ruler row, the shutter
+ * cluster (two slots on each side of the shutter) and the footer (gallery, Photo/Video, drawer chevrons). What sits in
  * each slot comes from the user's [com.rawr.camera.model.ControlArrangement].
  */
 @Composable
@@ -153,7 +153,7 @@ internal fun ControlTray(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (rulers != RulerPanel.Exposure) {
-                Box(Modifier.width(PlateSide), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(SideColumnWidth), contentAlignment = Alignment.Center) {
                     CaptureButton(
                         tag = CaptureTestTags.panelItem("exposure_rulers"),
                         description = "Return to exposure sliders",
@@ -176,29 +176,29 @@ internal fun ControlTray(
             }
         }
 
-        Box(Modifier.fillMaxWidth().height(PlateBoxHeight + FooterHeight - FooterOverlap)) {
-            val left = listOf(ControlSlot.PlateLeftTop, ControlSlot.PlateLeftBottom)
-            val right = listOf(ControlSlot.PlateRightTop, ControlSlot.PlateRightBottom)
+        Box(Modifier.fillMaxWidth().height(ClusterBoxHeight + FooterHeight - FooterOverlap)) {
+            val left = listOf(ControlSlot.ShutterLeftTop, ControlSlot.ShutterLeftBottom)
+            val right = listOf(ControlSlot.ShutterRightTop, ControlSlot.ShutterRightBottom)
             // Editing shows every slot, filled or not; otherwise a side with one element centres it.
             val shownLeft = if (editing != null) left else left.filter { it in slots }
             val shownRight = if (editing != null) right else right.filter { it in slots }
             Box(
-                Modifier.fillMaxWidth().height(PlateBoxHeight)
-                    // A long press on the plate itself, between and around its buttons, starts rearranging.
+                Modifier.fillMaxWidth().height(ClusterBoxHeight)
+                    // A long press on the cluster itself, between and around its buttons, starts rearranging.
                     .then(if (editing == null) Modifier.pointerInput(Unit) {
                         detectTapGestures(onLongPress = { onStartEditing() })
                     } else Modifier)
             ) {
-                PlateDividers(shownLeft.size, shownRight.size)
+                ClusterDividers(shownLeft.size, shownRight.size)
                 Row(
-                    Modifier.align(Alignment.Center).fillMaxHeight().width(PlateWidth - PlateMargin * 2),
+                    Modifier.align(Alignment.Center).fillMaxHeight().width(ClusterWidth - ClusterMargin * 2),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val actionModifier = Modifier.fillMaxWidth().height(PlateActionHeight)
-                    Column(Modifier.width(PlateSlot), verticalArrangement = Arrangement.spacedBy(PlateRowGap)) {
+                    val actionModifier = Modifier.fillMaxWidth().height(ClusterSlotHeight)
+                    Column(Modifier.width(ClusterSlotWidth), verticalArrangement = Arrangement.spacedBy(ClusterRowGap)) {
                         shownLeft.forEach { Slot(it, actionModifier) }
                     }
-                    Box(Modifier.width(PlateCenter), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(ClusterCenter), contentAlignment = Alignment.Center) {
                         Box(if (editing != null) Modifier.alpha(.3f) else Modifier) {
                             if (photo) {
                                 Shutter(dispatch, Modifier, state.selfTimerRemainingMs != null, state.longExposure)
@@ -212,13 +212,13 @@ internal fun ControlTray(
                         // No captures while rearranging.
                         if (editing != null) Box(Modifier.size(ShutterTouchSize).pointerInput(Unit) { detectTapGestures { } })
                     }
-                    Column(Modifier.width(PlateSlot), verticalArrangement = Arrangement.spacedBy(PlateRowGap)) {
+                    Column(Modifier.width(ClusterSlotWidth), verticalArrangement = Arrangement.spacedBy(ClusterRowGap)) {
                         shownRight.forEach { Slot(it, actionModifier) }
                     }
                 }
             }
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(FooterHeight)) {
-                Box(Modifier.align(Alignment.CenterStart).width(PlateSide), contentAlignment = Alignment.Center) {
+                Box(Modifier.align(Alignment.CenterStart).width(SideColumnWidth), contentAlignment = Alignment.Center) {
                     Thumbnail(
                         state, latestImageUri, onOpenLatestImage, Modifier,
                         onLongClick = onOpenRenderer,
@@ -286,15 +286,15 @@ private fun DrawerChevron(tag: String, description: String, up: Boolean, enabled
 
 /** The faded divider between the rows of a two-button side; an active action glows its own label instead. */
 @Composable
-private fun PlateDividers(left: Int, right: Int) {
-    Canvas(Modifier.fillMaxSize()) { drawPlateDividers(left, right) }
+private fun ClusterDividers(left: Int, right: Int) {
+    Canvas(Modifier.fillMaxSize()) { drawClusterDividers(left, right) }
 }
 
-internal fun DrawScope.drawPlateDividers(left: Int, right: Int) {
-    val start = size.width / 2f - PlateWidth.toPx() / 2f
-    val end = size.width / 2f + PlateWidth.toPx() / 2f
-    val centerLeft = size.width / 2f - PlateCenter.toPx() / 2f
-    val centerRight = size.width / 2f + PlateCenter.toPx() / 2f
+internal fun DrawScope.drawClusterDividers(left: Int, right: Int) {
+    val start = size.width / 2f - ClusterWidth.toPx() / 2f
+    val end = size.width / 2f + ClusterWidth.toPx() / 2f
+    val centerLeft = size.width / 2f - ClusterCenter.toPx() / 2f
+    val centerRight = size.width / 2f + ClusterCenter.toPx() / 2f
     val midY = size.height / 2f
     val dividerInset = 8.dp.toPx()
     fun divider(from: Float, to: Float) {
@@ -305,6 +305,6 @@ internal fun DrawScope.drawPlateDividers(left: Int, right: Int) {
         )
         drawLine(line, Offset(from, midY), Offset(to, midY), .8.dp.toPx())
     }
-    if (left == 2) divider(start + PlateMargin.toPx() + dividerInset, centerLeft - dividerInset / 2f)
-    if (right == 2) divider(centerRight + dividerInset / 2f, end - PlateMargin.toPx() - dividerInset)
+    if (left == 2) divider(start + ClusterMargin.toPx() + dividerInset, centerLeft - dividerInset / 2f)
+    if (right == 2) divider(centerRight + dividerInset / 2f, end - ClusterMargin.toPx() - dividerInset)
 }

@@ -15,17 +15,17 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
 
 /**
- * Shared look of the control plate and its ruler rails. The plate has no body fill, outline or corner
- * accents; an active button is shown by glowing its own label or icon ([PlateGlowBox]), and an active ruler by a thin
+ * Shared look of the shutter cluster and the ruler rails. The cluster has no body fill, outline or corner
+ * accents; an active button is shown by glowing its own label or icon ([GlowBox]), and an active ruler by a thin
  * glowing line along its bottom edge ([drawRulerGlowLine]).
  */
-internal val PlateAccent = Color(0xFFEA5A43)
+internal val GlowAccent = Color(0xFFEA5A43)
 
 /**
  * Thin glowing line along the bottom edge of a ruler rail, faded out towards both ends. [glow] (0..1) scales it
  * so it can animate in and out; a couple of wider, fainter strokes under the core stand in for a blur.
  */
-internal fun DrawScope.drawRulerGlowLine(glow: Float, color: Color = PlateAccent) {
+internal fun DrawScope.drawRulerGlowLine(glow: Float, color: Color = GlowAccent) {
     if (glow <= .01f) return
     val core = 1.dp.toPx()
     val y = size.height - core
@@ -44,16 +44,16 @@ internal fun DrawScope.drawRulerGlowLine(glow: Float, color: Color = PlateAccent
 }
 
 /**
- * Lights up an active plate button's own label or icon: a blurred accent-coloured copy of [content] glows behind the
+ * Lights up an active cluster button's own label or icon: a blurred accent-coloured copy of [content] glows behind the
  * crisp one. [content] is called with the tint for the glow copy and null for the crisp copy.
  */
 @Composable
-internal fun PlateGlowBox(active: Boolean, content: @Composable (tint: Color?) -> Unit) {
+internal fun GlowBox(active: Boolean, content: @Composable (tint: Color?) -> Unit) {
     Box(contentAlignment = Alignment.Center) {
         if (active) {
-            Box(Modifier.blur(12.dp, BlurredEdgeTreatment.Unbounded)) { content(PlateAccent) }
-            Box(Modifier.blur(5.dp, BlurredEdgeTreatment.Unbounded)) { content(PlateAccent) }
-            Box(Modifier.blur(2.dp, BlurredEdgeTreatment.Unbounded).alpha(.9f)) { content(PlateAccent) }
+            Box(Modifier.blur(12.dp, BlurredEdgeTreatment.Unbounded)) { content(GlowAccent) }
+            Box(Modifier.blur(5.dp, BlurredEdgeTreatment.Unbounded)) { content(GlowAccent) }
+            Box(Modifier.blur(2.dp, BlurredEdgeTreatment.Unbounded).alpha(.9f)) { content(GlowAccent) }
         }
         content(null)
     }

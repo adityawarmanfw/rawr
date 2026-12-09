@@ -64,20 +64,20 @@ import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.LongExposureUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.rawr.camera.ui.CaptureActionKey
+import com.rawr.camera.ui.ToggleKey
 import com.rawr.camera.ui.CaptureColors
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.LocalCaptureHaptics
 import com.rawr.camera.ui.captureCombinedClickable
 
 @Composable
-internal fun MultiframeAction(
+internal fun MultiframeToggle(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
     onOpenSettings: () -> Unit,
     modifier: Modifier
 ) {
-    CaptureActionKey(
+    ToggleKey(
         icon = null,
         label = when (state.multiframeAlgorithm) {
             com.rawr.camera.settings.model.MultiframeMergeAlgorithm.HdrPlusQuality -> "HDR+ Q"
@@ -98,13 +98,13 @@ internal fun MultiframeAction(
 }
 
 @Composable
-internal fun FilmSimAction(
+internal fun FilmSimToggle(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
     onOpenSettings: () -> Unit,
     modifier: Modifier
 ) {
-    CaptureActionKey(
+    ToggleKey(
         icon = null,
         label = "FILM",
         active = state.filmSimEnabled,
@@ -309,7 +309,7 @@ internal fun Thumbnail(
                 .fillMaxSize()
                 .testTag(CaptureTestTags.THUMBNAIL)
                 .clip(shape)
-                .background(CaptureColors.ActionKey, shape)
+                .background(CaptureColors.KeyFill, shape)
                 .border(width = borderWidth, color = borderColor, shape = shape)
                 .captureCombinedClickable(shape = shape, enabled = enabled, onClick = { if (imageUri != null) onClick() }, onLongClickLabel = "Open Renderer", onLongClick = onLongClick)
                 .semantics {

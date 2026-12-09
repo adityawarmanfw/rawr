@@ -130,7 +130,7 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
             ) {
                 CaptureText(
                     current.shortLabel, Color.White, state.orientation, overPreview = context.overPreview,
-                    glow = if (current != ExposureMode.Auto) PlateAccent else null
+                    glow = if (current != ExposureMode.Auto) GlowAccent else null
                 )
             }
         }
@@ -145,8 +145,8 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
                 onClick = context.onToggleViewfinderControls
             ) {
                 val icon = Modifier.uprightInLandscape(state.orientation)
-                PlateGlowBox(on) { glowTint ->
-                    val tint = glowTint ?: if (on) PlateAccent else context.mutedLabel
+                GlowBox(on) { glowTint ->
+                    val tint = glowTint ?: if (on) GlowAccent else context.mutedLabel
                     if (context.overPreview && glowTint == null) {
                         ContrastIcon(Icons.Outlined.Tune, tint, 21.dp, icon)
                     } else {
@@ -228,8 +228,8 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
                 )
             }
         }
-        CaptureElement.Multiframe -> MultiframeAction(state, dispatch, context.onOpenMultiframeSettings, modifier)
-        CaptureElement.FilmSim -> FilmSimAction(state, dispatch, context.onOpenFilmSimSettings, modifier)
+        CaptureElement.Multiframe -> MultiframeToggle(state, dispatch, context.onOpenMultiframeSettings, modifier)
+        CaptureElement.FilmSim -> FilmSimToggle(state, dispatch, context.onOpenFilmSimSettings, modifier)
         CaptureElement.VideoResolution -> {
             val resolution = state.videoResolution.label
             CaptureButton(
@@ -399,7 +399,7 @@ internal fun ElementLabel(context: ElementContext, caption: String, value: Strin
             value,
             when {
                 !enabled -> context.mutedLabel.copy(alpha = .5f)
-                active -> PlateAccent
+                active -> GlowAccent
                 else -> LabelColor
             },
             size = 12, overPreview = context.overPreview, emphasized = active
@@ -420,7 +420,7 @@ private fun IconElement(
 ) {
     CaptureButton(tag = tag, description = description, modifier = modifier, enabled = enabled, onClick = onClick) {
         val iconModifier = Modifier.uprightInLandscape(context.state.orientation)
-        val tint = if (active) PlateAccent else context.mutedLabel
+        val tint = if (active) GlowAccent else context.mutedLabel
         if (context.overPreview) ContrastIcon(icon, tint, 21.dp, iconModifier)
         else Icon(icon, null, iconModifier.size(21.dp), tint = tint)
     }

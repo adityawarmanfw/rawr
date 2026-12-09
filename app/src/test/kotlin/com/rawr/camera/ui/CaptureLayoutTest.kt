@@ -594,9 +594,9 @@ class CaptureLayoutTest {
     @Test fun slotsShowWhatTheArrangementPutsThereAndEmptySidesCollapse() {
         quickState = quickState.copy(
             arrangement = ControlArrangement.Default
-                .assign(CaptureMode.Photo, ControlSlot.PlateLeftTop, CaptureElement.Grid)
-                .assign(CaptureMode.Photo, ControlSlot.PlateRightTop, null)
-                .assign(CaptureMode.Photo, ControlSlot.PlateRightBottom, null)
+                .assign(CaptureMode.Photo, ControlSlot.ShutterLeftTop, CaptureElement.Grid)
+                .assign(CaptureMode.Photo, ControlSlot.ShutterRightTop, null)
+                .assign(CaptureMode.Photo, ControlSlot.ShutterRightBottom, null)
                 .assign(CaptureMode.Photo, ControlSlot.CameraRowEnd, null)
         )
         showCapture()
@@ -626,15 +626,15 @@ class CaptureLayoutTest {
         compose.onNodeWithTag(CaptureTestTags.SHUTTER).performClick()
         assertTrue(controller.state.value.pendingCaptures.isEmpty())
 
-        compose.onNodeWithTag(CaptureTestTags.editSlot(ControlSlot.PlateRightBottom)).performClick()
+        compose.onNodeWithTag(CaptureTestTags.editSlot(ControlSlot.ShutterRightBottom)).performClick()
         compose.onNodeWithTag(CaptureTestTags.editChoice(CaptureElement.Highlights)).performScrollTo().performClick()
-        assertEquals(CaptureElement.Highlights, quickState.arrangement.element(CaptureMode.Photo, ControlSlot.PlateRightBottom))
+        assertEquals(CaptureElement.Highlights, quickState.arrangement.element(CaptureMode.Photo, ControlSlot.ShutterRightBottom))
         // Picking an element that sits elsewhere swaps the two slots.
         compose.onNodeWithTag(CaptureTestTags.editChoice(CaptureElement.ExposureMode)).performScrollTo().performClick()
-        assertEquals(CaptureElement.ExposureMode, quickState.arrangement.element(CaptureMode.Photo, ControlSlot.PlateRightBottom))
-        assertEquals(CaptureElement.Highlights, quickState.arrangement.element(CaptureMode.Photo, ControlSlot.PlateLeftTop))
+        assertEquals(CaptureElement.ExposureMode, quickState.arrangement.element(CaptureMode.Photo, ControlSlot.ShutterRightBottom))
+        assertEquals(CaptureElement.Highlights, quickState.arrangement.element(CaptureMode.Photo, ControlSlot.ShutterLeftTop))
         compose.onNodeWithTag(CaptureTestTags.editChoice(null)).performScrollTo().performClick()
-        assertEquals(null, quickState.arrangement.element(CaptureMode.Photo, ControlSlot.PlateRightBottom))
+        assertEquals(null, quickState.arrangement.element(CaptureMode.Photo, ControlSlot.ShutterRightBottom))
 
         compose.onNodeWithTag(CaptureTestTags.EDIT_DONE).performClick()
         compose.onNodeWithTag(CaptureTestTags.EDIT_PANEL).assertDoesNotExist()
@@ -673,7 +673,7 @@ class CaptureLayoutTest {
 
     @Test fun holdingASettingElementOpensItsDrawerPage() {
         quickState = quickState.copy(
-            arrangement = ControlArrangement.Default.assign(CaptureMode.Photo, ControlSlot.PlateRightTop, CaptureElement.DynamicRange)
+            arrangement = ControlArrangement.Default.assign(CaptureMode.Photo, ControlSlot.ShutterRightTop, CaptureElement.DynamicRange)
         )
         showCapture()
         val dr = compose.onNodeWithTag(CaptureTestTags.element(CaptureElement.DynamicRange))

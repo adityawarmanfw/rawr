@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rawr.camera.architecture.*
 import com.rawr.camera.model.*
-import com.rawr.camera.ui.controls.PlateGlowBox
+import com.rawr.camera.ui.controls.GlowBox
 
 internal val PanelColor = Color(0xFF0D0F10)
 
@@ -110,7 +110,7 @@ internal fun CaptureText(
     emphasized: Boolean = false,
     glow: Color? = null
 ) {
-    PlateGlowBox(glow != null) { tint ->
+    GlowBox(glow != null) { tint ->
         Text(
             label.uppercase(), modifier.uprightInLandscape(orientation),
             style = CaptureLabelStyle.copy(

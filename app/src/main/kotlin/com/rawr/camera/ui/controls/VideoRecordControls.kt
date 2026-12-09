@@ -68,7 +68,7 @@ internal fun VideoRecordButton(
     ) {
         val dim = if (state.busy) .35f else 1f
         Box(Modifier.graphicsLayer { alpha = dim }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(visualDiameter).background(CaptureColors.ActionKey, CircleShape))
+            Box(Modifier.size(visualDiameter).background(CaptureColors.KeyFill, CircleShape))
             ShutterRingGlyph(visualDiameter, tint = if (state.recording) ShutterRed else null)
             if (state.recording) {
                 Box(

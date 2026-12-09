@@ -34,8 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rawr.camera.ui.controls.PlateAccent
-import com.rawr.camera.ui.controls.PlateGlowBox
+import com.rawr.camera.ui.controls.GlowAccent
+import com.rawr.camera.ui.controls.GlowBox
 
 /** Dark drop shadow keeps viewfinder glyphs legible on bright and dark scenes alike. */
 private val ViewfinderGlyphShadow =
@@ -128,7 +128,7 @@ internal fun ParamShell(
 }
 
 @Composable
-internal fun CaptureActionKey(
+internal fun ToggleKey(
     icon: ImageVector?,
     label: String,
     active: Boolean,
@@ -141,7 +141,7 @@ internal fun CaptureActionKey(
 ) {
     val haptics = LocalCaptureHaptics.current
     val contentColor = if (icon == null) {
-        if (active) PlateAccent else Color.White.copy(alpha = .66f)
+        if (active) GlowAccent else Color.White.copy(alpha = .66f)
     } else {
         if (active) CaptureColors.Accent else Color.White.copy(alpha = .55f)
     }
@@ -178,7 +178,7 @@ internal fun CaptureActionKey(
         contentAlignment = Alignment.Center
     ) {
         if (icon == null) {
-            PlateGlowBox(active) { tint ->
+            GlowBox(active) { tint ->
                 Text(
                     label,
                     color = tint ?: contentColor,
