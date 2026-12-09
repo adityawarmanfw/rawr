@@ -18,6 +18,7 @@
 #include <film_scanner.h>
 #include <gainmap.h>
 #include <gainmap_blur.h>
+#include <gainmap_plain.h>
 #include <tonemap.h>
 
 #include <algorithm>
@@ -147,6 +148,8 @@ void RenderResources::createPixels(const RenderedStillContext& rendered) {
             gci.context.device = device_;
             gci.shaderSpirv = reinterpret_cast<const uint32_t*>(gainmap_spv);
             gci.shaderSpirvBytes = gainmap_spv_size;
+            gci.plainShaderSpirv = reinterpret_cast<const uint32_t*>(gainmap_plain_spv);
+            gci.plainShaderSpirvBytes = gainmap_plain_spv_size;
             gci.blurShaderSpirv = reinterpret_cast<const uint32_t*>(gainmap_blur_spv);
             gci.blurShaderSpirvBytes = gainmap_blur_spv_size;
             gci.maxFramesInFlight = 1;
