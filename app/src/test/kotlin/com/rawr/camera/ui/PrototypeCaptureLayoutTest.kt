@@ -8,12 +8,10 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.dp
-import com.rawr.camera.architecture.SetCaptureLayout
 import com.rawr.camera.architecture.CaptureQuickEvent
 import com.rawr.camera.architecture.ToggleScope
 import com.rawr.camera.fixtures.CaptureFixtures
 import com.rawr.camera.fixtures.InMemoryCaptureScreenController
-import com.rawr.camera.model.CaptureControlLayout
 import com.rawr.camera.model.ExposureMode
 import com.rawr.camera.model.FocusMode
 import com.rawr.camera.model.HighlightQuickMode
@@ -70,7 +68,6 @@ class PrototypeCaptureLayoutTest {
     @After fun tearDown() = controller.close()
 
     private fun showPrototype() {
-        controller.dispatch(SetCaptureLayout(CaptureControlLayout.Prototype))
         compose.setContent {
             val state by controller.state.collectAsState()
             CaptureTheme {
@@ -586,45 +583,5 @@ class PrototypeCaptureLayoutTest {
         toggle.performClick()
         controls.assertDoesNotExist()
         waveform.assertIsDisplayed()
-
-        val monitor = compose.onNodeWithTag(CaptureTestTags.EXPOSURE_MONITOR)
-        for (layout in listOf(CaptureControlLayout.Classic, CaptureControlLayout.Compact)) {
-            compose.runOnIdle { controller.dispatch(SetCaptureLayout(layout)) }
-            val viewfinder = compose.onNodeWithTag(CaptureTestTags.VIEWFINDER)
-            assertTrue(monitor.fetchSemanticsNode().boundsInRoot.bottom <= viewfinder.fetchSemanticsNode().boundsInRoot.top)
-            toggle.assertDoesNotExist()
-        }
-    }
-
-    @Test fun compactKeepsItsOriginalShutterRowAcrossPhotoAndVideo() {
-        showPrototype()
-        val shutter = compose.onNodeWithTag(CaptureTestTags.SHUTTER)
-        shutter.assertWidthIsEqualTo(80.dp)
-
-        compose.runOnIdle { controller.dispatch(SetCaptureLayout(CaptureControlLayout.Compact)) }
-        shutter.assertWidthIsEqualTo(70.dp).assertHeightIsEqualTo(70.dp)
-        val center = shutter.fetchSemanticsNode().boundsInRoot.center
-        val gallery = compose.onNodeWithTag(CaptureTestTags.THUMBNAIL)
-        gallery.assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
-        val galleryCenter = gallery.fetchSemanticsNode().boundsInRoot.center
-        val multiframe = compose.onNodeWithTag(CaptureTestTags.COMPACT_MULTIFRAME).fetchSemanticsNode().boundsInRoot.center
-        val film = compose.onNodeWithTag(CaptureTestTags.COMPACT_FILMSIM).fetchSemanticsNode().boundsInRoot.center
-        val video = compose.onNodeWithTag(CaptureTestTags.captureMode("Video"))
-        assertTrue(galleryCenter.x < center.x && center.x < multiframe.x && multiframe.x < film.x)
-        assertEquals(center.y, galleryCenter.y, 1f)
-        assertEquals(center.y, multiframe.y, 1f)
-        assertEquals(center.y, film.y, 1f)
-        assertTrue(video.fetchSemanticsNode().boundsInRoot.top >= shutter.fetchSemanticsNode().boundsInRoot.bottom)
-        compose.onNodeWithTag(CaptureTestTags.PROTOTYPE_LENS_RAIL).assertDoesNotExist()
-        compose.onNodeWithTag(CaptureTestTags.lens("D35")).assertExists()
-
-        video.performClick()
-        val record = compose.onNodeWithTag(CaptureTestTags.VIDEO_RECORD)
-        record.assertWidthIsEqualTo(70.dp).assertHeightIsEqualTo(70.dp)
-        assertEquals(center, record.fetchSemanticsNode().boundsInRoot.center)
-        gallery.assertDoesNotExist()
-        compose.onNodeWithTag(CaptureTestTags.TOPBAR_VIDEO_RESOLUTION).assertIsDisplayed()
-        compose.onNodeWithTag(CaptureTestTags.TOPBAR_VIDEO_FPS).assertIsDisplayed()
-        compose.onNodeWithTag(CaptureTestTags.VIDEO_TIMING_MONITOR).assertIsDisplayed()
     }
 }

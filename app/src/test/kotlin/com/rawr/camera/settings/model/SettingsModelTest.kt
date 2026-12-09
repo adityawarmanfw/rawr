@@ -1,7 +1,6 @@
 package com.rawr.camera.settings.model
 
 import com.rawr.camera.model.ControlSurfaceStyle
-import com.rawr.camera.model.CaptureControlLayout
 import com.rawr.camera.model.GridMode
 import com.rawr.camera.model.OverlayMode
 import com.rawr.camera.model.ScopeType
@@ -91,7 +90,6 @@ class SettingsModelTest {
         assertEquals("fps.12", v.autoMinFpsId)
         assertFalse(v.aePriorityDisabled)
         // Display.
-        assertEquals(CaptureControlLayout.Compact, v.captureControlLayout)
         assertEquals(ControlSurfaceStyle.Basic, v.controlSurfaceStyle)
         assertEquals(GridMode.Thirds, v.gridMode)
         assertEquals(2, v.viewfinderDivisor)

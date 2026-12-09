@@ -26,7 +26,6 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import org.json.JSONObject
-import com.rawr.camera.model.CaptureControlLayout
 import com.rawr.camera.model.ControlSurfaceStyle
 import com.rawr.camera.model.ImageToneState
 import com.rawr.camera.model.OverlayMode
@@ -348,10 +347,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
                     // v26 -> v27: Compact layout + Basic surface become the
                     // default; existing installs move to the new defaults one-time.
                     26 -> {
-                        values.copy(
-                            controlSurfaceStyle = ControlSurfaceStyle.Basic,
-                            captureControlLayout = CaptureControlLayout.Compact
-                        )
+                        values.copy(controlSurfaceStyle = ControlSurfaceStyle.Basic)
                     }
 
                     // v27 -> v28: add profiled wavelet denoise toggle + raw
@@ -504,7 +500,6 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
             maxPostGainId = p[Keys.maxPostGainId] ?: d.maxPostGainId,
             autoMinFpsId = p[Keys.autoMinFpsId] ?: d.autoMinFpsId,
             controlSurfaceStyle = enumOrDefault(p[Keys.controlSurfaceStyle], d.controlSurfaceStyle),
-            captureControlLayout = enumOrDefault(p[Keys.captureControlLayout], d.captureControlLayout),
             jpegEnabled = p[Keys.jpegEnabled] ?: d.jpegEnabled,
             dngEnabled = (p[Keys.dngEnabled] ?: true) || p[Keys.jpegEnabled] == false,
             dngCompressionId =
@@ -714,7 +709,8 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         p[Keys.maxPostGainId] = v.maxPostGainId
         p[Keys.autoMinFpsId] = v.autoMinFpsId
         p[Keys.controlSurfaceStyle] = v.controlSurfaceStyle.name
-        p[Keys.captureControlLayout] = v.captureControlLayout.name
+        // The capture screen has one layout now; drop the old choice.
+        p.remove(Keys.captureControlLayout)
         p[Keys.jpegEnabled] = v.jpegEnabled
         p[Keys.dngEnabled] = v.dngEnabled || !v.jpegEnabled
         p[Keys.dngCompressionId] = v.dngCompressionId

@@ -38,19 +38,13 @@ internal fun VideoRecordButton(
     orientation: Orientation,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    countingDown: Boolean = false,
-    prototype: Boolean = false
+    countingDown: Boolean = false
 ) {
     val haptics = LocalCaptureHaptics.current
-    val visualDiameter = if (prototype) PrototypeShutterDiameter else CaptureDimens.ShutterOuter
-    val ring = when {
-        state.busy -> CaptureColors.Muted
-        prototype && state.recording -> ShutterRed
-        else -> CaptureColors.Danger
-    }
+    val visualDiameter = PrototypeShutterDiameter
     Box(
         modifier
-            .size(if (prototype) PrototypeShutterTouchSize else CaptureDimens.ShutterOuter)
+            .size(PrototypeShutterTouchSize)
             .testTag(CaptureTestTags.VIDEO_RECORD)
             .captureClickable(shape = CircleShape, enabled = !state.busy, onClick = {
                 haptics.capture()
@@ -66,33 +60,17 @@ internal fun VideoRecordButton(
             },
         contentAlignment = Alignment.Center
     ) {
-        if (prototype) {
-            val dim = if (state.busy) .35f else 1f
-            Box(Modifier.graphicsLayer { alpha = dim }, contentAlignment = Alignment.Center) {
-                Box(Modifier.size(visualDiameter).background(CaptureColors.ActionKey, CircleShape))
-                PrototypeShutterRing(visualDiameter, tint = if (state.recording) ShutterRed else null)
-                if (state.recording) {
-                    Box(
-                        Modifier.size(CaptureDimens.VideoStopInner)
-                            .background(ShutterRed, RoundedCornerShape(5.dp))
-                    )
-                } else {
-                    PrototypeRecordCore(visualDiameter - 12.dp)
-                }
-            }
-            return@Box
-        }
-        Box(
-            Modifier.size(visualDiameter).border(2.dp, ring, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
+        val dim = if (state.busy) .35f else 1f
+        Box(Modifier.graphicsLayer { alpha = dim }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(visualDiameter).background(CaptureColors.ActionKey, CircleShape))
+            PrototypeShutterRing(visualDiameter, tint = if (state.recording) ShutterRed else null)
             if (state.recording) {
                 Box(
                     Modifier.size(CaptureDimens.VideoStopInner)
-                        .background(Color.White, RoundedCornerShape(5.dp))
+                        .background(ShutterRed, RoundedCornerShape(5.dp))
                 )
             } else {
-                Box(Modifier.size(CaptureDimens.ShutterInner).background(ring, CircleShape))
+                PrototypeRecordCore(visualDiameter - 12.dp)
             }
         }
     }

@@ -15,7 +15,6 @@ data class RestoreCapturePreferences(
     val filmSimEnabled: Boolean,
     val experimentalMultiframeEnabled: Boolean = false,
     val multiframeAlgorithm: com.rawr.camera.settings.model.MultiframeMergeAlgorithm = com.rawr.camera.settings.model.MultiframeMergeAlgorithm.Rexture,
-    val captureLayout: CaptureControlLayout = CaptureControlLayout.Compact,
     val captureMode: CaptureMode = CaptureMode.Photo,
     val videoResolution: com.rawr.camera.video.VideoResolutionMode =
         com.rawr.camera.video.VideoResolutionMode.HD1080,
@@ -36,8 +35,6 @@ data object ToggleWhiteBalancePanel : PresentationCaptureAction
 data object CloseTopBarPanels : PresentationCaptureAction
 
 data class SetControlSurfaceStyle(val style: ControlSurfaceStyle) : PresentationCaptureAction
-
-data class SetCaptureLayout(val layout: CaptureControlLayout) : PresentationCaptureAction
 
 data class SetCaptureMode(val mode: CaptureMode) : PresentationCaptureAction
 

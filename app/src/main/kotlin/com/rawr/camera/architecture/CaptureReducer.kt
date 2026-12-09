@@ -18,7 +18,6 @@ object CaptureReducer {
                 filmSimEnabled = action.filmSimEnabled,
                 experimentalMultiframeEnabled = action.experimentalMultiframeEnabled,
                 multiframeAlgorithm = action.multiframeAlgorithm,
-                captureLayout = action.captureLayout,
                 captureMode = action.captureMode,
                 videoResolution = action.videoResolution,
                 videoFps = action.videoFps.coerceVideoFps(),
@@ -63,10 +62,6 @@ object CaptureReducer {
 
         is SetControlSurfaceStyle -> {
             state.copy(controlSurfaceStyle = action.style)
-        }
-
-        is SetCaptureLayout -> {
-            state.copy(captureLayout = action.layout)
         }
 
         is SetCaptureMode -> {

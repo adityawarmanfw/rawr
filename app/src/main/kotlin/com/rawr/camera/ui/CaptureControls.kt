@@ -71,156 +71,12 @@ import com.rawr.camera.architecture.SetCaptureMode
 import com.rawr.camera.architecture.ToggleFilmSim
 import com.rawr.camera.architecture.ToggleMultiframe
 import com.rawr.camera.architecture.TriggerCapture
-import com.rawr.camera.model.CaptureControlLayout
 import com.rawr.camera.model.CaptureMode
 import com.rawr.camera.model.CaptureSavePhase
 import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.LongExposureUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-@Composable
-internal fun CaptureControls(
-    state: CaptureUiState,
-    dispatch: CaptureDispatch,
-    modifier: Modifier,
-    latestImageUri: Uri? = null,
-    onOpenLatestImage: () -> Unit = {},
-    onOpenRenderer: () -> Unit = {},
-    onOpenFilmSimSettings: () -> Unit = {},
-    onOpenMultiframeSettings: () -> Unit = {},
-    onOpenLensSettings: (String) -> Unit = {},
-    dcp: com.rawr.camera.model.DcpQuickState? = null,
-    onSelectDcp: (String?) -> Unit = {},
-    videoControls: VideoControlState = VideoControlState(),
-    onToggleVideoRecording: () -> Unit = {},
-    /** Transparent background for floating over the 16:9 bleed (video overlay slot). */
-    overlay: Boolean = false
-) {
-    val isVideo = state.captureMode == CaptureMode.Video
-    // Lens switching and mode switching are disabled while a video recording
-    // is active; the native session must not bounce mid-record.
-    val recordingLock = isVideo && (videoControls.recording || videoControls.busy)
-    if (isVideo || state.captureLayout == CaptureControlLayout.Compact) {
-        // Shared bottom cluster: identical heights and element positions in
-        // both modes. The center swaps photo shutter <-> 70dp record button;
-        // video sides stay empty (same row height); the mode strip is always
-        // below. No thumbnail, MERGED, or FILM in video mode.
-        Column(
-            modifier
-                .background(if (isVideo && overlay) Color.Transparent else CaptureColors.Surface)
-                .padding(horizontal = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            LensAndDcpSelector(
-                dcp = dcp,
-                onSelectDcp = onSelectDcp,
-                state = state,
-                dispatch = dispatch,
-                onOpenLensSettings = onOpenLensSettings,
-                enabled = !recordingLock,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-            Row(
-                Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    if (!isVideo) {
-                        Thumbnail(
-                            state = state,
-                            imageUri = latestImageUri,
-                            onClick = onOpenLatestImage,
-                            onLongClick = onOpenRenderer,
-                            modifier = Modifier
-                        )
-                    }
-                }
-                if (isVideo) {
-                    VideoRecordButton(
-                        state = videoControls,
-                        orientation = state.orientation,
-                        onClick = onToggleVideoRecording,
-                        countingDown = state.selfTimerRemainingMs != null
-                    )
-                } else {
-                    Shutter(
-                        dispatch = dispatch,
-                        modifier = Modifier,
-                        countingDown = state.selfTimerRemainingMs != null,
-                        longExposure = state.longExposure
-                    )
-                }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    if (!isVideo) {
-                        PhotoLookToggles(state, dispatch, onOpenFilmSimSettings, onOpenMultiframeSettings)
-                    }
-                }
-            }
-            ModeSelectorStrip(
-                state = state,
-                dispatch = dispatch,
-                enabled = !recordingLock,
-                modifier = Modifier.padding(bottom = 6.dp)
-            )
-        }
-        return
-    }
-    Box(modifier.background(CaptureColors.Surface)) {
-        LensAndDcpSelector(
-            dcp = dcp,
-            onSelectDcp = onSelectDcp,
-            state = state,
-            dispatch = dispatch,
-            onOpenLensSettings = onOpenLensSettings,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 5.dp)
-        )
-        Shutter(
-            dispatch = dispatch,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 39.dp),
-            countingDown = state.selfTimerRemainingMs != null,
-            longExposure = state.longExposure
-        )
-        ModeSelectorStrip(
-            state = state,
-            dispatch = dispatch,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
-        )
-        Thumbnail(
-            state = state,
-            imageUri = latestImageUri,
-            onClick = onOpenLatestImage,
-            onLongClick = onOpenRenderer,
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 34.dp, top = 50.dp)
-        )
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 50.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Spacer(Modifier.weight(1f))
-            Spacer(Modifier.width(CaptureDimens.ShutterOuter))
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                PhotoLookToggles(state, dispatch, onOpenFilmSimSettings, onOpenMultiframeSettings)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PhotoLookToggles(
-    state: CaptureUiState,
-    dispatch: CaptureDispatch,
-    onOpenFilmSimSettings: () -> Unit,
-    onOpenMultiframeSettings: () -> Unit
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        MultiframeAction(state, dispatch, onOpenMultiframeSettings, Modifier)
-        FilmSimAction(state, dispatch, onOpenFilmSimSettings, Modifier)
-    }
-}
 
 @Composable
 internal fun MultiframeAction(
@@ -230,7 +86,7 @@ internal fun MultiframeAction(
     modifier: Modifier
 ) {
     CaptureActionKey(
-        icon = Icons.Outlined.BurstMode.takeUnless { state.captureLayout == CaptureControlLayout.Prototype },
+        icon = null,
         label = when (state.multiframeAlgorithm) {
             com.rawr.camera.settings.model.MultiframeMergeAlgorithm.HdrPlusQuality -> "HDR+ Q"
             com.rawr.camera.settings.model.MultiframeMergeAlgorithm.Rexture -> "REXTURE"
@@ -257,7 +113,7 @@ internal fun FilmSimAction(
     modifier: Modifier
 ) {
     CaptureActionKey(
-        icon = Icons.Outlined.MovieFilter.takeUnless { state.captureLayout == CaptureControlLayout.Prototype },
+        icon = null,
         label = "FILM",
         active = state.filmSimEnabled,
         testTag = CaptureTestTags.COMPACT_FILMSIM,
@@ -274,148 +130,14 @@ internal fun FilmSimAction(
 }
 
 @Composable
-internal fun LensSelector(
-    state: CaptureUiState,
-    dispatch: CaptureDispatch,
-    modifier: Modifier,
-    enabled: Boolean = true,
-    onOpenLensSettings: (String) -> Unit = {}
-) {
-    val haptics = LocalCaptureHaptics.current
-    // Scrolls sideways when a long lens list exceeds the screen width.
-    Row(
-        modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        state.capabilities.lenses.forEach { lens ->
-            val lensSelected = state.selectedLensId == lens.id
-            Box(
-                Modifier
-                    .widthIn(min = 32.dp)
-                    .height(28.dp)
-                    .testTag(CaptureTestTags.lens(lens.id))
-                    .then(
-                        if (enabled) {
-                            // Long press opens this lens's profile in settings.
-                            Modifier.captureCombinedClickable(
-                                shape = CaptureTextRippleShape,
-                                onLongClickLabel = "${lens.displayName} lens settings",
-                                onLongClick = {
-                                    haptics.selection()
-                                    onOpenLensSettings(lens.id)
-                                }
-                            ) {
-                                haptics.selection()
-                                dispatch(SelectLens(lens.id))
-                            }
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .semantics {
-                        contentDescription = "Lens ${lens.displayName}" +
-                            if (enabled) ". Long press for settings." else " (unavailable while recording)"
-                        role = Role.RadioButton
-                        selected = lensSelected
-                        if (!enabled) disabled()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    lens.displayName,
-                    color =
-                        if (state.selectedLensId ==
-                            lens.id
-                        ) {
-                            if (enabled) CaptureColors.Accent else CaptureColors.Accent.copy(alpha = .45f)
-                        } else {
-                            Color.White.copy(alpha = if (enabled) .38f else .18f)
-                        },
-                    fontFamily = CaptureMono,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
-                    modifier = Modifier.uprightInLandscape(state.orientation)
-                )
-            }
-        }
-    }
-}
-
-/**
- * PHOTO | VIDEO text strip below the shutter, in the render-profile strip
- * language (bare mono text, accent = active). Shared by both modes; locked
- * (with lens selection) while a video recording is active.
- */
-@Composable
-internal fun ModeSelectorStrip(
-    state: CaptureUiState,
-    dispatch: CaptureDispatch,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true
-) {
-    val haptics = LocalCaptureHaptics.current
-    Row(
-        modifier
-            .testTag(CaptureTestTags.MODE_SELECTOR)
-            .padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        CaptureMode.entries.forEach { mode ->
-            val isSelected = state.captureMode == mode
-            val label = if (mode == CaptureMode.Photo) "PHOTO" else "VIDEO"
-            Box(
-                Modifier
-                    .height(28.dp)
-                    .testTag(CaptureTestTags.captureMode(mode.name))
-                    .then(
-                        if (enabled) {
-                            Modifier.captureClickable(shape = CaptureTextRippleShape) {
-                                if (!isSelected) {
-                                    haptics.selection()
-                                    dispatch(SetCaptureMode(mode))
-                                }
-                            }
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .semantics {
-                        contentDescription = "$label mode" + if (isSelected) ", active" else "" +
-                            if (enabled) "" else " (unavailable while recording)"
-                        role = Role.Tab
-                        selected = isSelected
-                        if (!enabled) disabled()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    label,
-                    color = if (isSelected) {
-                        if (enabled) CaptureColors.Accent else CaptureColors.Accent.copy(alpha = .45f)
-                    } else {
-                        Color.White.copy(alpha = if (enabled) .38f else .18f)
-                    },
-                    fontFamily = CaptureMono,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
-                    letterSpacing = .4.sp
-                )
-            }
-        }
-    }
-}
-
-@Composable
 internal fun Shutter(
     dispatch: CaptureDispatch,
     modifier: Modifier,
     countingDown: Boolean = false,
-    longExposure: LongExposureUiState = LongExposureUiState(),
-    prototype: Boolean = false
+    longExposure: LongExposureUiState = LongExposureUiState()
 ) {
     val haptics = LocalCaptureHaptics.current
-    val visualDiameter = if (prototype) PrototypeShutterDiameter else CaptureDimens.ShutterOuter
+    val visualDiameter = PrototypeShutterDiameter
     // The ring runs from the press over queue + exposure + readout: the HAL
     // can report capture start a full exposure late, so waiting for it would
     // show a spinner through the whole exposure and flash the ring.
@@ -444,14 +166,13 @@ internal fun Shutter(
     )
     Box(
         modifier
-            .size(if (prototype) PrototypeShutterTouchSize else CaptureDimens.ShutterOuter)
+            .size(PrototypeShutterTouchSize)
             .testTag(CaptureTestTags.SHUTTER)
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
                 alpha = pressAlpha
             }
-            .then(if (prototype) Modifier else Modifier.border(2.dp, Color.White.copy(alpha = .86f), CircleShape))
             .semantics {
                 role = Role.Button
                 contentDescription = if (countingDown) "Cancel self timer" else "Shutter"
@@ -474,16 +195,9 @@ internal fun Shutter(
             },
         contentAlignment = Alignment.Center
     ) {
-        if (prototype) {
-            Box(Modifier.graphicsLayer { alpha = if (exposing) .35f else 1f }, contentAlignment = Alignment.Center) {
-                PrototypeShutterRing(visualDiameter)
-                PrototypeShutterFace(visualDiameter - 12.dp, ShutterFace)
-            }
-        } else {
-            Box(
-                Modifier.size(CaptureDimens.ShutterInner)
-                    .background(Color(0xFFF5F5F5).copy(alpha = if (exposing) .35f else 1f), CircleShape)
-            )
+        Box(Modifier.graphicsLayer { alpha = if (exposing) .35f else 1f }, contentAlignment = Alignment.Center) {
+            PrototypeShutterRing(visualDiameter)
+            PrototypeShutterFace(visualDiameter - 12.dp, ShutterFace)
         }
         if (exposing) {
             // Pending sensor start and very short waits (full-size switch at the
@@ -534,7 +248,6 @@ internal fun Thumbnail(
     onClick: () -> Unit,
     modifier: Modifier,
     onLongClick: () -> Unit = {},
-    prototype: Boolean = false,
     enabled: Boolean = true
 ) {
     val context = LocalContext.current
@@ -552,7 +265,7 @@ internal fun Thumbnail(
                 }
             }
     }
-    val corner = if (prototype) PrototypeUtilityCorner else CaptureDimens.ThumbnailCorner
+    val corner = PrototypeUtilityCorner
     val shape = RoundedCornerShape(corner)
     // Layout-stable loader: the outer Box is always exactly Thumbnail size.
     // Processing/failed states only change border drawing + semantics, never
@@ -583,7 +296,7 @@ internal fun Thumbnail(
                 hasFailed -> CaptureColors.Danger
                 isSaved -> CaptureColors.Success
                 isProcessing -> CaptureColors.Line.copy(alpha = .35f)
-                !prototype || imageUri != null -> CaptureColors.Line
+                imageUri != null -> CaptureColors.Line
                 else -> Color.Transparent
             },
         animationSpec = tween<Color>(durationMillis = 250),
@@ -596,7 +309,7 @@ internal fun Thumbnail(
     )
 
     Box(
-        modifier.size(if (prototype) PrototypeUtilitySize else CaptureDimens.Thumbnail),
+        modifier.size(PrototypeUtilitySize),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -604,7 +317,7 @@ internal fun Thumbnail(
                 .fillMaxSize()
                 .testTag(CaptureTestTags.THUMBNAIL)
                 .clip(shape)
-                .background(if (prototype) CaptureColors.ActionKey else Color(0xFF65717A), shape)
+                .background(CaptureColors.ActionKey, shape)
                 .border(width = borderWidth, color = borderColor, shape = shape)
                 .captureCombinedClickable(shape = shape, enabled = enabled, onClick = { if (imageUri != null) onClick() }, onLongClickLabel = "Open Renderer", onLongClick = onLongClick)
                 .semantics {
@@ -628,7 +341,7 @@ internal fun Thumbnail(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-            } else if (prototype) {
+            } else {
                 Icon(
                     Icons.Rounded.GalleryIcon,
                     contentDescription = null,

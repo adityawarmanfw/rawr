@@ -44,9 +44,6 @@ import com.rawr.camera.settings.model.FilmSimNumericParameter
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val CardWidth = 156.dp
-private val CardHeight = 90.dp
-
 /** Where the drawer's controls come from: the film look, an AgX profile, or the plain tone-mapping profile. */
 private class LookSource(
     val title: String,
@@ -329,12 +326,6 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
             }
         }
     }
-}
-
-private fun itemKey(item: FilmStripItem): String = when (item) {
-    is FilmStripItem.Numeric -> "n_${item.key}"
-    is FilmStripItem.Discrete -> "d_${item.key}"
-    is FilmStripItem.Flag -> "f_${item.key}"
 }
 
 @Composable

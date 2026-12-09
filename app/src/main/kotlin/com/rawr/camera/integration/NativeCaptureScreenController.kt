@@ -276,7 +276,7 @@ class NativeCaptureScreenController(
         CycleOutputFormat, ToggleWaveformMode -> true
         is ToggleOverlayArmed, is ToggleFalseColor, is ToggleScope -> true
         ToggleFilmSim, ToggleMultiframe -> true
-        is SetCaptureLayout, is SetCaptureGrid -> true
+        is SetCaptureGrid -> true
         is SetCaptureMode, CycleVideoResolution, CycleVideoFps, ToggleVideoLog -> true
         CycleSelfTimer, is SetCaptureSelfTimer -> true
         else -> false

@@ -54,43 +54,6 @@ import androidx.compose.ui.unit.sp
 import com.rawr.camera.model.formatFilmStripValue
 
 @Composable
-internal fun StripParamsEntry(onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    val haptics = LocalCaptureHaptics.current
-    Row(
-        modifier
-            .height(CaptureDimens.CompactParamRowHeight)
-            .testTag(CaptureTestTags.FILM_STRIP_PARAMS)
-            .captureClickable(shape = CaptureTextRippleShape) {
-                haptics.selection()
-                onOpen()
-            }.semantics {
-                contentDescription = "Parameters. Tap to adjust film settings."
-                onClick {
-                    haptics.selection()
-                    onOpen()
-                    true
-                }
-            }
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        ContrastIcon(Icons.Outlined.Tune, Color.White.copy(alpha = .62f), 14.dp)
-        Text(
-            "PARAMS",
-            color = Color.White.copy(alpha = .62f),
-            fontFamily = CaptureMono,
-            fontWeight = FontWeight.Bold,
-            fontSize = 8.sp,
-            letterSpacing = .4.sp,
-            maxLines = 1,
-            style = ViewfinderTextStyle,
-            modifier = Modifier.padding(start = 3.dp)
-        )
-    }
-}
-
-@Composable
 internal fun StripNavigationRow(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,

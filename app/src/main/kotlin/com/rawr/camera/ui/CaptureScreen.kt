@@ -11,7 +11,6 @@ import com.rawr.camera.architecture.CaptureDispatch
 import com.rawr.camera.architecture.CaptureFilmEvent
 import com.rawr.camera.architecture.CaptureQuickEvent
 import com.rawr.camera.model.ViewfinderQuickState
-import com.rawr.camera.model.CaptureControlLayout
 import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.FilmSimQuickState
 import com.rawr.camera.model.RenderProfileQuickState
@@ -46,9 +45,7 @@ fun CaptureScreen(
         LocalCaptureHaptics provides haptics
     ) {
         CaptureStateHaptics(state)
-        val prototype = state.captureLayout == CaptureControlLayout.Prototype
-        val background = if (prototype) Color.Black else CaptureColors.Background
-        Surface(modifier.fillMaxSize(), color = background) {
+        Surface(modifier.fillMaxSize(), color = Color.Black) {
             PhysicalCaptureLayout(
                 state = state,
                 dispatch = dispatch,

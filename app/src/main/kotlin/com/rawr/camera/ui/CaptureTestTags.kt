@@ -28,7 +28,6 @@ object CaptureTestTags {
     const val TOPBAR_VIDEO_LOG = "topbar_video_log"
     const val TOPBAR_VIDEO_FPS = "capture_topbar_video_fps"
     const val MODE_SELECTOR = "capture_mode_selector"
-    const val TOPBAR_WHITE_BALANCE = "capture_topbar_white_balance"
     const val TOPBAR_SELF_TIMER = "capture_topbar_self_timer"
     const val SELF_TIMER_COUNTDOWN = "capture_self_timer_countdown"
     const val BRACKET_HOLD_NOTICE = "bracket_hold_notice"
@@ -41,7 +40,6 @@ object CaptureTestTags {
     const val EXPOSURE_SCRUB_ISO = "capture_exposure_scrub_iso"
     const val EXPOSURE_SCRUB_EV = "capture_exposure_scrub_ev"
     const val FOCUS_MODE_BAR = "capture_focus_mode_bar"
-    const val EXPOSURE_MODE_BAR = "capture_exposure_mode_bar"
     const val FOCUS_SCRUB = "capture_focus_scrub"
     const val AF_TARGET = "capture_af_target"
     const val FACE_BOXES = "capture_face_boxes"
@@ -68,9 +66,6 @@ object CaptureTestTags {
     const val COMPACT_FOCUS = "capture_compact_focus"
     const val COMPACT_MULTIFRAME = "capture_compact_multiframe"
     const val COMPACT_FILMSIM = "capture_compact_filmsim"
-    const val FILM_STRIP = "capture_film_strip"
-    const val FILM_STRIP_PROFILE = "capture_film_strip_profile"
-    const val FILM_STRIP_PARAMS = "capture_film_strip_params"
     const val FILM_STRIP_BACK = "capture_film_strip_back"
     const val FILM_STRIP_SECTION_ROW = "capture_film_strip_sections"
 
@@ -78,18 +73,7 @@ object CaptureTestTags {
     const val RAIL_METERING = "capture_rail_metering"
     const val RAIL_HIGHLIGHT = "capture_rail_highlight"
 
-    const val RAIL_HIGHLIGHT_MODE = "capture_rail_highlight_mode"
-    const val RAIL_HIGHLIGHT_THRESHOLD = "capture_rail_highlight_threshold"
-    const val RAIL_HIGHLIGHT_COMPRESSION = "capture_rail_highlight_compression"
-
     const val TONEMAP_STRIP = "capture_tonemap_strip"
-    const val TONEMAP_STRIP_PROFILE = "capture_tonemap_strip_profile"
-    const val TONEMAP_STRIP_PARAMS = "capture_tonemap_strip_params"
-    const val TONEMAP_STRIP_BACK = "capture_tonemap_strip_back"
-
-    fun tonemapParam(key: String): String = "capture_tonemap_param_$key"
-
-    fun filmPreset(id: String): String = "capture_film_preset_$id"
 
     fun filmParam(key: String): String = "capture_film_param_$key"
 
@@ -112,8 +96,6 @@ object CaptureTestTags {
     fun faceBox(index: Int): String = "capture_face_box_$index"
 
     fun whiteBalance(mode: String): String = "capture_wb_$mode"
-
-    fun monitorArm(id: String): String = "capture_monitor_arm_$id"
 
     fun scope(type: String): String = "capture_scope_$type"
 

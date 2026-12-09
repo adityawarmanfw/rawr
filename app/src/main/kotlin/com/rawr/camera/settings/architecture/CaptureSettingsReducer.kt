@@ -63,10 +63,6 @@ internal fun reduceCaptureSettings(
         state.withValues(state.values.copy(lensProfiles = action.lenses))
     }
 
-    is SetCaptureControlLayout -> {
-        state.withValues(state.values.copy(captureControlLayout = action.layout))
-    }
-
     is SetGridMode -> {
         state.withValues(state.values.copy(gridMode = action.value))
     }

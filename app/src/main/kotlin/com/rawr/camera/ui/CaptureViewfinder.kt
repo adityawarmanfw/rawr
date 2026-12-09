@@ -34,8 +34,6 @@ internal fun CaptureViewfinder(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
     preview: CapturePreview,
-    renderProfiles: RenderProfileQuickState,
-    onSelectRenderProfile: (com.rawr.camera.model.RenderProfileSelection) -> Unit,
     modifier: Modifier,
     /**
      * Top-centered frame for controls and modal palettes (the photo 3:4 frame).
@@ -43,14 +41,7 @@ internal fun CaptureViewfinder(
      * the viewfinder box itself is taller. Null = this box.
      */
     slotFrame: DpSize? = null,
-    /** Video mode hides the film strip (tonemap strip stays); film engine itself is untouched. */
-    forceTonemapStrip: Boolean = false,
-    /** Forces the compact strip content (used by the video overlay regardless of layout). */
-    forceCompact: Boolean = false,
-    filmQuick: FilmSimQuickState? = null,
-    onFilmEvent: (CaptureFilmEvent) -> Unit = {},
     quick: ViewfinderQuickState = ViewfinderQuickState(),
-    onQuickEvent: (CaptureQuickEvent) -> Unit = {},
     showControls: Boolean = true,
     onCompactScrub: ((PrototypeRulerPanel) -> Unit)? = null,
     onPullProgress: ((Float?) -> Unit)? = null,
@@ -58,7 +49,6 @@ internal fun CaptureViewfinder(
     onSwipeUp: (() -> Unit)? = null
 ) {
     val haptics = LocalCaptureHaptics.current
-    val prototype = state.captureLayout == CaptureControlLayout.Prototype
     Box(
         modifier
             .background(Color(0xFF263039))
@@ -80,16 +70,6 @@ internal fun CaptureViewfinder(
             showControls && state.focus.selectorOpen && !state.monitorPanelOpen &&
                 !state.whiteBalancePanelOpen
         val modalOpen = state.monitorPanelOpen || state.whiteBalancePanelOpen
-        // The rail shares the right edge with the compact scopes; keep it below them.
-        val density = LocalDensity.current
-        val railTopLimit = with(density) {
-            val bottom = rightScopeBottom(
-                viewfinderSize.width.toDp(), viewfinderSize.height.toDp(),
-                state.orientation == Orientation.Landscape, state.activeScopes.size,
-                preview.deviceRotationDegrees
-            )
-            if (bottom > 0.dp) bottom + 6.dp else 0.dp
-        }
         val popupOpen = focusOnly || modalOpen
         Box(
             Modifier
@@ -145,8 +125,6 @@ internal fun CaptureViewfinder(
             if (showControls) ViewfinderBottomSlot(
                 state = state,
                 dispatch = dispatch,
-                renderProfiles = renderProfiles,
-                onSelectRenderProfile = onSelectRenderProfile,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
@@ -155,13 +133,6 @@ internal fun CaptureViewfinder(
                         end = CaptureDimens.ViewfinderHorizontalPadding,
                         bottom = CaptureDimens.ViewfinderBottomPadding
                     ),
-                forceCompact = forceCompact,
-                forceTonemapStrip = forceTonemapStrip,
-                filmQuick = filmQuick,
-                onFilmEvent = onFilmEvent,
-                quick = quick,
-                onQuickEvent = onQuickEvent,
-                railTopLimit = railTopLimit,
                 onCompactScrub = onCompactScrub
             )
         }
@@ -193,18 +164,12 @@ internal fun CaptureViewfinder(
             // Palettes share the photo control frame, even when the video preview
             // bleeds below it. Keep the wrapper above the full-preview dismiss scrim.
             Box(controlFrameModifier.zIndex(21f)) {
-                if (prototype) {
-                    val paletteModifier = Modifier.align(Alignment.BottomCenter)
-                        .padding(horizontal = 10.dp, vertical = 10.dp).widthIn(max = 380.dp).fillMaxWidth()
-                    if (state.monitorPanelOpen) {
-                        PrototypeMonitoringPanel(state, dispatch, { dispatch(ToggleMonitorPanel) }, paletteModifier)
-                    } else {
-                        PrototypeWhiteBalancePanel(state, dispatch, { dispatch(ToggleWhiteBalancePanel) }, paletteModifier)
-                    }
+                val paletteModifier = Modifier.align(Alignment.BottomCenter)
+                    .padding(horizontal = 10.dp, vertical = 10.dp).widthIn(max = 380.dp).fillMaxWidth()
+                if (state.monitorPanelOpen) {
+                    PrototypeMonitoringPanel(state, dispatch, { dispatch(ToggleMonitorPanel) }, paletteModifier)
                 } else {
-                    val paletteModifier = Modifier.topBarPaletteModifier(state, this)
-                    if (state.monitorPanelOpen) MonitorPanel(state, dispatch, paletteModifier)
-                    if (state.whiteBalancePanelOpen) WhiteBalancePanel(state, dispatch, paletteModifier)
+                    PrototypeWhiteBalancePanel(state, dispatch, { dispatch(ToggleWhiteBalancePanel) }, paletteModifier)
                 }
             }
         }
@@ -243,85 +208,33 @@ internal fun CaptureViewfinder(
 }
 
 /**
- * Viewfinder bottom slot: focus controls, or the compact exposure/tonemap
- * strip, or the classic quick controls. Anchored to the bottom of the photo
- * 3:4 frame inside the viewfinder box, so its position is identical across
- * capture modes and video resolutions and switching never shifts
- * exposure/tonemap geometry.
+ * Viewfinder bottom slot: the scrubbable ISO · SS · EV · WB · AF row, or the focus controls while the focus
+ * selector is open. Anchored to the bottom of the photo 3:4 frame inside the viewfinder box, so its position is
+ * identical across capture modes and video resolutions.
  */
 @Composable
 internal fun ViewfinderBottomSlot(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
-    renderProfiles: RenderProfileQuickState,
-    onSelectRenderProfile: (com.rawr.camera.model.RenderProfileSelection) -> Unit,
     modifier: Modifier = Modifier,
-    forceCompact: Boolean = false,
-    forceTonemapStrip: Boolean = false,
-    filmQuick: FilmSimQuickState? = null,
-    onFilmEvent: (CaptureFilmEvent) -> Unit = {},
-    quick: ViewfinderQuickState = ViewfinderQuickState(),
-    onQuickEvent: (CaptureQuickEvent) -> Unit = {},
-    railTopLimit: Dp = 0.dp,
     onCompactScrub: ((PrototypeRulerPanel) -> Unit)? = null
 ) {
-    Column(
-        modifier,
-        verticalArrangement = Arrangement.spacedBy(CaptureDimens.ControlGap)
-    ) {
+    Column(modifier) {
         if (state.focus.selectorOpen) {
-            // Long-press on the focus area swaps the bottom slot: exposure
-            // rails + AMSI/SHD-HL are hidden and replaced by focus mode
-            // buttons + MF rail. Same slot, same heights, no overlay.
+            // Same slot, same height: the focus mode buttons and MF rail replace the row.
             FocusBottomControls(state, dispatch, Modifier.fillMaxWidth())
-        } else if (forceCompact || state.captureLayout != CaptureControlLayout.Classic) {
-            // V2: bare WB/SS/ISO/EV strip floats over the preview bottom
-            // (scrimmed for legibility). Focus selector still swaps in
-            // FocusBottomControls; scopes/overlays/targets are untouched.
-            CompactViewfinderStrip(
-                state,
-                dispatch,
-                Modifier.fillMaxWidth(),
-                forceTonemapStrip = forceTonemapStrip,
-                renderProfiles = renderProfiles,
-                onSelectRenderProfile = onSelectRenderProfile,
-                filmQuick = filmQuick,
-                onFilmEvent = onFilmEvent,
-                quick = quick,
-                onQuickEvent = onQuickEvent,
-                railTopLimit = railTopLimit,
-                onScrub = onCompactScrub,
-                showQuickRail = state.captureLayout != CaptureControlLayout.Prototype,
-                showLookStrip = state.captureLayout != CaptureControlLayout.Prototype
-            )
         } else {
-            QuickControlsRow(state, dispatch)
-            ExposureArea(state, dispatch)
+            CompactParamRow(
+                state = state,
+                dispatch = dispatch,
+                modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
+                    // Plain taps between the buttons must not fall through to tap-to-focus.
+                    detectTapGestures(onTap = {})
+                },
+                onScrub = onCompactScrub
+            )
         }
     }
-}
-
-private fun Modifier.topBarPaletteModifier(state: CaptureUiState, scope: BoxScope): Modifier = with(scope) { when {
-    state.activeScopes.isEmpty() -> {
-        this@topBarPaletteModifier.align(Alignment.Center)
-    }
-
-    state.orientation == Orientation.Portrait -> {
-        this@topBarPaletteModifier
-            .align(Alignment.BottomStart)
-            .padding(bottom = CaptureDimens.TopBarPalettePortraitBottomPadding)
-    }
-
-    else -> {
-        this@topBarPaletteModifier
-            .align(Alignment.CenterStart)
-            .offset(
-                x = CaptureDimens.TopBarPaletteLandscapeStartOffset,
-                y = CaptureDimens.TopBarPaletteLandscapeCrossOffset
-            )
-    }
-}
-
 }
 
 private fun Offset.toNormalized(size: androidx.compose.ui.unit.IntSize) = NormalizedPoint(

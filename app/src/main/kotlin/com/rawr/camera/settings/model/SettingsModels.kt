@@ -1,6 +1,5 @@
 package com.rawr.camera.settings.model
 
-import com.rawr.camera.model.CaptureControlLayout
 import com.rawr.camera.model.ControlSurfaceStyle
 import com.rawr.camera.model.GridMode
 import com.rawr.camera.model.ImageToneState
@@ -626,7 +625,6 @@ data class SettingsValues(
     val maxPostGainId: String = "gain.200",
     val autoMinFpsId: String = "fps.12",
     val controlSurfaceStyle: ControlSurfaceStyle = ControlSurfaceStyle.Basic,
-    val captureControlLayout: CaptureControlLayout = CaptureControlLayout.Compact,
     val jpegEnabled: Boolean = true,
     val dngEnabled: Boolean = true,
     val dngCompressionId: String = "dng.lossless",

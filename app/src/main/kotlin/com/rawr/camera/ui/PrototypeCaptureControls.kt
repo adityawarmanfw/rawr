@@ -65,8 +65,6 @@ private val PlateSlot = 60.dp
 private val PlateCenter = 90.dp
 /** Horizontal clearance between a slot's label and the plate's edge. */
 private val PlateMargin = 16.dp
-/** Keeps the plate clear of the rulers above and the mode row below. */
-private val PlateVerticalInset = 12.dp
 private val PlateWidth = PlateSlot * 2 + PlateCenter + PlateMargin * 2
 private val PreviewLabelMuted = Color(0xFFD1D3D4)
 internal val PrototypeUtilitySize = 34.dp
@@ -254,12 +252,12 @@ internal fun PrototypeCaptureControls(
             Box(Modifier.weight(1f)) {
                 when (rulers) {
                     PrototypeRulerPanel.Exposure -> ExposureArea(state, dispatch)
-                    PrototypeRulerPanel.Focus -> MfExposureScrub(state, dispatch, Modifier.fillMaxWidth(), prototype = true)
+                    PrototypeRulerPanel.Focus -> MfExposureScrub(state, dispatch, Modifier.fillMaxWidth())
                     PrototypeRulerPanel.WhiteBalance -> Row(
                         Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        WhiteBalanceTemperatureRail(state, dispatch, Modifier.weight(1f), prototype = true)
-                        WhiteBalanceTintRail(state, dispatch, Modifier.weight(1f), prototype = true)
+                        WhiteBalanceTemperatureRail(state, dispatch, Modifier.weight(1f))
+                        WhiteBalanceTintRail(state, dispatch, Modifier.weight(1f))
                     }
                 }
             }
@@ -358,15 +356,11 @@ internal fun PrototypeCaptureControls(
                     }
                     Box(Modifier.width(PlateCenter), contentAlignment = Alignment.Center) {
                         if (photo) {
-                            Shutter(
-                                dispatch, Modifier, state.selfTimerRemainingMs != null, state.longExposure,
-                                prototype = true
-                            )
+                            Shutter(dispatch, Modifier, state.selfTimerRemainingMs != null, state.longExposure)
                         } else {
                             VideoRecordButton(
                                 videoControls, state.orientation, onToggleVideoRecording,
-                                countingDown = state.selfTimerRemainingMs != null,
-                                prototype = true
+                                countingDown = state.selfTimerRemainingMs != null
                             )
                         }
                     }
@@ -380,7 +374,6 @@ internal fun PrototypeCaptureControls(
                     Thumbnail(
                         state, latestImageUri, onOpenLatestImage, Modifier,
                         onLongClick = onOpenRenderer,
-                        prototype = true,
                         enabled = !videoLocked
                     )
                 }

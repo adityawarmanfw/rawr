@@ -394,8 +394,7 @@ private const val MF_RAIL_ANCHOR_SNAP = .015f
 internal fun MfExposureScrub(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
-    modifier: Modifier = Modifier,
-    prototype: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     val haptics = LocalCaptureHaptics.current
     val capability = state.capabilities.manualFocus
@@ -458,7 +457,7 @@ internal fun MfExposureScrub(
         modifier
             .height(CaptureDimens.ExposureControlHeight)
             .testTag(CaptureTestTags.FOCUS_SCRUB)
-            .captureRulerSurface(prototype, active = dragging)
+            .captureRulerSurface(active = dragging)
             .then(if (interactive) Modifier else Modifier.graphicsLayer(alpha = .45f))
             .then(
                 if (interactive) {
@@ -535,8 +534,7 @@ internal fun MfExposureScrub(
             atMinimum = mf <= capability.minNormalized + 1e-6f,
             atMaximum = mf >= capability.maxNormalized - 1e-6f,
             trackOffsetPx = renderedTrackOffsetPx,
-            modifier = Modifier.matchParentSize(),
-            prototype = prototype
+            modifier = Modifier.matchParentSize()
         )
     }
 }

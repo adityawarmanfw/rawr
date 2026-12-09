@@ -57,7 +57,6 @@ private fun ExposureScrub(
     val latestRequestedId by rememberUpdatedState(state.requestedCandidateIdFor(parameter))
     val labels = capability.labelsAround(state.requestedCandidateIdFor(parameter))
     val title = parameter.displayLabel
-    val prototype = state.captureLayout == CaptureControlLayout.Prototype
     val haptics = LocalCaptureHaptics.current
     val isEv = parameter == ExposureParameter.Ev
     val zeroEvId = if (isEv) capability.zeroEvCandidateId() else null
@@ -89,7 +88,7 @@ private fun ExposureScrub(
                     ExposureParameter.Ev -> CaptureTestTags.EXPOSURE_SCRUB_EV
                 }
             )
-            .captureRulerSurface(prototype, active = dragging).tapBesideValueToStep(
+            .captureRulerSurface(active = dragging).tapBesideValueToStep(
                 onValueDoubleTap = if (isEv && zeroEvId != null && zeroEvIndex != null) ({
                     // Double-tap on the value resets EV to exactly +0.0. Drag movement cancels the tap, so a scrub
                     // never triggers a reset.
@@ -166,8 +165,7 @@ private fun ExposureScrub(
             atMinimum = index == 0,
             atMaximum = index == capability.candidates.lastIndex,
             trackOffsetPx = renderedTrackOffsetPx,
-            modifier = Modifier.matchParentSize(),
-            prototype = prototype
+            modifier = Modifier.matchParentSize()
         )
     }
 }
@@ -212,16 +210,11 @@ private fun DiscreteExposureCapability.steppedIndex(from: Int, direction: Int): 
 }
 
 /**
- * Prototype rails are plain at rest; while [active] (being dragged) a thin glowing line fades in along the
+ * Rails are plain at rest; while [active] (being dragged) a thin glowing line fades in along the
  * bottom edge. The glow is drawn outside any clip so the bloom can leave the rail.
  */
 @Composable
-internal fun Modifier.captureRulerSurface(prototype: Boolean, active: Boolean = false): Modifier {
-    if (!prototype) {
-        val shape = RoundedCornerShape(CaptureDimens.ExposureCornerRadius)
-        return clip(shape).captureControlSurface(shape = shape, textureStrength = .9f)
-    }
-
+internal fun Modifier.captureRulerSurface(active: Boolean = false): Modifier {
     val glow by animateFloatAsState(if (active) 1f else 0f, tween(160), label = "ruler-glow-line")
     return drawWithContent {
         drawContent()
@@ -238,19 +231,17 @@ internal fun ReferenceExposureRail(
     atMinimum: Boolean,
     atMaximum: Boolean,
     trackOffsetPx: Float,
-    modifier: Modifier = Modifier,
-    prototype: Boolean = false
+    modifier: Modifier = Modifier
 ) {
-    val font = if (prototype) PrototypeLabelStyle.fontFamily else CaptureMono
-    val textStyle = if (prototype) LocalTextStyle.current.merge(ViewfinderTextStyle) else LocalTextStyle.current
-    val anchorColor = Color.White.copy(alpha = if (prototype) .72f else .52f)
+    val font = PrototypeLabelStyle.fontFamily
+    val textStyle = LocalTextStyle.current.merge(ViewfinderTextStyle)
+    val anchorColor = Color.White.copy(alpha = .72f)
     Box(modifier) {
         ExposureRailMarks(
             atMinimum = atMinimum,
             atMaximum = atMaximum,
             trackOffsetPx = trackOffsetPx,
-            modifier = Modifier.matchParentSize(),
-            prototype = prototype
+            modifier = Modifier.matchParentSize()
         )
 
         // The reference leaves a genuine visual void in the middle of the tick rail.
@@ -266,7 +257,7 @@ internal fun ReferenceExposureRail(
         ) {
             Text(
                 title,
-                color = Color.White.copy(alpha = if (prototype) .82f else .66f),
+                color = Color.White.copy(alpha = .82f),
                 style = textStyle,
                 fontFamily = font,
                 fontWeight = FontWeight.Medium,
@@ -318,8 +309,7 @@ private fun ExposureRailMarks(
     atMinimum: Boolean,
     atMaximum: Boolean,
     trackOffsetPx: Float,
-    modifier: Modifier,
-    prototype: Boolean
+    modifier: Modifier
 ) {
     Canvas(modifier) {
         val inset = CaptureDimens.ExposureHorizontalInset.toPx()
@@ -337,14 +327,12 @@ private fun ExposureRailMarks(
 
         fun drawMark(x: Float, top: Float, width: Float, height: Float, color: Color) {
             val left = x - width / 2f
-            if (prototype) {
-                drawRoundRect(
-                    color = Color.Black.copy(alpha = .75f),
-                    topLeft = Offset(left - shadowSpread, top - shadowSpread),
-                    size = Size(width + 2 * shadowSpread, height + 2 * shadowSpread),
-                    cornerRadius = CornerRadius(width / 2f + shadowSpread)
-                )
-            }
+            drawRoundRect(
+                color = Color.Black.copy(alpha = .75f),
+                topLeft = Offset(left - shadowSpread, top - shadowSpread),
+                size = Size(width + 2 * shadowSpread, height + 2 * shadowSpread),
+                cornerRadius = CornerRadius(width / 2f + shadowSpread)
+            )
             drawRoundRect(color, Offset(left, top), Size(width, height), CornerRadius(width / 2f))
         }
 
@@ -364,11 +352,7 @@ private fun ExposureRailMarks(
                     val h =
                         (if (major) CaptureDimens.ExposureMajorTickHeight else CaptureDimens.ExposureMinorTickHeight)
                             .toPx()
-                    val opacity = if (prototype) {
-                        if (major) .86f else .54f
-                    } else {
-                        if (major) .72f else .38f
-                    }
+                    val opacity = if (major) .86f else .54f
                     drawMark(x, railCenterY - h / 2f, tickWidth, h, Color.White.copy(alpha = opacity))
                 }
                 x += minor
@@ -394,13 +378,11 @@ private fun ExposureRailMarks(
 
         // Split center index from the reference: the selected label/value owns the empty
         // center gap, with a short warm index entering from above and below.
-        if (prototype) {
-            for ((spread, alpha) in listOf(5f to .08f, 3.2f to .14f)) {
-                val halo = markerColor.copy(alpha = alpha)
-                val w = markerWidth * spread
-                drawRoundRect(halo, Offset(center - w / 2f, topStart - w / 2f), Size(w, topEnd - topStart + w), CornerRadius(w / 2f))
-                drawRoundRect(halo, Offset(center - w / 2f, bottomStart - w / 2f), Size(w, bottomEnd - bottomStart + w), CornerRadius(w / 2f))
-            }
+        for ((spread, alpha) in listOf(5f to .08f, 3.2f to .14f)) {
+            val halo = markerColor.copy(alpha = alpha)
+            val w = markerWidth * spread
+            drawRoundRect(halo, Offset(center - w / 2f, topStart - w / 2f), Size(w, topEnd - topStart + w), CornerRadius(w / 2f))
+            drawRoundRect(halo, Offset(center - w / 2f, bottomStart - w / 2f), Size(w, bottomEnd - bottomStart + w), CornerRadius(w / 2f))
         }
         drawMark(center, topStart, markerWidth, topEnd - topStart, markerColor)
         drawMark(center, bottomStart, markerWidth, bottomEnd - bottomStart, markerColor)

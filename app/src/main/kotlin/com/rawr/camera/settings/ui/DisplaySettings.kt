@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import com.rawr.camera.model.CaptureControlLayout
 import com.rawr.camera.model.ControlSurfaceStyle
 import com.rawr.camera.model.GridMode
 import com.rawr.camera.settings.architecture.*
@@ -75,38 +74,6 @@ internal fun MonitoringSettings(state: SettingsUiState, dispatch: SettingsDispat
 internal fun ControlStyleSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
     val haptics = LocalSettingsHaptics.current
     SettingsPageContainer(testTag = SettingsTestTags.sectionRoot("ControlStyle")) {
-        SettingsGroup(
-            title = "Capture Layout",
-            description = "Classic keeps SS/ISO/EV sliders in the viewfinder. Compact moves WB/SS/ISO/EV to scrubbable buttons by the shutter, with multiframe and film sim pills."
-        ) {
-            SettingsSelectionRow(
-                title = "Classic",
-                selected = state.values.captureControlLayout == CaptureControlLayout.Classic,
-                onClick = {
-                    haptics.detent()
-                    dispatch.invoke(SetCaptureControlLayout(CaptureControlLayout.Classic))
-                }
-            )
-            SettingDivider()
-            SettingsSelectionRow(
-                title = "Compact",
-                selected = state.values.captureControlLayout == CaptureControlLayout.Compact,
-                onClick = {
-                    haptics.detent()
-                    dispatch.invoke(SetCaptureControlLayout(CaptureControlLayout.Compact))
-                }
-            )
-            SettingDivider()
-            SettingsSelectionRow(
-                title = "Prototype",
-                selected = state.values.captureControlLayout == CaptureControlLayout.Prototype,
-                testTag = SettingsTestTags.row("ControlStyle", "prototype"),
-                onClick = {
-                    haptics.detent()
-                    dispatch.invoke(SetCaptureControlLayout(CaptureControlLayout.Prototype))
-                }
-            )
-        }
         SettingsGroup(
             description = "Changes only the visual material used by Capture Screen controls. Layout and interaction stay identical."
         ) {

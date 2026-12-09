@@ -38,115 +38,7 @@ import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.Orientation
 import com.rawr.camera.model.WhiteBalanceMode
 
-private val WbBodyHeight = 88.dp
-
 /** Compact top-bar white-balance controls: HAL presets + manual temp/tint rails. */
-@Composable
-internal fun WhiteBalancePanel(state: CaptureUiState, dispatch: CaptureDispatch, modifier: Modifier) {
-    val haptics = LocalCaptureHaptics.current
-    val landscape = state.orientation == Orientation.Landscape
-    val orderedModes = whiteBalanceChoices(state.capabilities.supportedWhiteBalanceModes)
-
-    val inManual = state.whiteBalanceMode == WhiteBalanceMode.ManualTempTint
-    // Live neutral readout on the header line while in Auto/preset. Mirrors
-    // the rails' display state (the single live source fed by the snapshot
-    // follow), so header, rails, compact strip and monitor can never drift
-    // apart. Shown whenever a backend seed exists.
-    val hasSeed = state.autoWhiteBalanceTemperatureK != null && state.autoWhiteBalanceTint != null
-    val headerReadout =
-        if (!inManual && hasSeed) {
-            "· AUTO ≈ ${state.whiteBalanceTemperatureK}K ${formatTint(state.whiteBalanceTint)}"
-        } else {
-            null
-        }
-
-    CompactTopBarPalette(
-        title = if (headerReadout != null) "WB $headerReadout" else "WB",
-        orientation = state.orientation,
-        modifier = modifier.testTag(CaptureTestTags.WB_PANEL),
-        leadingWeight = .52f,
-        trailingWeight = .48f,
-        leading = {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(CaptureDimens.TopBarPaletteInnerGap)
-            ) {
-                orderedModes.chunked(2).forEach { row ->
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(CaptureDimens.TopBarPaletteInnerGap)
-                    ) {
-                        row.forEach { mode ->
-                            val active = state.whiteBalanceMode == mode
-                            val enabled =
-                                (mode == WhiteBalanceMode.Auto) ||
-                                    (mode == WhiteBalanceMode.ManualTempTint &&
-                                        state.capabilities.manualWhiteBalanceSupported) ||
-                                    (mode in state.capabilities.supportedWhiteBalanceModes)
-                            // NOTE: no orientation passed on purpose. The palette
-                            // shell already rotates 90° in landscape (like the
-                            // MONITORING panel); rotating here again would turn
-                            // the text upside down.
-                            SmallChoice(
-                                label =
-                                    when (mode) {
-                                        WhiteBalanceMode.ManualTempTint ->
-                                            if (landscape) {
-                                                "MAN"
-                                            } else {
-                                                "MANUAL"
-                                            }
-                                        else -> if (landscape) mode.shortLabel else mode.label.uppercase()
-                                    },
-                                active = active,
-                                enabled = enabled,
-                                testTag = CaptureTestTags.whiteBalance(mode.name),
-                                modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .height(CaptureDimens.TopBarPaletteMinorChoiceHeight)
-                                        .semantics {
-                                            contentDescription =
-                                                "White balance ${mode.label}" +
-                                                    if (active) ", active" else ""
-                                        }
-                            ) {
-                                haptics.selection()
-                                if (mode == WhiteBalanceMode.ManualTempTint) {
-                                    dispatch(
-                                        SetWhiteBalanceTempTint(
-                                            state.whiteBalanceTemperatureK,
-                                            state.whiteBalanceTint
-                                        )
-                                    )
-                                } else {
-                                    dispatch(SetWhiteBalanceMode(mode))
-                                }
-                            }
-                        }
-                        if (row.size == 1) {
-                            Spacer(Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-        },
-        trailing = {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(CaptureDimens.TopBarPaletteInnerGap)
-            ) {
-                WhiteBalanceTemperatureRail(state, dispatch, Modifier.fillMaxWidth())
-                WhiteBalanceTintRail(state, dispatch, Modifier.fillMaxWidth())
-            }
-        },
-        bodyHeight = WbBodyHeight
-    )
-}
-
 internal fun whiteBalanceChoices(supported: Set<WhiteBalanceMode>): List<WhiteBalanceMode> =
     listOf(WhiteBalanceMode.Auto, WhiteBalanceMode.ManualTempTint) +
         supported.filter { it != WhiteBalanceMode.Auto && it != WhiteBalanceMode.ManualTempTint }
@@ -154,7 +46,7 @@ internal fun whiteBalanceChoices(supported: Set<WhiteBalanceMode>): List<WhiteBa
 
 @Composable
 internal fun WhiteBalanceTemperatureRail(
-    state: CaptureUiState, dispatch: CaptureDispatch, modifier: Modifier, prototype: Boolean = false
+    state: CaptureUiState, dispatch: CaptureDispatch, modifier: Modifier
 ) {
     WbRail(
         title = "TEMP",
@@ -171,14 +63,13 @@ internal fun WhiteBalanceTemperatureRail(
         stepPx = 5.dp,
         detentEvery = 500,
         onStep = { dispatch(SetWhiteBalanceTempTint(it, state.whiteBalanceTint)) },
-        modifier = modifier.height(CaptureDimens.ExposureControlHeight),
-        prototype = prototype
+        modifier = modifier.height(CaptureDimens.ExposureControlHeight)
     )
 }
 
 @Composable
 internal fun WhiteBalanceTintRail(
-    state: CaptureUiState, dispatch: CaptureDispatch, modifier: Modifier, prototype: Boolean = false
+    state: CaptureUiState, dispatch: CaptureDispatch, modifier: Modifier
 ) {
     WbRail(
         title = "TINT",
@@ -195,8 +86,7 @@ internal fun WhiteBalanceTintRail(
         stepPx = 8.dp,
         detentEvery = 5,
         onStep = { dispatch(SetWhiteBalanceTempTint(state.whiteBalanceTemperatureK, it)) },
-        modifier = modifier.height(CaptureDimens.ExposureControlHeight),
-        prototype = prototype
+        modifier = modifier.height(CaptureDimens.ExposureControlHeight)
     )
 }
 
@@ -235,8 +125,7 @@ private fun WbRail(
     stepPx: Dp,
     detentEvery: Int,
     onStep: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    prototype: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     val haptics = LocalCaptureHaptics.current
     val latestValue by rememberUpdatedState(value)
@@ -267,7 +156,7 @@ private fun WbRail(
     Box(
         modifier
             .testTag(CaptureTestTags.toneScrub("wb_$title"))
-            .captureRulerSurface(prototype, active = dragging)
+            .captureRulerSurface(active = dragging)
             .tapBesideValueToStep(enabled) { direction ->
                 val target = (latestValue + direction * step).coerceIn(min, max)
                 if (target != latestValue) {
@@ -339,8 +228,7 @@ private fun WbRail(
             atMinimum = value <= min,
             atMaximum = value >= max,
             trackOffsetPx = -(if (dragging) rawTrackOffsetPx else animatedTrackOffsetPx),
-            modifier = Modifier.matchParentSize(),
-            prototype = prototype
+            modifier = Modifier.matchParentSize()
         )
     }
 }
