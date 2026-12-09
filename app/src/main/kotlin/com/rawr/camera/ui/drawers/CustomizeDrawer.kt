@@ -106,10 +106,16 @@ private fun DrawerChoices(mode: CaptureMode, arrangement: ControlArrangement, on
     SegmentedRow("lenses", "Lenses", listOf("Grouped", "Separate"), if (arrangement.groupLenses) 0 else 1, enabled = true) {
         onChange(arrangement.copy(groupLenses = it == 0))
     }
+    SegmentedRow("viewfinder_controls", "Viewfinder controls", listOf("Off", "On"), if (arrangement.viewfinderControls) 1 else 0,
+        enabled = true) { onChange(arrangement.copy(viewfinderControls = it == 1)) }
+    SegmentedRow("sliders", "Sliders", listOf("Off", "On"), if (arrangement.sliders) 1 else 0, enabled = true) {
+        onChange(arrangement.copy(sliders = it == 1))
+    }
     CaptureText(
         "Minimal keeps the lenses, shutter and gallery; turn it off from Tools, or hold beside the shutter to come back " +
-            "here. Separate gives every lens variant its own button.",
-        MutedLabelColor, size = 10, maxLines = 3, modifier = Modifier.padding(horizontal = 2.dp)
+            "here. Separate gives every lens variant its own button. Viewfinder controls are the scrubs along the bottom " +
+            "of the viewfinder; sliders are the rulers under the lenses.",
+        MutedLabelColor, size = 10, maxLines = 5, modifier = Modifier.padding(horizontal = 2.dp)
     )
     GlowColorRow(arrangement.glow) { onChange(arrangement.copy(glow = it)) }
 }

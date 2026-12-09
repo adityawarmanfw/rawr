@@ -104,8 +104,9 @@ enum class DrawerEdge { Top, Bottom }
  * most one slot per mode, and a page in at most one drawer; empty slots and drawers are allowed.
  *
  * Also how the controls look: the [glow] colour (the capture screen's accent), whether each lens's variants share
- * one rail button ([groupLenses]), and [minimal], which strips the screen down to the viewfinder, lenses, shutter
- * and thumbnail.
+ * one rail button ([groupLenses]), whether the parameter row over the bottom of the viewfinder shows
+ * ([viewfinderControls]), whether the ruler row under the lenses shows ([sliders]), and [minimal], which strips the
+ * screen down to the viewfinder, lenses, shutter and thumbnail.
  */
 data class ControlArrangement(
     val photo: Map<ControlSlot, CaptureElement> = DefaultPhoto,
@@ -114,6 +115,8 @@ data class ControlArrangement(
     val bottomDrawer: List<DrawerPage> = DefaultBottomDrawer,
     val glow: GlowColor = GlowColor.Ember,
     val groupLenses: Boolean = true,
+    val viewfinderControls: Boolean = false,
+    val sliders: Boolean = true,
     val minimal: Boolean = false
 ) {
     fun slots(mode: CaptureMode): Map<ControlSlot, CaptureElement> = if (mode == CaptureMode.Photo) photo else video
@@ -167,6 +170,8 @@ data class ControlArrangement(
         .put("bottom", JSONArray(bottomDrawer.map { it.id }))
         .put("glow", glow.id)
         .put("groupLenses", groupLenses)
+        .put("viewfinderControls", viewfinderControls)
+        .put("sliders", sliders)
         .put("minimal", minimal)
         .toString()
 
@@ -204,6 +209,8 @@ data class ControlArrangement(
                     photo, video, top, bottom,
                     glow = GlowColor.fromId(root.optString("glow")) ?: GlowColor.Ember,
                     groupLenses = root.optBoolean("groupLenses", true),
+                    viewfinderControls = root.optBoolean("viewfinderControls", false),
+                    sliders = root.optBoolean("sliders", true),
                     minimal = root.optBoolean("minimal", false)
                 )
             }.getOrDefault(Default)

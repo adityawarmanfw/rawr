@@ -758,4 +758,25 @@ class CaptureLayoutTest {
         compose.onNodeWithTag(CaptureTestTags.EDIT_RESET).performClick()
         assertEquals(ControlArrangement.Default, quickState.arrangement)
     }
+
+    @Test fun customizeTurnsTheViewfinderControlsAndTheSlidersOnAndOff() {
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.EXPOSURE_SCRUB_EV).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        openPage("tools")
+        compose.onNodeWithTag(CaptureTestTags.panelItem("customize")).performClick()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("sliders_off")).performScrollTo().performClick()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("viewfinder_controls_on")).performScrollTo().performClick()
+        assertEquals(false, quickState.arrangement.sliders)
+        assertEquals(true, quickState.arrangement.viewfinderControls)
+        compose.onNodeWithTag(CaptureTestTags.EDIT_DONE).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.EXPOSURE_SCRUB_EV).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.PARAM_ROW).assertIsDisplayed()
+        // The element flips the same setting.
+        compose.onNodeWithTag(CaptureTestTags.VIEWFINDER_CONTROLS).performClick()
+        assertEquals(false, quickState.arrangement.viewfinderControls)
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.PARAM_ROW).assertDoesNotExist()
+    }
 }

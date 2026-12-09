@@ -99,7 +99,6 @@ internal fun PhysicalCaptureLayout(
         physicalLensGroups(state.capabilities.lenses).let { if (arrangement.groupLenses) it else it.separated() }
     }
     val minimal = arrangement.minimal
-    var showViewfinderControls by rememberSaveable { mutableStateOf(false) }
     var rulers by rememberSaveable { mutableStateOf(RulerPanel.Exposure) }
     var openEdge by remember { mutableStateOf<DrawerEdge?>(null) }
     // Variants swap in for the lens rail; they are not a panel, so no scrim and the top bar stays live.
@@ -193,10 +192,11 @@ internal fun PhysicalCaptureLayout(
         onQuickEvent = onQuickEvent,
         videoLocked = videoLocked,
         overPreview = videoBleed,
-        showViewfinderControls = showViewfinderControls,
+        showViewfinderControls = arrangement.viewfinderControls,
         onToggleViewfinderControls = {
-            showViewfinderControls = !showViewfinderControls
-            if (!showViewfinderControls) dispatch(CloseFocusSelector)
+            val show = !arrangement.viewfinderControls
+            onQuickEvent(CaptureQuickEvent.SetArrangement(arrangement.copy(viewfinderControls = show)))
+            if (!show) dispatch(CloseFocusSelector)
         },
         onSelectRulers = { rulers = it },
         onOpenWhiteBalance = { openViewfinderPanel(whiteBalance = true) },
@@ -244,7 +244,7 @@ internal fun PhysicalCaptureLayout(
                             .align(Alignment.TopCenter),
                         slotFrame = photoFrame,
                         quick = quick,
-                        showControls = showViewfinderControls && !editing && !minimal,
+                        showControls = arrangement.viewfinderControls && !editing && !minimal,
                         onParamScrub = { rulers = it },
                         onPullProgress = if (canOpenTop && !editing) ({ pullDistance = it }) else null,
                         onPullDown = if (!panelVisible && !editing && canOpenTop) {

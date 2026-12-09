@@ -92,6 +92,8 @@ internal fun ControlTray(
     // Minimal leaves the lenses, the shutter, the gallery and Photo/Video; rearranging shows everything again.
     val minimal = arrangement.minimal && editing == null
     val slots = if (minimal) emptyMap() else arrangement.slots(state.captureMode)
+    // Turned off, the ruler row stays as empty space so nothing else moves.
+    val sliders = arrangement.sliders && !minimal
     val onSelectRulers = context.onSelectRulers
     val rulers = when (selectedRulers) {
         RulerPanel.Focus -> if (state.focus.mode == FocusMode.Mf) selectedRulers else RulerPanel.Exposure
@@ -154,7 +156,7 @@ internal fun ControlTray(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (rulers != RulerPanel.Exposure && !minimal) {
+            if (rulers != RulerPanel.Exposure && sliders) {
                 Box(Modifier.width(SideColumnWidth), contentAlignment = Alignment.Center) {
                     CaptureButton(
                         tag = CaptureTestTags.panelItem("exposure_rulers"),
@@ -164,7 +166,7 @@ internal fun ControlTray(
                     ) { CaptureText("EXP", orientation = state.orientation, size = 10) }
                 }
             }
-            if (!minimal) Box(Modifier.weight(1f)) {
+            if (sliders) Box(Modifier.weight(1f)) {
                 when (rulers) {
                     RulerPanel.Exposure -> ExposureArea(state, dispatch)
                     RulerPanel.Focus -> MfExposureScrub(state, dispatch, Modifier.fillMaxWidth())
