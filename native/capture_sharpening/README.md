@@ -23,7 +23,8 @@ merge keep them): the radius and the fallback clip mask read them back.
 | Auto contrast: 10x10 block stats, 80/40 px tile scans, refine, threshold | `cs_luma_blocks`, `cs_tile_stats`, `cs_contrast` |
 | Blend mask: clip x contrast sigmoid, then RT's Young-van Vliet blur (rows on a transposed copy, columns) | `cs_blend_raw`, `cs_iir`, `cs_transpose` |
 | Original luminance copy | `cs_yold` |
-| Richardson-Lucy on 32x32 tiles in shared memory, applied in place | `cs_deconv` |
+| Richardson-Lucy on 32x32 tiles in shared memory, applied in place (radius above 0.84, more than 12 iterations, corner offset) | `cs_deconv` |
+| Richardson-Lucy in row bands on fp16 planes, four pixels per invocation (radius up to 0.84) | `cs_rl` |
 | Strip mode: saves originals an earlier strip has sharpened | `cs_apron` |
 
 `cs_deconv` is specialized per kernel size (3/5/7/9/13); `cs_select` writes
@@ -37,6 +38,22 @@ Viewfinder friendliness: `RecordInfo::deconvBandRows` with
 images above `maxStripPixels` (default 24 Mpx, ~150 MB of scratch) run in
 horizontal strips; radius and contrast are still chosen over the whole frame
 and the output matches a whole-frame run (50 MP: byte-identical in 3 strips).
+
+## Banded Richardson-Lucy (radius up to 0.84)
+
+Real captures pick radii of 0.6-0.8, the 3 and 5 tap kernels, where the tiled deconvolution is dominated by per-tile
+overhead (a 32x32 core in a 42x42 window is blurred 1.7 times, and the edge tiles run in four sequential phases).
+`cs_rl` runs the same iteration (RT's disc-truncated Gaussian, as a separable pass plus the four corner taps with
+renormalised weights) on bands of rows with a halo of 4 rows per iteration, on fp16 planes holding four horizontal
+pixels per invocation and a 16x16 workgroup. The GPU-chosen sigma gates it: `cs_select` gives the tiled variants no
+work for sigma <= 0.84 and `cs_rl` returns at once for larger sigma, so both are recorded and one runs.
+Device (V2562, 12.5 MP, 2 iterations): deconvolution 31 -> 20 ms (3 taps) and 43 -> 21 ms (5 taps); 3 / 5 / 10
+iterations at radius 0.75: 57 -> 26, 84 -> 36, 151 -> 61 ms. One band, 16-row bands and six strips give the same
+output (bit-identical across bands). Against the tiled path at 2 iterations: 71.5 dB, 0.011 % of pixels differ by
+more than 0.01 (fp16 storage only). Without RT's iteration check the difference grows with iterations (57.6 dB at 5,
+50.2 dB at 10) and strong edges overshoot slightly more; the image border is sharpened too (RT leaves the outer
+5 px alone). Not used with a corner offset or more than 12 iterations (the halo must stay inside the strip context).
+`CS_RL=0` in the validator selects the tiled path for comparison.
 
 ## Deviations from RT
 

@@ -125,6 +125,8 @@ int main(int argc, char** argv) {
         info.params.contrast = contrast;
         info.params.iterations = iterations;
         info.params.iterationCheck = iterCheck != 0;
+        // CS_RL=0 selects the tiled deconvolution for radii up to 0.84 (Params::banded, on by default).
+        if (const char* banded = std::getenv("CS_RL")) info.params.banded = std::atoi(banded) != 0;
         // CS_BAND_ROWS=n: deconvolution in bands of n tile rows, submitting
         // between them as the app does (results must not change).
         if (const char* band = std::getenv("CS_BAND_ROWS")) info.deconvBandRows = uint32_t(std::atoi(band));
