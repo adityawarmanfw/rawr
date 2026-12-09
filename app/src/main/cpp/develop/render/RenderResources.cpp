@@ -193,6 +193,8 @@ double RenderResources::prepareEngines(const RenderedStillContext& rendered) {
         // tonemap.comp's default local size (no LOCAL_X/LOCAL_Y flags in the embed).
         tci.workgroupSizeX = 8;
         tci.workgroupSizeY = 16;
+    // One pipeline per render path, built on its first use: the unused paths cost ~2x (Adreno 840).
+    tci.specializeRenderPath = true;
         tci.maxFramesInFlight = 1;
         if (renderLut) renderLut->intensity = rendered.lutStrength;
         tci.lutChain = renderLut ? &*renderLut : nullptr;

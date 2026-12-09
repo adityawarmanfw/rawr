@@ -202,6 +202,8 @@ embed_shader(raw_preview_highlight_apply ${RAW_HL_APPLY_SHADER} raw_preview_high
 set(EMBED_FLAGS_raw_preview_coloropp -DRAWR_COLOROPP_POST_WB=1)
 embed_shader(raw_preview_coloropp ${RAW_HIGHLIGHT_SHADER_DIR}/coloropp.comp raw_preview_coloropp_spv ${RAW_LSC_SHADER} ${RAW_CFA_COMMON})
 embed_shader(raw_preview_coloropp_tone ${RAW_HIGHLIGHT_SHADER_DIR}/coloropp_tone.comp raw_preview_coloropp_tone_spv)
+# Still and preview engines bind a pipeline per render path (specializeRenderPath).
+set(EMBED_FLAGS_tonemap -DRAWR_TONEMAP_RENDER_PATH=1)
 embed_shader(tonemap ${TONEMAP_SHADER} tonemap_spv ${TONEMAP_CST_SHADER} ${TONEMAP_LUT_SHADER})
 embed_shader(gainmap_fit ${CMAKE_CURRENT_SOURCE_DIR}/develop/render/shaders/gainmap_fit.comp gainmap_fit_spv)
 embed_shader(dcp ${CMAKE_CURRENT_SOURCE_DIR}/develop/render/shaders/dcp.comp dcp_spv)
