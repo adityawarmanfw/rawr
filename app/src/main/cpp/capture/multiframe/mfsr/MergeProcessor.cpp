@@ -39,6 +39,7 @@ rawr::raw_gpu_pipeline::BurstRunResult MergeProcessor::run(
     rawr::raw_merge_hdrplus_gpu::Config hdrplusConfig{};
     // Strength and tile size are fixed (Config defaults); the journaled tuning slots are reserved.
     coordinator.setRextureDetailRestore(tuning.rextureDetailRestore != 0);
+    coordinator.setRextureFullDetailStep(tuning.rextureDetailRestore == 2u);
     std::optional<std::uint32_t> firstLongFrame;
     const auto longCount = tuning.rextureLongFrameCount;
     if (tuning.mergeAlgorithm == kMergeAlgorithmRexture && longCount > 0u && longCount <= kMaxRextureLongFrames &&

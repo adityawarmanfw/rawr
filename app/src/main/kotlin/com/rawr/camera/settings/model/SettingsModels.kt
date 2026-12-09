@@ -512,6 +512,12 @@ enum class MultiframeCpuAlign(val nativeId: Int, val label: String) {
     Off(2, "Off")
 }
 
+/** Rexture only (with Rexturation): how strongly its detail step is applied. Full (default) is the step at full strength, the look before the grain change; Even keeps a fine, even grain and leaves faint texture a little softer. */
+enum class MultiframeRextureGrain(val nativeId: Int, val label: String) {
+    Even(0, "Even"),
+    Full(1, "Full texture")
+}
+
 enum class MultiframeNumericParameter {
     MaxFrames
 }
@@ -683,11 +689,13 @@ data class SettingsValues(
     // Chroma-only profiled wavelet on the merged image, fed the burst-fitted
     // noise / frame count. Independent of Image > Denoise (single frame only). Off by default.
     val multiframeChromaDenoise: Boolean = false,
-    // Rexture only: render the JPEG from the merged RGB (no re-mosaic, no demosaic setting). The DNG is unaffected. On by
-    // default: with site chroma it is as clean and sharp as re-mosaic + AMaZE and ~210 ms faster per 12 MP capture.
-    val multiframeRextureNativeRgb: Boolean = true,
+    // Rexture only: render the JPEG from the merged RGB (no re-mosaic, no demosaic setting). The DNG is unaffected. Off by
+    // default (the Demosaic setting renders the JPEG); on, it is as clean and sharp as re-mosaic + AMaZE and ~210 ms faster
+    // per 12 MP capture.
+    val multiframeRextureNativeRgb: Boolean = false,
     /** Rexturation (Rexture's detail fit, native rx_fit pass; on by default): merged image, so it is in the DNG and the JPEG. */
     val multiframeRextureDetailRestore: Boolean = true,
+    val multiframeRextureGrain: MultiframeRextureGrain = MultiframeRextureGrain.Full,
     val multiframeRextureLongFrame: Boolean = false,
     val multiframeCpuAlign: MultiframeCpuAlign = MultiframeCpuAlign.Auto,
     val multiframeTuning: MultiframeTuning = MultiframeTuning(),

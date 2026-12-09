@@ -164,6 +164,8 @@ class AndroidBurstCoordinator final {
     void setInitialWaitSemaphore(VkSemaphore semaphore) noexcept { initialWait_ = semaphore; }
     // Rexture detail fit (raw_merge_rexture_gpu::Config::detailRestore, "Rexturation") for the next run(); off by default.
     void setRextureDetailRestore(bool on) noexcept { rextureDetailRestore_ = on; }
+    // Rexturation's step at full strength (raw_merge_rexture_gpu::Config::fullDetailStep) for the next run(); off by default.
+    void setRextureFullDetailStep(bool on) noexcept { rextureFullDetailStep_ = on; }
     // Rexture moving-texture restore (raw_merge_rexture_gpu::Config::movingRestore) for the next run(); on by default.
     void setRextureMovingRestore(bool on) noexcept { rextureMovingRestore_ = on; }
     // Rexture companions: submit each chunk while the previous one still runs, so the GPU does not idle between them (on
@@ -246,6 +248,7 @@ class AndroidBurstCoordinator final {
     ExternalFlowFetch externalFlowFetch_{};
     bool rextureDebug_ = false, arenaRextureDebug_ = false;
     bool rextureDetailRestore_ = false;
+    bool rextureFullDetailStep_ = false;
     bool rextureMovingRestore_ = true;
     bool rextureShadowWeighting_ = false;
     std::optional<std::uint32_t> rextureFirstLongFrame_;
