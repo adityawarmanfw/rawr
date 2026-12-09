@@ -1,5 +1,6 @@
 package com.rawr.camera.ui.controls
 
+import com.rawr.camera.ui.CaptureColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.*
@@ -131,7 +132,7 @@ internal fun LensRail(
                     size = 15,
                     overPreview = overPreview,
                     emphasized = active,
-                    glow = if (active) GlowAccent else null
+                    glow = if (active) CaptureColors.Accent else null
                 )
             }
         }
@@ -195,7 +196,7 @@ private fun LensVariantRow(
                         lens.displayName,
                         if (overPreview) PreviewLabelMuted else MutedLabelColor,
                         orientation, Modifier.padding(horizontal = 5.dp), size = 15,
-                        overPreview = overPreview, emphasized = active, glow = if (active) GlowAccent else null
+                        overPreview = overPreview, emphasized = active, glow = if (active) CaptureColors.Accent else null
                     )
                 }
             }

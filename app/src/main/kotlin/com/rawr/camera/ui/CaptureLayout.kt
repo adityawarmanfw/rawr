@@ -43,7 +43,6 @@ import com.rawr.camera.model.FilmSimQuickState
 import com.rawr.camera.model.RenderProfileQuickState
 import com.rawr.camera.model.physicalLensGroups
 import com.rawr.camera.model.separated
-import com.rawr.camera.ui.controls.LocalGlowColor
 import com.rawr.camera.video.VideoResolutionMode
 import kotlin.math.roundToInt
 import com.rawr.camera.model.ControlSlot
@@ -217,7 +216,6 @@ internal fun PhysicalCaptureLayout(
     }
     val drawerShift by animateIntAsState(targetShift, if (drag == null) tween(220) else snap(), label = "top drawer")
 
-    CompositionLocalProvider(LocalGlowColor provides Color(arrangement.glow.argb)) {
     BoxWithConstraints(modifier) {
         val viewfinderMaxHeight = (maxHeight - CaptureDimens.TopBarHeight - CaptureDimens.MonitorHeight -
             ControlTrayHeight).coerceAtLeast(1.dp)
@@ -381,7 +379,6 @@ internal fun PhysicalCaptureLayout(
                 else if (!minimal || editing) monitor()
             }
         }
-    }
     }
 }
 

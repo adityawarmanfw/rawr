@@ -157,11 +157,12 @@ internal fun GridOverlay(mode: GridMode, modifier: Modifier, clearCenter: Boolea
 @Composable
 internal fun MonitoringOverlay(armed: Set<OverlayMode>, falseColor: Boolean, modifier: Modifier) {
     if (armed.isEmpty() && !falseColor) return
+    val accent = CaptureColors.Accent
     Canvas(modifier) {
         if (OverlayMode.Peaking in armed) {
             for (i in -size.height.toInt()..size.width.toInt() step 42) {
                 drawLine(
-                    CaptureColors.Accent.copy(alpha = .38f),
+                    accent.copy(alpha = .38f),
                     Offset(i.toFloat(), 0f),
                     Offset(i + size.height, size.height),
                     2f

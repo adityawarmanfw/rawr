@@ -2,8 +2,6 @@ package com.rawr.camera.ui.controls
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -15,18 +13,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
+import com.rawr.camera.ui.CaptureColors
 
 /**
  * Shared look of the shutter cluster and the ruler rails. The cluster has no body fill, outline or corner
  * accents; an active control, wherever it sits, is shown by glowing its own label or icon ([GlowBox]), and an
- * active ruler by a thin glowing line along its bottom edge ([drawRulerGlowLine]). The colour is the user's
- * choice ([com.rawr.camera.model.GlowColor]), provided by the capture screen through [LocalGlowColor].
+ * active ruler by a thin glowing line along its bottom edge ([drawRulerGlowLine]). The colour is the
+ * capture accent, which the user picks ([com.rawr.camera.ui.CaptureColors.Accent]).
  */
-internal val LocalGlowColor = staticCompositionLocalOf { Color(com.rawr.camera.model.GlowColor.Ember.argb) }
-
-/** The glow colour in effect. */
-internal val GlowAccent: Color
-    @Composable @ReadOnlyComposable get() = LocalGlowColor.current
 
 /**
  * Thin glowing line along the bottom edge of a ruler rail, faded out towards both ends. [glow] (0..1) scales it
@@ -56,7 +50,7 @@ internal fun DrawScope.drawRulerGlowLine(glow: Float, color: Color) {
  */
 @Composable
 internal fun GlowBox(active: Boolean, content: @Composable (tint: Color?) -> Unit) {
-    val color = GlowAccent
+    val color = CaptureColors.Accent
     Box(contentAlignment = Alignment.Center) {
         if (active) {
             Box(Modifier.blur(12.dp, BlurredEdgeTreatment.Unbounded)) { content(color) }

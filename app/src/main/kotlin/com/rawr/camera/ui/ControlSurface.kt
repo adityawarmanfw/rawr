@@ -15,6 +15,7 @@ import com.rawr.camera.model.ControlSurfaceStyle
 
 internal val LocalControlSurfaceStyle = staticCompositionLocalOf { ControlSurfaceStyle.Basic }
 
+@Composable
 private fun smokedGlassBrush(active: Boolean): Brush = Brush.verticalGradient(
     listOf(
         if (active) CaptureColors.Accent.copy(alpha = .070f) else CaptureColors.GlassTop,

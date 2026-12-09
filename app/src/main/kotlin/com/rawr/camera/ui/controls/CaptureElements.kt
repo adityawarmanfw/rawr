@@ -130,7 +130,7 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
             ) {
                 CaptureText(
                     current.shortLabel, Color.White, state.orientation, overPreview = context.overPreview,
-                    glow = if (current != ExposureMode.Auto) GlowAccent else null
+                    glow = if (current != ExposureMode.Auto) CaptureColors.Accent else null
                 )
             }
         }
@@ -174,7 +174,7 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
                 }
                 CaptureText(
                     label, context.mutedLabel, state.orientation, overPreview = context.overPreview,
-                    glow = if (manual) GlowAccent else null
+                    glow = if (manual) CaptureColors.Accent else null
                 )
             }
         }
@@ -219,7 +219,7 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
                 }
                 CaptureText(
                     label, context.mutedLabel, state.orientation, overPreview = context.overPreview,
-                    glow = if (focus == FocusMode.Af) null else GlowAccent
+                    glow = if (focus == FocusMode.Af) null else CaptureColors.Accent
                 )
             }
         }
@@ -402,7 +402,7 @@ internal fun ElementLabel(context: ElementContext, caption: String, value: Strin
             value,
             if (enabled) LabelColor else context.mutedLabel.copy(alpha = .5f),
             size = 12, overPreview = context.overPreview, emphasized = active,
-            glow = if (active && enabled) GlowAccent else null
+            glow = if (active && enabled) CaptureColors.Accent else null
         )
     }
 }
@@ -427,7 +427,7 @@ private fun IconElement(
 @Composable
 private fun GlowIcon(context: ElementContext, icon: ImageVector, active: Boolean) {
     val modifier = Modifier.uprightInLandscape(context.state.orientation)
-    val color = if (active) GlowAccent else context.mutedLabel
+    val color = if (active) CaptureColors.Accent else context.mutedLabel
     GlowBox(active) { glowTint ->
         if (context.overPreview && glowTint == null) ContrastIcon(icon, color, 21.dp, modifier)
         else Icon(icon, null, modifier.size(21.dp), tint = glowTint ?: color)

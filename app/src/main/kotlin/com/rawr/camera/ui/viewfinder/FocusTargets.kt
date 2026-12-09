@@ -263,6 +263,7 @@ internal fun SpotAeTarget(state: CaptureUiState, dispatch: CaptureDispatch) {
     }
 }
 
+@Composable
 internal fun targetColor(status: TargetStatus): Color = when (status) {
     TargetStatus.Settling -> CaptureColors.Accent
     TargetStatus.Settled -> CaptureColors.Success

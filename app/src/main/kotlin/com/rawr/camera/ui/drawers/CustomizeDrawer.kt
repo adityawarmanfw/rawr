@@ -7,7 +7,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -77,7 +78,7 @@ internal fun CustomizeDrawer(
         }
     ) {
         Column(
-            Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(remember(selectedSlot) { ScrollState(0) }),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (selectedSlot == null) DrawerChoices(mode, arrangement, onChange)
@@ -102,16 +103,13 @@ private fun DrawerChoices(mode: CaptureMode, arrangement: ControlArrangement, on
     SegmentedRow("minimal", "Minimal controls", listOf("Off", "On"), if (arrangement.minimal) 1 else 0, enabled = true) {
         onChange(arrangement.copy(minimal = it == 1))
     }
-    SegmentedRow("shutter", "Shutter button", listOf("Show", "Hide"), if (arrangement.showShutter) 0 else 1, enabled = true) {
-        onChange(arrangement.copy(showShutter = it == 0))
-    }
     SegmentedRow("lenses", "Lenses", listOf("Grouped", "Separate"), if (arrangement.groupLenses) 0 else 1, enabled = true) {
         onChange(arrangement.copy(groupLenses = it == 0))
     }
     CaptureText(
         "Minimal keeps the lenses, shutter and gallery; turn it off from Tools, or hold beside the shutter to come back " +
-            "here. With the shutter hidden, volume down still takes the photo. Separate gives every lens variant its own button.",
-        MutedLabelColor, size = 10, maxLines = 4, modifier = Modifier.padding(horizontal = 2.dp)
+            "here. Separate gives every lens variant its own button.",
+        MutedLabelColor, size = 10, maxLines = 3, modifier = Modifier.padding(horizontal = 2.dp)
     )
     GlowColorRow(arrangement.glow) { onChange(arrangement.copy(glow = it)) }
 }
@@ -121,20 +119,21 @@ private fun SectionLabel(text: String) {
     CaptureText(text, MutedLabelColor, size = 11, emphasized = true, modifier = Modifier.padding(start = 2.dp, top = 6.dp))
 }
 
-/** The colour active controls glow in, as a row of swatches; the chosen one is ringed. */
+/** The accent colour, as a row of swatches; the chosen one is ringed. */
 @Composable
 private fun GlowColorRow(selected: GlowColor, onSelect: (GlowColor) -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(TileColor, TileShape).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CaptureText("Active glow", LabelColor, modifier = Modifier.width(96.dp), maxLines = 2, emphasized = true)
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
-            GlowColor.entries.forEach { color ->
+        CaptureText("Accent", LabelColor, modifier = Modifier.width(96.dp), maxLines = 2, emphasized = true)
+        Column(Modifier.weight(1f)) { GlowColor.entries.chunked(8).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            row.forEach { color ->
                 val active = color == selected
                 CaptureButton(
                     tag = CaptureTestTags.panelItem("glow_${color.id}"),
-                    description = "${color.label} glow",
+                    description = "${color.label} accent",
                     active = active,
                     role = Role.RadioButton,
                     modifier = Modifier.size(width = 26.dp, height = 40.dp),
@@ -149,6 +148,7 @@ private fun GlowColorRow(selected: GlowColor, onSelect: (GlowColor) -> Unit) {
                 }
             }
         }
+        } }
     }
 }
 

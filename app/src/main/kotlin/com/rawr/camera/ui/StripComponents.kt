@@ -34,7 +34,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rawr.camera.ui.controls.GlowAccent
 import com.rawr.camera.ui.controls.GlowBox
 
 /** Dark drop shadow keeps viewfinder glyphs legible on bright and dark scenes alike. */
@@ -141,7 +140,7 @@ internal fun ToggleKey(
 ) {
     val haptics = LocalCaptureHaptics.current
     val contentColor = if (icon == null) {
-        if (active) GlowAccent else Color.White.copy(alpha = .66f)
+        if (active) CaptureColors.Accent else Color.White.copy(alpha = .66f)
     } else {
         if (active) CaptureColors.Accent else Color.White.copy(alpha = .55f)
     }

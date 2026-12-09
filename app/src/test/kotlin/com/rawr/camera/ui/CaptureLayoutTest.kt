@@ -735,14 +735,6 @@ class CaptureLayoutTest {
         compose.onNodeWithTag(CaptureTestTags.WB_BUTTON).assertIsDisplayed()
     }
 
-    @Test fun theShutterCanBeHiddenButTheRecordButtonStays() {
-        quickState = quickState.copy(arrangement = ControlArrangement.Default.copy(showShutter = false))
-        showCapture()
-        compose.onNodeWithTag(CaptureTestTags.SHUTTER).assertDoesNotExist()
-        compose.onNodeWithTag(CaptureTestTags.MULTIFRAME_BUTTON).assertIsDisplayed()
-        compose.onNodeWithTag(CaptureTestTags.captureMode("Video")).performClick()
-        compose.onNodeWithTag(CaptureTestTags.VIDEO_RECORD).assertIsDisplayed()
-    }
 
     @Test fun separateLensesGiveEveryVariantItsOwnButtonAndNoPicker() {
         quickState = quickState.copy(arrangement = ControlArrangement.Default.copy(groupLenses = false))
@@ -754,15 +746,13 @@ class CaptureLayoutTest {
         assertEquals("D35", controller.state.value.selectedLensId)
     }
 
-    @Test fun customizeSetsTheGlowColourAndScreenOptions() {
+    @Test fun customizeSetsTheAccentColourAndScreenOptions() {
         showCapture()
         compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
         openPage("tools")
         compose.onNodeWithTag(CaptureTestTags.panelItem("customize")).performClick()
         compose.onNodeWithTag(CaptureTestTags.panelItem("glow_sky")).performScrollTo().performClick()
         assertEquals(GlowColor.Sky, quickState.arrangement.glow)
-        compose.onNodeWithTag(CaptureTestTags.panelItem("shutter_hide")).performScrollTo().performClick()
-        assertEquals(false, quickState.arrangement.showShutter)
         compose.onNodeWithTag(CaptureTestTags.panelItem("lenses_separate")).performScrollTo().performClick()
         assertEquals(false, quickState.arrangement.groupLenses)
         compose.onNodeWithTag(CaptureTestTags.EDIT_RESET).performClick()

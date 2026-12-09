@@ -69,16 +69,25 @@ enum class DrawerPage(val id: String, val label: String) {
 }
 
 /**
- * The colour an active control glows in, on the shutter cluster, the camera row, the lens rail and the rulers.
+ * The capture screen's accent: what active controls glow in, and everything else marked on, selected or changed.
  * [argb] is a packed 0xAARRGGBB colour.
  */
 enum class GlowColor(val id: String, val label: String, val argb: Long) {
     Ember("ember", "Ember", 0xFFEA5A43),
+    /** The deep pure red of a classic camera badge. */
+    SignalRed("signal_red", "Signal red", 0xFFE3000F),
+    Coral("coral", "Coral", 0xFFFF7F66),
+    Orange("orange", "Orange", 0xFFFF8A1F),
     Amber("amber", "Amber", 0xFFF2A93B),
+    Yellow("yellow", "Yellow", 0xFFF5D547),
     Lime("lime", "Lime", 0xFFB5D94A),
+    Green("green", "Green", 0xFF3FBF6A),
     Mint("mint", "Mint", 0xFF4FD1A5),
+    Teal("teal", "Teal", 0xFF2EC4C4),
     Sky("sky", "Sky", 0xFF55B4F0),
+    Blue("blue", "Blue", 0xFF4A7BF7),
     Violet("violet", "Violet", 0xFFA98BF5),
+    Magenta("magenta", "Magenta", 0xFFE255C9),
     Rose("rose", "Rose", 0xFFF07AA8),
     White("white", "White", 0xFFF2F2F2);
 
@@ -94,9 +103,9 @@ enum class DrawerEdge { Top, Bottom }
  * Which element sits in which slot, per capture mode, and which pages each drawer holds. An element sits in at
  * most one slot per mode, and a page in at most one drawer; empty slots and drawers are allowed.
  *
- * Also how the controls look: the [glow] colour of active controls, whether the on-screen shutter is shown
- * ([showShutter]; volume down still shoots), whether each lens's variants share one rail button ([groupLenses]),
- * and [minimal], which strips the screen down to the viewfinder, lenses, shutter and thumbnail.
+ * Also how the controls look: the [glow] colour (the capture screen's accent), whether each lens's variants share
+ * one rail button ([groupLenses]), and [minimal], which strips the screen down to the viewfinder, lenses, shutter
+ * and thumbnail.
  */
 data class ControlArrangement(
     val photo: Map<ControlSlot, CaptureElement> = DefaultPhoto,
@@ -104,7 +113,6 @@ data class ControlArrangement(
     val topDrawer: List<DrawerPage> = DefaultTopDrawer,
     val bottomDrawer: List<DrawerPage> = DefaultBottomDrawer,
     val glow: GlowColor = GlowColor.Ember,
-    val showShutter: Boolean = true,
     val groupLenses: Boolean = true,
     val minimal: Boolean = false
 ) {
@@ -158,7 +166,6 @@ data class ControlArrangement(
         .put("top", JSONArray(topDrawer.map { it.id }))
         .put("bottom", JSONArray(bottomDrawer.map { it.id }))
         .put("glow", glow.id)
-        .put("shutter", showShutter)
         .put("groupLenses", groupLenses)
         .put("minimal", minimal)
         .toString()
@@ -196,7 +203,6 @@ data class ControlArrangement(
                 ControlArrangement(
                     photo, video, top, bottom,
                     glow = GlowColor.fromId(root.optString("glow")) ?: GlowColor.Ember,
-                    showShutter = root.optBoolean("shutter", true),
                     groupLenses = root.optBoolean("groupLenses", true),
                     minimal = root.optBoolean("minimal", false)
                 )

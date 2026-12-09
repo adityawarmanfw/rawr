@@ -374,6 +374,7 @@ private fun LookChip(id: String, label: String, active: Boolean, enabled: Boolea
 private val CellHeight = 52.dp
 private val LookTabText = Color(0xFFB9BCBE)
 
+@Composable
 internal fun Modifier.lookCell(modified: Boolean, enabled: Boolean, container: Color = TileColor): Modifier =
     height(CellHeight).clip(TileShape).background(container)
         .then(if (modified) Modifier.border(1.dp, CaptureColors.Accent.copy(alpha = .55f), TileShape) else Modifier)
@@ -464,6 +465,7 @@ internal fun ScrubCell(
             CaptureText(label, MutedLabelColor, size = 10, maxLines = 1)
             CaptureText(displayValue, if (modified) CaptureColors.Accent else LabelColor, size = 15, emphasized = true)
         }
+        val accent = CaptureColors.Accent
         Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(6.dp).padding(horizontal = 10.dp)) {
             val y = size.height - 2.dp.toPx()
             val position = ((value - minimum) / range).coerceIn(0f, 1f) * size.width
@@ -471,7 +473,7 @@ internal fun ScrubCell(
             // Starts at the default when it sits inside the range (± controls), else at the minimum.
             val from = if (minimum < defaultValue && defaultValue < maximum) origin else 0f
             drawLine(Color.White.copy(alpha = .14f), Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx())
-            drawLine(CaptureColors.Accent, Offset(minOf(from, position), y), Offset(maxOf(from, position), y), 1.5.dp.toPx())
+            drawLine(accent, Offset(minOf(from, position), y), Offset(maxOf(from, position), y), 1.5.dp.toPx())
             drawLine(Color.White.copy(alpha = .5f), Offset(origin, y - 2.dp.toPx()), Offset(origin, y + 2.dp.toPx()), 1.dp.toPx())
         }
     }

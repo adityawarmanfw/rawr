@@ -370,6 +370,8 @@ internal fun Thumbnail(
  */
 @Composable
 private fun ThumbnailProcessingGlow(cornerRadius: Dp) {
+    val accent = CaptureColors.Accent
+    val accentSoft = CaptureColors.AccentSoft
     val transition = rememberInfiniteTransition(label = "thumbnailProcessing")
     // Phase target is set per-frame from the measured perimeter (see below),
     // so seed the animation with a 0..1 progress and scale it in draw.
@@ -405,18 +407,18 @@ private fun ThumbnailProcessingGlow(cornerRadius: Dp) {
                 )
                 drawPath(
                     path = path,
-                    color = CaptureColors.Accent.copy(alpha = .22f),
+                    color = accent.copy(alpha = .22f),
                     style = Stroke(width = 5.dp.toPx())
                 )
                 // Traveling glow tail, then the bright core on top.
                 drawPath(
                     path = path,
-                    color = CaptureColors.Accent.copy(alpha = .45f),
+                    color = accent.copy(alpha = .45f),
                     style = Stroke(width = 5.dp.toPx(), pathEffect = glowMarch, cap = StrokeCap.Round)
                 )
                 drawPath(
                     path = path,
-                    color = CaptureColors.AccentSoft,
+                    color = accentSoft,
                     style = Stroke(width = 2.dp.toPx(), pathEffect = march, cap = StrokeCap.Round)
                 )
             }

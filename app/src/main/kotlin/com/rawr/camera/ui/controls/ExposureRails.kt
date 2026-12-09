@@ -1,5 +1,6 @@
 package com.rawr.camera.ui.controls
 
+import com.rawr.camera.ui.CaptureColors
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -218,7 +219,7 @@ private fun DiscreteExposureCapability.steppedIndex(from: Int, direction: Int): 
 @Composable
 internal fun Modifier.captureRulerSurface(active: Boolean = false): Modifier {
     val glow by animateFloatAsState(if (active) 1f else 0f, tween(160), label = "ruler-glow-line")
-    val color = GlowAccent
+    val color = CaptureColors.Accent
     return drawWithContent {
         drawContent()
         drawRulerGlowLine(glow, color)
@@ -314,7 +315,7 @@ private fun ExposureRailMarks(
     trackOffsetPx: Float,
     modifier: Modifier
 ) {
-    val marker = GlowAccent
+    val marker = CaptureColors.Accent
     Canvas(modifier) {
         val inset = CaptureDimens.ExposureHorizontalInset.toPx()
         val left = inset

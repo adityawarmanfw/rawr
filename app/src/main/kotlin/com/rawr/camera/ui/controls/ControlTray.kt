@@ -1,5 +1,6 @@
 package com.rawr.camera.ui.controls
 
+import com.rawr.camera.ui.CaptureColors
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -91,8 +92,6 @@ internal fun ControlTray(
     // Minimal leaves the lenses, the shutter, the gallery and Photo/Video; rearranging shows everything again.
     val minimal = arrangement.minimal && editing == null
     val slots = if (minimal) emptyMap() else arrangement.slots(state.captureMode)
-    // Volume down still shoots with the shutter hidden; a running self-timer brings it back to show the count.
-    val shutterShown = !photo || arrangement.showShutter || state.selfTimerRemainingMs != null
     val onSelectRulers = context.onSelectRulers
     val rulers = when (selectedRulers) {
         RulerPanel.Focus -> if (state.focus.mode == FocusMode.Mf) selectedRulers else RulerPanel.Exposure
@@ -203,9 +202,9 @@ internal fun ControlTray(
                     }
                     Box(Modifier.width(ClusterCenter), contentAlignment = Alignment.Center) {
                         Box(if (editing != null) Modifier.alpha(.3f) else Modifier) {
-                            if (photo && shutterShown) {
+                            if (photo) {
                                 Shutter(dispatch, Modifier, state.selfTimerRemainingMs != null, state.longExposure)
-                            } else if (!photo) {
+                            } else {
                                 VideoRecordButton(
                                     videoControls, state.orientation, onToggleVideoRecording,
                                     countingDown = state.selfTimerRemainingMs != null
@@ -213,7 +212,7 @@ internal fun ControlTray(
                             }
                         }
                         // No captures while rearranging.
-                        if (editing != null && shutterShown) Box(Modifier.size(ShutterTouchSize).pointerInput(Unit) { detectTapGestures { } })
+                        if (editing != null) Box(Modifier.size(ShutterTouchSize).pointerInput(Unit) { detectTapGestures { } })
                     }
                     Column(Modifier.width(ClusterSlotWidth), verticalArrangement = Arrangement.spacedBy(ClusterRowGap)) {
                         shownRight.forEach { Slot(it, actionModifier) }
@@ -250,7 +249,7 @@ internal fun ControlTray(
                             if (active) {
                                 Box(
                                     Modifier.align(Alignment.Center).offset(y = 10.dp)
-                                        .size(width = 6.dp, height = 1.dp).background(GlowAccent)
+                                        .size(width = 6.dp, height = 1.dp).background(CaptureColors.Accent)
                                 )
                             }
                         }

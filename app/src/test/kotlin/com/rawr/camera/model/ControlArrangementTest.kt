@@ -74,11 +74,10 @@ class ControlArrangementTest {
     }
 
     @Test fun screenOptionsRoundTripAndOldSavesGetTheDefaults() {
-        val a = ControlArrangement.Default.copy(glow = GlowColor.Sky, showShutter = false, groupLenses = false, minimal = true)
+        val a = ControlArrangement.Default.copy(glow = GlowColor.Sky, groupLenses = false, minimal = true)
         assertEquals(a, ControlArrangement.decode(a.encode()))
         val old = ControlArrangement.decode("""{"version":1,"top":["tools"],"bottom":["look"]}""")
         assertEquals(GlowColor.Ember, old.glow)
-        assertEquals(true, old.showShutter)
         assertEquals(true, old.groupLenses)
         assertEquals(false, old.minimal)
         assertEquals(GlowColor.Ember, ControlArrangement.decode("""{"glow":"plaid"}""").glow)

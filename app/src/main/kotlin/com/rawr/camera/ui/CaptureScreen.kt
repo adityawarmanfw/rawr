@@ -1,5 +1,6 @@
 package com.rawr.camera.ui
 
+import androidx.compose.material3.MaterialTheme
 import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
@@ -42,11 +43,15 @@ fun CaptureScreen(
     onToggleVideoRecording: () -> Unit = {}
 ) {
     val haptics = rememberCaptureHaptics()
+    val accent = Color(quick.arrangement.glow.argb)
     CompositionLocalProvider(
         LocalControlSurfaceStyle provides state.controlSurfaceStyle,
-        LocalCaptureHaptics provides haptics
+        LocalCaptureHaptics provides haptics,
+        LocalCaptureAccent provides accent
     ) {
         CaptureStateHaptics(state)
+        // Material parts of the screen (menus, switches) use the chosen accent too.
+        MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = accent, secondary = CaptureColors.AccentSoft)) {
         Surface(modifier.fillMaxSize(), color = Color.Black) {
             PhysicalCaptureLayout(
                 state = state,
@@ -74,6 +79,7 @@ fun CaptureScreen(
                         .statusBarsPadding()
                         .navigationBarsPadding()
             )
+        }
         }
     }
 }
