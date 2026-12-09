@@ -1,4 +1,4 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.viewfinder
 
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -25,9 +25,12 @@ import com.rawr.camera.architecture.SetWhiteBalanceMode
 import com.rawr.camera.architecture.SetWhiteBalanceTempTint
 import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.WhiteBalanceMode
+import com.rawr.camera.ui.CaptureTestTags
+import com.rawr.camera.ui.LocalCaptureHaptics
+import com.rawr.camera.ui.ParamShell
 
 @Composable
-internal fun CompactWbButton(
+internal fun ParamWbButton(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
     modifier: Modifier = Modifier,
@@ -67,12 +70,12 @@ internal fun CompactWbButton(
         dispatch(LockWhiteBalance(latestTemp, latestTint))
     }
 
-    CompactParamShell(
+    ParamShell(
         icon = Icons.Outlined.Thermostat,
         title = "WB",
         valueText = valueText,
         locked = locked,
-        testTag = CaptureTestTags.COMPACT_WB,
+        testTag = CaptureTestTags.PARAM_WB,
         semanticsDescription =
             "White balance, $tempText tint $tintText, ${if (locked) "locked" else "auto"}. " +
                 "Scrub horizontally for temperature, vertically for tint; the first direction wins. " +

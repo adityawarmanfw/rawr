@@ -39,14 +39,22 @@ import com.rawr.camera.architecture.ToggleWhiteBalancePanel
 import com.rawr.camera.model.ViewfinderQuickState
 import com.rawr.camera.model.CaptureMode
 import com.rawr.camera.model.CaptureUiState
-import com.rawr.camera.model.ExposureMode
 import com.rawr.camera.model.FilmSimQuickState
 import com.rawr.camera.model.RenderProfileQuickState
 import com.rawr.camera.model.physicalLensGroups
 import com.rawr.camera.video.VideoResolutionMode
 import kotlin.math.roundToInt
+import com.rawr.camera.ui.controls.ControlTray
+import com.rawr.camera.ui.controls.ControlTrayHeight
+import com.rawr.camera.ui.controls.RulerPanel
+import com.rawr.camera.ui.controls.VideoControlState
+import com.rawr.camera.ui.controls.VideoRecordTimer
+import com.rawr.camera.ui.drawers.LookControls
+import com.rawr.camera.ui.drawers.QuickControlsDrawer
+import com.rawr.camera.ui.viewfinder.CaptureViewfinder
+import com.rawr.camera.ui.viewfinder.VideoTimingMonitor
 
-private enum class PrototypeOverlay { QuickControls, Look }
+private enum class DrawerOverlay { QuickControls, Look }
 
 /**
  * Single physical capture hierarchy for every device posture. The Activity remains
@@ -81,33 +89,33 @@ internal fun PhysicalCaptureLayout(
     val videoBleed = isVideo && state.videoResolution != VideoResolutionMode.OPEN_GATE
     val lensGroups = remember(state.capabilities.lenses) { physicalLensGroups(state.capabilities.lenses) }
     var showViewfinderControls by rememberSaveable { mutableStateOf(false) }
-    var prototypeRulers by rememberSaveable { mutableStateOf(PrototypeRulerPanel.Exposure) }
-    var overlay by remember { mutableStateOf<PrototypeOverlay?>(null) }
+    var rulers by rememberSaveable { mutableStateOf(RulerPanel.Exposure) }
+    var overlay by remember { mutableStateOf<DrawerOverlay?>(null) }
     // Variants swap in for the lens rail; they are not a panel, so no scrim and the top bar stays live.
     var lensPickerOpen by remember { mutableStateOf(false) }
     var quickPage by rememberSaveable { mutableIntStateOf(0) }
     var comparingLook by remember { mutableStateOf(false) }
     var drawerHeightPx by remember { mutableIntStateOf(0) }
     var pullDistance by remember { mutableStateOf<Float?>(null) }
-    val quickControlsOpen = overlay == PrototypeOverlay.QuickControls
-    val lookOpen = overlay == PrototypeOverlay.Look
+    val quickControlsOpen = overlay == DrawerOverlay.QuickControls
+    val lookOpen = overlay == DrawerOverlay.Look
     val panelVisible = overlay != null
 
-    fun openPrototypePanel(panel: PrototypeOverlay) {
+    fun openDrawer(panel: DrawerOverlay) {
         lensPickerOpen = false
         dispatch(CloseTopBarPanels)
         dispatch(CloseFocusSelector)
         overlay = panel
     }
 
-    fun closePrototypePanels() {
+    fun closeDrawers() {
         overlay = null
         lensPickerOpen = false
         pullDistance = null
     }
 
     fun openViewfinderPanel(whiteBalance: Boolean) {
-        closePrototypePanels()
+        closeDrawers()
         dispatch(if (whiteBalance) ToggleWhiteBalancePanel else ToggleMonitorPanel)
     }
 
@@ -115,7 +123,7 @@ internal fun PhysicalCaptureLayout(
         if (videoLocked) lensPickerOpen = false
     }
     BackHandler((panelVisible || lensPickerOpen || state.monitorPanelOpen || state.whiteBalancePanelOpen)) {
-        closePrototypePanels()
+        closeDrawers()
         dispatch(CloseTopBarPanels)
     }
 
@@ -129,11 +137,11 @@ internal fun PhysicalCaptureLayout(
 
     BoxWithConstraints(modifier) {
         val viewfinderMaxHeight = (maxHeight - CaptureDimens.TopBarHeight - CaptureDimens.MonitorHeight -
-            PrototypeControlsHeight).coerceAtLeast(1.dp)
+            ControlTrayHeight).coerceAtLeast(1.dp)
         val viewfinderWidth = minOf(maxWidth, viewfinderMaxHeight * .75f)
         val photoFrame = DpSize(viewfinderWidth, viewfinderWidth * 4f / 3f)
         // A little taller than the Look drawer; longer pages scroll inside it.
-        val maxDrawerHeight = (maxHeight - CaptureDimens.TopBarHeight - 100.dp).coerceIn(140.dp, PrototypeControlsHeight + 100.dp)
+        val maxDrawerHeight = (maxHeight - CaptureDimens.TopBarHeight - 100.dp).coerceIn(140.dp, ControlTrayHeight + 100.dp)
 
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             CaptureTopBar(
@@ -154,13 +162,13 @@ internal fun PhysicalCaptureLayout(
                         slotFrame = photoFrame,
                         quick = quick,
                         showControls = showViewfinderControls,
-                        onCompactScrub = { prototypeRulers = it },
+                        onParamScrub = { rulers = it },
                         onPullProgress = { pullDistance = it },
                         onPullDown = if (!panelVisible) {
-                            { openPrototypePanel(PrototypeOverlay.QuickControls) }
+                            { openDrawer(DrawerOverlay.QuickControls) }
                         } else null,
                         onSwipeUp = if (!panelVisible && !videoLocked) {
-                            { openPrototypePanel(PrototypeOverlay.Look) }
+                            { openDrawer(DrawerOverlay.Look) }
                         } else null
                     )
                     if (isVideo && videoControls.recording) {
@@ -176,7 +184,7 @@ internal fun PhysicalCaptureLayout(
                     Column(Modifier.fillMaxSize()) {
                         Spacer(Modifier.height(photoFrame.height))
                         val tray = Modifier.fillMaxWidth().weight(1f)
-                        PrototypeCaptureControls(
+                        ControlTray(
                             state = state,
                             dispatch = dispatch,
                             latestImageUri = latestImageUri,
@@ -189,8 +197,8 @@ internal fun PhysicalCaptureLayout(
                             videoControls = videoControls,
                             onToggleVideoRecording = onToggleVideoRecording,
                             overlay = videoBleed,
-                            selectedRulers = prototypeRulers,
-                            onSelectRulers = { prototypeRulers = it },
+                            selectedRulers = rulers,
+                            onSelectRulers = { rulers = it },
                             showViewfinderControls = showViewfinderControls,
                             onToggleViewfinderControls = {
                                 showViewfinderControls = !showViewfinderControls
@@ -210,8 +218,8 @@ internal fun PhysicalCaptureLayout(
                                 if (lens != state.selectedLensId) dispatch(SelectLens(lens))
                                 lensPickerOpen = false
                             },
-                            onOpenQuickControls = { openPrototypePanel(PrototypeOverlay.QuickControls) },
-                            onOpenLook = { openPrototypePanel(PrototypeOverlay.Look) },
+                            onOpenQuickControls = { openDrawer(DrawerOverlay.QuickControls) },
+                            onOpenLook = { openDrawer(DrawerOverlay.Look) },
                             modifier = tray
                         )
                     }
@@ -219,21 +227,21 @@ internal fun PhysicalCaptureLayout(
                 if ((quickControlsOpen || drawerShift > 0)) {
                     Box(
                         Modifier.matchParentSize().background(Color.Black.copy(alpha = .28f))
-                            .then(if (quickControlsOpen) Modifier.prototypeVerticalSwipe(false) { closePrototypePanels() } else Modifier)
+                            .then(if (quickControlsOpen) Modifier.verticalSwipe(false) { closeDrawers() } else Modifier)
                             .captureClickable(
                                 shape = RectangleShape,
-                                onClick = { closePrototypePanels() }
+                                onClick = { closeDrawers() }
                             )
-                            .testTag(CaptureTestTags.prototypePanelItem("panel_scrim"))
+                            .testTag(CaptureTestTags.panelItem("panel_scrim"))
                             .semantics { contentDescription = "Close capture panel" }
                     )
                 }
                 if (comparingLook) {
                     // So it is obvious the preview is showing the look without your changes.
-                    Box(Modifier.align(Alignment.TopCenter).padding(top = 12.dp).testTag(CaptureTestTags.prototypePanelItem("look_compare_badge"))
+                    Box(Modifier.align(Alignment.TopCenter).padding(top = 12.dp).testTag(CaptureTestTags.panelItem("look_compare_badge"))
                         .background(Color.Black.copy(alpha = .62f), RoundedCornerShape(14.dp))
                         .padding(horizontal = 14.dp, vertical = 6.dp)
-                    ) { PrototypeText("Before", PrototypeTextColor, size = 12, emphasized = true, overPreview = true) }
+                    ) { CaptureText("Before", LabelColor, size = 12, emphasized = true, overPreview = true) }
                 }
                 Box(Modifier.matchParentSize()) {
                     androidx.compose.animation.AnimatedVisibility(
@@ -242,7 +250,7 @@ internal fun PhysicalCaptureLayout(
                         enter = slideInVertically(tween(220)) { it },
                         exit = slideOutVertically(tween(220)) { it }
                     ) {
-                        PrototypeLookControls(
+                        LookControls(
                             state = state,
                             dispatch = dispatch,
                             renderProfiles = renderProfiles,
@@ -251,13 +259,13 @@ internal fun PhysicalCaptureLayout(
                             onFilmEvent = onFilmEvent,
                             videoMode = isVideo,
                             onCompare = { comparingLook = it; onQuickEvent(CaptureQuickEvent.CompareLook(it)) },
-                            onClose = { closePrototypePanels() },
-                            modifier = Modifier.fillMaxWidth().height(PrototypeControlsHeight)
+                            onClose = { closeDrawers() },
+                            modifier = Modifier.fillMaxWidth().height(ControlTrayHeight)
                         )
                     }
                 }
                 if ((quickControlsOpen || drag != null || drawerShift > 0)) {
-                    PrototypeQuickControls(
+                    QuickControlsDrawer(
                         state = state,
                         dispatch = dispatch,
                         videoLocked = videoLocked,
@@ -265,14 +273,14 @@ internal fun PhysicalCaptureLayout(
                         onQuickEvent = onQuickEvent,
                         initialPage = quickPage,
                         onPageChange = { quickPage = it },
-                        onClose = { closePrototypePanels() },
+                        onClose = { closeDrawers() },
                         onSelectExposureMode = { mode ->
                             dispatch(SetExposureMode(mode))
-                            prototypeRulers = PrototypeRulerPanel.Exposure
+                            rulers = RulerPanel.Exposure
                         },
                         onOpenMonitoring = { openViewfinderPanel(whiteBalance = false) },
-                        onOpenSettings = { closePrototypePanels(); onOpenSettings() },
-                        onOpenRenderer = { closePrototypePanels(); onOpenRenderer() },
+                        onOpenSettings = { closeDrawers(); onOpenSettings() },
+                        onOpenRenderer = { closeDrawers(); onOpenRenderer() },
                         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().heightIn(max = maxDrawerHeight)
                             .onSizeChanged { drawerHeightPx = it.height }
                             .offset { IntOffset(0, drawerShift - drawerHeightPx) }

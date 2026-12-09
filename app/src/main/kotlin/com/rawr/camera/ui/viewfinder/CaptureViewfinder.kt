@@ -1,4 +1,4 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.viewfinder
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -10,24 +10,28 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.rawr.camera.architecture.ActivateSpotAe
 import com.rawr.camera.architecture.CancelSelfTimer
 import com.rawr.camera.architecture.CaptureDispatch
-import com.rawr.camera.architecture.CaptureFilmEvent
-import com.rawr.camera.architecture.CaptureQuickEvent
 import com.rawr.camera.architecture.CloseFocusSelector
 import com.rawr.camera.architecture.FocusAt
 import com.rawr.camera.architecture.ToggleMonitorPanel
 import com.rawr.camera.architecture.ToggleWhiteBalancePanel
 import com.rawr.camera.model.*
+import com.rawr.camera.ui.CaptureDimens
+import com.rawr.camera.ui.CapturePreview
+import com.rawr.camera.ui.CaptureTestTags
+import com.rawr.camera.ui.LocalCaptureHaptics
+import com.rawr.camera.ui.controls.RulerPanel
+import com.rawr.camera.ui.drawers.MonitoringPalette
+import com.rawr.camera.ui.drawers.WhiteBalancePalette
+import com.rawr.camera.ui.verticalSwipes
 
 @Composable
 internal fun CaptureViewfinder(
@@ -43,7 +47,7 @@ internal fun CaptureViewfinder(
     slotFrame: DpSize? = null,
     quick: ViewfinderQuickState = ViewfinderQuickState(),
     showControls: Boolean = true,
-    onCompactScrub: ((PrototypeRulerPanel) -> Unit)? = null,
+    onParamScrub: ((RulerPanel) -> Unit)? = null,
     onPullProgress: ((Float?) -> Unit)? = null,
     onPullDown: (() -> Unit)? = null,
     onSwipeUp: (() -> Unit)? = null
@@ -101,7 +105,7 @@ internal fun CaptureViewfinder(
                 )
                 .then(
                     if (!popupOpen && (onPullDown != null || onSwipeUp != null)) {
-                        Modifier.prototypeVerticalSwipes(onPullProgress, onPullDown, onSwipeUp)
+                        Modifier.verticalSwipes(onPullProgress, onPullDown, onSwipeUp)
                     } else Modifier
                 )
         )
@@ -133,7 +137,7 @@ internal fun CaptureViewfinder(
                         end = CaptureDimens.ViewfinderHorizontalPadding,
                         bottom = CaptureDimens.ViewfinderBottomPadding
                     ),
-                onCompactScrub = onCompactScrub
+                onParamScrub = onParamScrub
             )
         }
 
@@ -167,9 +171,9 @@ internal fun CaptureViewfinder(
                 val paletteModifier = Modifier.align(Alignment.BottomCenter)
                     .padding(horizontal = 10.dp, vertical = 10.dp).widthIn(max = 380.dp).fillMaxWidth()
                 if (state.monitorPanelOpen) {
-                    PrototypeMonitoringPanel(state, dispatch, { dispatch(ToggleMonitorPanel) }, paletteModifier)
+                    MonitoringPalette(state, dispatch, { dispatch(ToggleMonitorPanel) }, paletteModifier)
                 } else {
-                    PrototypeWhiteBalancePanel(state, dispatch, { dispatch(ToggleWhiteBalancePanel) }, paletteModifier)
+                    WhiteBalancePalette(state, dispatch, { dispatch(ToggleWhiteBalancePanel) }, paletteModifier)
                 }
             }
         }
@@ -217,21 +221,21 @@ internal fun ViewfinderBottomSlot(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
     modifier: Modifier = Modifier,
-    onCompactScrub: ((PrototypeRulerPanel) -> Unit)? = null
+    onParamScrub: ((RulerPanel) -> Unit)? = null
 ) {
     Column(modifier) {
         if (state.focus.selectorOpen) {
             // Same slot, same height: the focus mode buttons and MF rail replace the row.
             FocusBottomControls(state, dispatch, Modifier.fillMaxWidth())
         } else {
-            CompactParamRow(
+            ViewfinderParamRow(
                 state = state,
                 dispatch = dispatch,
                 modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
                     // Plain taps between the buttons must not fall through to tap-to-focus.
                     detectTapGestures(onTap = {})
                 },
-                onScrub = onCompactScrub
+                onScrub = onParamScrub
             )
         }
     }

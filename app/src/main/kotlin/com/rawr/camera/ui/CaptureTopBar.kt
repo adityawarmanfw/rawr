@@ -3,12 +3,7 @@ package com.rawr.camera.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import com.rawr.camera.ui.icons.Icons
-import com.rawr.camera.ui.icons.outlined.AspectRatio
-import com.rawr.camera.ui.icons.outlined.Hd
-import com.rawr.camera.ui.icons.outlined.HighQuality
 import com.rawr.camera.ui.icons.outlined.Settings
-import com.rawr.camera.ui.icons.outlined.SlowMotionVideo
-import com.rawr.camera.ui.icons.outlined.Thermostat
 import com.rawr.camera.ui.icons.outlined.Timer
 import com.rawr.camera.ui.icons.outlined.TimerOff
 import com.rawr.camera.ui.icons.outlined.Visibility
@@ -17,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -32,15 +26,9 @@ import com.rawr.camera.architecture.CancelSelfTimer
 import com.rawr.camera.architecture.CaptureDispatch
 import com.rawr.camera.architecture.CycleOutputFormat
 import com.rawr.camera.architecture.CycleSelfTimer
-import com.rawr.camera.architecture.CycleVideoFps
-import com.rawr.camera.architecture.CycleVideoResolution
-import com.rawr.camera.architecture.ToggleMonitorPanel
-import com.rawr.camera.architecture.ToggleWhiteBalancePanel
 import com.rawr.camera.model.CaptureMode
 import com.rawr.camera.model.CaptureUiState
-import com.rawr.camera.model.WhiteBalanceMode
 import com.rawr.camera.settings.model.SelfTimer
-import com.rawr.camera.video.VideoResolutionMode
 
 @Composable
 internal fun CaptureTopBar(
@@ -52,7 +40,7 @@ internal fun CaptureTopBar(
     controlsEnabled: Boolean = true
 ) {
     val haptics = LocalCaptureHaptics.current
-    val font = PrototypeLabelStyle.fontFamily
+    val font = CaptureLabelStyle.fontFamily
     Row(
         Modifier
             .fillMaxWidth()

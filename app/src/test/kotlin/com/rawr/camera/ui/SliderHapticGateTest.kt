@@ -2,6 +2,8 @@ package com.rawr.camera.ui
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import com.rawr.camera.ui.drawers.SliderHaptic
+import com.rawr.camera.ui.drawers.SliderHapticGate
 
 class SliderHapticGateTest {
     // The threshold slider: 0.5..2.0 in 0.05 steps, default 1.0.

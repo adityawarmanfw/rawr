@@ -18,6 +18,9 @@ import com.rawr.camera.model.controlProjection
 import com.rawr.camera.model.monitorProjection
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import com.rawr.camera.ui.controls.VideoControlState
+import com.rawr.camera.ui.viewfinder.ExposureMonitor
+import com.rawr.camera.ui.viewfinder.FaceBoxes
 
 @Composable
 fun CaptureRoute(

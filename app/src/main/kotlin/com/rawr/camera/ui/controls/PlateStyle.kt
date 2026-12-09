@@ -1,4 +1,4 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.controls
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
 
 /**
- * Shared look of the Prototype control plate and its ruler rails. The plate has no body fill, outline or corner
+ * Shared look of the control plate and its ruler rails. The plate has no body fill, outline or corner
  * accents; an active button is shown by glowing its own label or icon ([PlateGlowBox]), and an active ruler by a thin
  * glowing line along its bottom edge ([drawRulerGlowLine]).
  */

@@ -1,4 +1,4 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.viewfinder
 
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -33,9 +33,15 @@ import com.rawr.camera.model.labelsAround
 import com.rawr.camera.model.requestedCandidateIdFor
 import com.rawr.camera.model.requestedCandidateIndexFor
 import com.rawr.camera.model.zeroEvCandidateId
+import com.rawr.camera.ui.CaptureDimens
+import com.rawr.camera.ui.CaptureTestTags
+import com.rawr.camera.ui.LocalCaptureHaptics
+import com.rawr.camera.ui.ParamShell
+import com.rawr.camera.ui.controls.Shutter
+import com.rawr.camera.ui.detentScrub
 
 @Composable
-internal fun CompactExposureButton(
+internal fun ParamExposureButton(
     parameter: ExposureParameter,
     state: CaptureUiState,
     dispatch: CaptureDispatch,
@@ -43,7 +49,7 @@ internal fun CompactExposureButton(
     onScrub: () -> Unit = {}
 ) {
     if (parameter == ExposureParameter.Ev && CaptureTransitions.evAdjustsRenderExposure(state)) {
-        CompactRenderExposureButton(state, dispatch, modifier, onScrub)
+        ParamRenderExposureButton(state, dispatch, modifier, onScrub)
         return
     }
     val capability = state.capabilities.capabilityFor(parameter)
@@ -112,9 +118,9 @@ internal fun CompactExposureButton(
         ExposureParameter.Ev -> Icons.Outlined.Exposure
     }
     val testTag = when (parameter) {
-        ExposureParameter.Shutter -> CaptureTestTags.COMPACT_SS
-        ExposureParameter.Iso -> CaptureTestTags.COMPACT_ISO
-        ExposureParameter.Ev -> CaptureTestTags.COMPACT_EV
+        ExposureParameter.Shutter -> CaptureTestTags.PARAM_SS
+        ExposureParameter.Iso -> CaptureTestTags.PARAM_ISO
+        ExposureParameter.Ev -> CaptureTestTags.PARAM_EV
     }
     val title = when (parameter) {
         ExposureParameter.Shutter -> "SS"
@@ -130,13 +136,13 @@ internal fun CompactExposureButton(
         }
     }
 
-    CompactParamShell(
+    ParamShell(
         icon = icon,
         title = title,
         valueText = valueText,
         locked = locked && !isManualMeter,
         testTag = testTag,
-        semanticsDescription = compactExposureDescription(title, valueText, locked, isManualMeter),
+        semanticsDescription = paramExposureDescription(title, valueText, locked, isManualMeter),
         modifier = modifier
             .then(
                 if (isEv && zeroEvId != null && zeroEvIndex != null && !isManualMeter) {
@@ -247,7 +253,7 @@ internal fun CompactExposureButton(
  * +0.0; long-press is haptic-only, like camera EV.
  */
 @Composable
-private fun CompactRenderExposureButton(
+private fun ParamRenderExposureButton(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
     modifier: Modifier = Modifier,
@@ -259,12 +265,12 @@ private fun CompactRenderExposureButton(
     val latestOnScrub by rememberUpdatedState(onScrub)
     var dragging by remember { mutableStateOf(false) }
     val valueText = renderExposureLabel(tenths)
-    CompactParamShell(
+    ParamShell(
         icon = Icons.Outlined.Exposure,
         title = "EV",
         valueText = valueText,
         locked = tenths != 0,
-        testTag = CaptureTestTags.COMPACT_EV,
+        testTag = CaptureTestTags.PARAM_EV,
         semanticsDescription = "EV render exposure $valueText. Scrub horizontally or vertically to adjust. " +
             "Double tap to reset to zero.",
         modifier = modifier
@@ -324,7 +330,7 @@ internal fun renderExposureLabel(tenths: Int): String {
     return "$sign${abs / 10}.${abs % 10}"
 }
 
-private fun compactExposureDescription(
+private fun paramExposureDescription(
     title: String,
     value: String,
     locked: Boolean,

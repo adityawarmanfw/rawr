@@ -50,12 +50,11 @@ internal object CaptureDimens {
     val GlassControlRadius = 11.dp
 
     // Viewfinder param row (ISO · SS · EV · WB · AF): value above, label below.
-    val CompactParamRowHeight = 30.dp
-    val CompactParamTwoLineHeight = 46.dp
-    val CompactParamRowEdgeInset = 8.dp
-    val CompactParamColumnWeights = listOf(1f, 1f, 1f, 1.15f, 1f)
-    val CompactParamRadius = 12.dp
-    val CompactPillHeight = 48.dp
+    val ParamRowHeight = 46.dp
+    val ParamRowEdgeInset = 8.dp
+    val ParamColumnWeights = listOf(1f, 1f, 1f, 1.15f, 1f)
+    val ParamRadius = 12.dp
+    val PillHeight = 48.dp
     val CompactPillMinWidth = 56.dp
 }
 

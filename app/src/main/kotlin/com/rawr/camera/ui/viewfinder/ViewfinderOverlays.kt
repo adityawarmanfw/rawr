@@ -1,4 +1,4 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.viewfinder
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -38,6 +38,12 @@ import com.rawr.camera.model.GridMode
 import com.rawr.camera.model.LongExposureUiState
 import com.rawr.camera.model.Orientation
 import com.rawr.camera.model.OverlayMode
+import com.rawr.camera.ui.CaptureColors
+import com.rawr.camera.ui.CaptureMono
+import com.rawr.camera.ui.CaptureTestTags
+import com.rawr.camera.ui.ViewfinderTextStyle
+import com.rawr.camera.ui.captureClickable
+import com.rawr.camera.ui.uprightInLandscape
 
 /**
  * Pure viewfinder overlay renderables extracted from CaptureViewfinder.

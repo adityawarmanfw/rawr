@@ -1,4 +1,4 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.viewfinder
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -18,6 +18,10 @@ import androidx.compose.ui.unit.sp
 import com.rawr.camera.model.CaptureMonitorState
 import com.rawr.camera.model.ExposureFormat
 import com.rawr.camera.model.ExposureMode
+import com.rawr.camera.ui.CaptureColors
+import com.rawr.camera.ui.CaptureDimens
+import com.rawr.camera.ui.CaptureMono
+import com.rawr.camera.ui.CaptureTestTags
 
 @Composable
 internal fun ExposureMonitor(state: CaptureMonitorState) {

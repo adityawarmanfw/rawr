@@ -15,6 +15,8 @@ import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.FilmSimQuickState
 import com.rawr.camera.model.RenderProfileQuickState
 import com.rawr.camera.model.monitorProjection
+import com.rawr.camera.ui.controls.VideoControlState
+import com.rawr.camera.ui.viewfinder.ExposureMonitor
 
 @Composable
 fun CaptureScreen(

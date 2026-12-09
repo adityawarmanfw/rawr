@@ -1,7 +1,6 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.controls
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -24,6 +23,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rawr.camera.model.Orientation
+import com.rawr.camera.ui.CaptureColors
+import com.rawr.camera.ui.CaptureDimens
+import com.rawr.camera.ui.CaptureMono
+import com.rawr.camera.ui.CaptureTestTags
+import com.rawr.camera.ui.LocalCaptureHaptics
+import com.rawr.camera.ui.ViewfinderTextStyle
+import com.rawr.camera.ui.captureClickable
 
 typealias VideoControlState = com.rawr.camera.model.VideoControlState
 typealias VideoTimingState = com.rawr.camera.model.VideoTimingState
@@ -41,10 +47,10 @@ internal fun VideoRecordButton(
     countingDown: Boolean = false
 ) {
     val haptics = LocalCaptureHaptics.current
-    val visualDiameter = PrototypeShutterDiameter
+    val visualDiameter = ShutterDiameter
     Box(
         modifier
-            .size(PrototypeShutterTouchSize)
+            .size(ShutterTouchSize)
             .testTag(CaptureTestTags.VIDEO_RECORD)
             .captureClickable(shape = CircleShape, enabled = !state.busy, onClick = {
                 haptics.capture()
@@ -63,14 +69,14 @@ internal fun VideoRecordButton(
         val dim = if (state.busy) .35f else 1f
         Box(Modifier.graphicsLayer { alpha = dim }, contentAlignment = Alignment.Center) {
             Box(Modifier.size(visualDiameter).background(CaptureColors.ActionKey, CircleShape))
-            PrototypeShutterRing(visualDiameter, tint = if (state.recording) ShutterRed else null)
+            ShutterRingGlyph(visualDiameter, tint = if (state.recording) ShutterRed else null)
             if (state.recording) {
                 Box(
                     Modifier.size(CaptureDimens.VideoStopInner)
                         .background(ShutterRed, RoundedCornerShape(5.dp))
                 )
             } else {
-                PrototypeRecordCore(visualDiameter - 12.dp)
+                RecordCoreGlyph(visualDiameter - 12.dp)
             }
         }
     }

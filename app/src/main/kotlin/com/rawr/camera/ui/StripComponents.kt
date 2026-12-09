@@ -1,36 +1,20 @@
 package com.rawr.camera.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation as GestureOrientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.systemGestureExclusion
-import com.rawr.camera.ui.icons.Icons
-import com.rawr.camera.ui.icons.rounded.ChevronRight
-import com.rawr.camera.ui.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +22,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -51,213 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rawr.camera.model.formatFilmStripValue
-
-@Composable
-internal fun StripNavigationRow(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit
-) {
-    BoxWithConstraints(
-        modifier.fillMaxWidth().padding(horizontal = CaptureDimens.CompactParamRowEdgeInset)
-    ) {
-        val widths = paramsCellWidths(maxWidth)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            StripBackButton(onBack, Modifier.width(widths[0]))
-            content()
-        }
-    }
-}
-
-@Composable
-internal fun StripBackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val haptics = LocalCaptureHaptics.current
-    Box(
-        modifier
-            .size(width = 32.dp, height = CaptureDimens.CompactParamRowHeight)
-            .testTag(CaptureTestTags.FILM_STRIP_BACK)
-            .captureClickable(shape = CaptureTextRippleShape) {
-                haptics.selection()
-                onBack()
-            }.semantics {
-                contentDescription = "Back"
-                onClick {
-                    haptics.selection()
-                    onBack()
-                    true
-                }
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        ContrastIcon(Icons.Rounded.ChevronRight, Color.White.copy(alpha = .62f), 16.dp)
-    }
-}
-
-/** Match the five exposure columns, including the wider white-balance column. */
-internal fun paramsCellWidths(viewportWidth: Dp): List<Dp> {
-    val weights = CaptureDimens.CompactParamColumnWeights
-    val unitWidth = ((viewportWidth - CaptureDimens.ControlGap * (weights.size - 1)) /
-        weights.sum()).coerceAtLeast(0.dp)
-    return weights.map { unitWidth * it }
-}
-
-/** Leading padding that parks the first parameter at the thumb edge with a peek of the next. */
-internal fun parkedParamsPadding(
-    viewportWidth: Dp,
-    cellWidth: Dp = StripDimens.ParamMinWidth,
-    spacing: Dp = StripDimens.ParamSpacing
-): Dp {
-    val visible = cellWidth * StripDimens.ParkedVisibleCells + spacing
-    return (viewportWidth - visible).coerceAtLeast(0.dp)
-}
-
-@Composable
-internal fun StripTwoLineItem(
-    valueText: String,
-    valueColor: Color,
-    labelText: String,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier.padding(horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(
-            valueText,
-            color = valueColor,
-            fontFamily = CaptureMono,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 10.sp,
-            lineHeight = 10.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = ViewfinderTextStyle
-        )
-        Text(
-            labelText,
-            color = Color.White.copy(alpha = .62f),
-            fontFamily = CaptureMono,
-            fontWeight = FontWeight.Bold,
-            fontSize = 8.sp,
-            lineHeight = 8.sp,
-            letterSpacing = .4.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = ViewfinderTextStyle
-        )
-    }
-}
-
-/**
- * Two-line scrubbable film param (value above, short label below). VERTICAL
- * drag adjusts by spec steps with detent haptics (up = increase); double-tap
- * resets to the spec default. Vertical-only keeps edge items fully usable and
- * never fights the parent LazyRow's horizontal scroll. Zero-lag local readout
- * while dragging; committed value flows back through [value]/[display].
- */
-@Composable
-internal fun StripNumericItem(
-    key: String,
-    shortLabel: String,
-    value: Float,
-    display: String,
-    isDefault: Boolean,
-    defaultValue: Float,
-    min: Float,
-    max: Float,
-    step: Float,
-    decimals: Int,
-    onScrub: (Float) -> Unit,
-    onReset: () -> Unit,
-    modifier: Modifier = Modifier,
-    testTag: String = CaptureTestTags.filmParam(key),
-    format: (Float) -> String = { formatFilmStripValue(it, min, decimals) },
-    onDragStarted: () -> Unit = {},
-    onDragStopped: () -> Unit = {}
-) {
-    val haptics = LocalCaptureHaptics.current
-    var accumulated by remember(key) { mutableFloatStateOf(0f) }
-    var gestureValue by remember(key) { mutableFloatStateOf(value) }
-    var dragging by remember(key) { mutableStateOf(false) }
-    var lastHaptic by remember(key) { mutableFloatStateOf(value) }
-    val latestValue by rememberUpdatedState(value)
-    val latestOnScrub by rememberUpdatedState(onScrub)
-    val latestOnDragStarted by rememberUpdatedState(onDragStarted)
-    val latestOnDragStopped by rememberUpdatedState(onDragStopped)
-    val stepPx = with(LocalDensity.current) { 2.dp.toPx() }
-    // Coarse enough to feel mechanical, fine enough to reach every detent:
-    // at least 5 spec steps, at most ~40 detents across the range.
-    val hapticThreshold = maxOf(step * 5f, (max - min) / 40f).takeIf { it > 0f } ?: step
-
-    val shownDisplay = if (dragging) format(gestureValue) else display
-    val shownDefault = if (dragging) {
-        val epsilon = 0.5f / Math.pow(10.0, decimals.coerceIn(0, 3).toDouble()).toFloat()
-        kotlin.math.abs(gestureValue - defaultValue) <= epsilon
-    } else {
-        isDefault
-    }
-    val valueColor = if (!shownDefault) CaptureColors.AccentSoft else Color.White.copy(alpha = .95f)
-
-    val dragState = rememberDraggableState { delta ->
-        // Vertical orientation reports down-positive; invert so up increases.
-        accumulated += -delta
-        val steps = (accumulated / stepPx).toInt()
-        if (steps != 0) {
-            val next = (gestureValue + steps * step).coerceIn(min, max)
-            if (next != gestureValue) {
-                gestureValue = next
-                latestOnScrub(next)
-                if (kotlin.math.abs(next - lastHaptic) >= hapticThreshold) {
-                    lastHaptic = next
-                    haptics.detent()
-                }
-            }
-            accumulated -= steps * stepPx
-        }
-    }
-
-    Box(
-        modifier
-            .widthIn(min = StripDimens.ParamMinWidth)
-            .height(StripDimens.ParamRowHeight)
-            .testTag(testTag)
-            .systemGestureExclusion()
-            .captureCombinedClickable(
-                shape = CaptureTextRippleShape,
-                onClick = {},
-                onDoubleClick = {
-                    gestureValue = latestValue
-                    haptics.selection()
-                    onReset()
-                }
-            ).draggable(
-                state = dragState,
-                orientation = GestureOrientation.Vertical,
-                onDragStarted = {
-                    accumulated = 0f
-                    gestureValue = latestValue
-                    lastHaptic = latestValue
-                    dragging = true
-                    latestOnDragStarted()
-                },
-                onDragStopped = {
-                    dragging = false
-                    latestOnDragStopped()
-                }
-            ).semantics {
-                contentDescription = "$shortLabel $shownDisplay. Scrub vertically to adjust; double tap to reset."
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        StripTwoLineItem(
-            valueText = shownDisplay,
-            valueColor = valueColor,
-            labelText = shortLabel
-        )
-    }
-}
+import com.rawr.camera.ui.controls.PlateAccent
+import com.rawr.camera.ui.controls.PlateGlowBox
 
 /** Dark drop shadow keeps viewfinder glyphs legible on bright and dark scenes alike. */
 private val ViewfinderGlyphShadow =
@@ -279,7 +57,7 @@ internal fun ContrastIcon(icon: ImageVector, tint: Color, size: Dp, modifier: Mo
 }
 
 @Composable
-internal fun CompactParamShell(
+internal fun ParamShell(
     icon: ImageVector,
     title: String,
     valueText: String,
@@ -370,7 +148,7 @@ internal fun CaptureActionKey(
     Box(
         modifier
             .widthIn(min = if (icon == null) 48.dp else CaptureDimens.CompactPillMinWidth)
-            .height(if (icon == null) 46.dp else CaptureDimens.CompactPillHeight)
+            .height(if (icon == null) 46.dp else CaptureDimens.PillHeight)
             .testTag(testTag)
             .captureCombinedClickable(
                 shape = CapturePillRippleShape,
@@ -404,7 +182,7 @@ internal fun CaptureActionKey(
                 Text(
                     label,
                     color = tint ?: contentColor,
-                    style = PrototypeLabelStyle.copy(fontSize = 11.sp, letterSpacing = .6.sp, fontFeatureSettings = null),
+                    style = CaptureLabelStyle.copy(fontSize = 11.sp, letterSpacing = .6.sp, fontFeatureSettings = null),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

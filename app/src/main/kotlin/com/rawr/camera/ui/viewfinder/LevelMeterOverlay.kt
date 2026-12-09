@@ -1,4 +1,4 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.viewfinder
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -26,6 +26,9 @@ import androidx.compose.ui.util.lerp
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
+import com.rawr.camera.ui.CaptureTestTags
+import com.rawr.camera.ui.LocalCaptureHaptics
+import com.rawr.camera.ui.rememberLevelReading
 
 private val LevelGreen = Color(0xFF59E36B)
 private val LevelYellow = Color(0xFFFFD84A)

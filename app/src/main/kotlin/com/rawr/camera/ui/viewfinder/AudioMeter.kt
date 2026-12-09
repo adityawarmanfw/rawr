@@ -1,4 +1,4 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.viewfinder
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -31,6 +31,8 @@ import com.rawr.camera.video.AudioLevelMonitor
 import com.rawr.camera.video.VideoAudioInput
 import kotlin.math.log10
 import kotlin.math.max
+import com.rawr.camera.ui.CaptureColors
+import com.rawr.camera.ui.CaptureTestTags
 
 private const val FLOOR_DB = -60f
 private const val PEAK_HOLD_NS = 1_500_000_000L

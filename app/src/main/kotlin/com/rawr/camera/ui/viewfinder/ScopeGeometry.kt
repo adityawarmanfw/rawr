@@ -1,6 +1,7 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.viewfinder
 
 import androidx.compose.ui.unit.dp
+import com.rawr.camera.ui.CaptureDimens
 
 internal data class ScopeGeometry(
     val logicalWidth: androidx.compose.ui.unit.Dp,

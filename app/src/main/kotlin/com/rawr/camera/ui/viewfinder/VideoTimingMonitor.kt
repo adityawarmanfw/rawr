@@ -1,4 +1,4 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.viewfinder
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -10,6 +10,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.rawr.camera.ui.CaptureColors
+import com.rawr.camera.ui.CaptureDimens
+import com.rawr.camera.ui.CaptureTestTags
+import com.rawr.camera.ui.controls.VideoControlState
 
 /** Recording metrics in the same fixed-height, labeled format as the EV monitor. */
 @Composable

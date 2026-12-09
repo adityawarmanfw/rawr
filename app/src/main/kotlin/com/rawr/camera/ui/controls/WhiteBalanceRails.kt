@@ -1,19 +1,11 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.controls
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,11 +24,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rawr.camera.architecture.CaptureDispatch
-import com.rawr.camera.architecture.SetWhiteBalanceMode
 import com.rawr.camera.architecture.SetWhiteBalanceTempTint
 import com.rawr.camera.model.CaptureUiState
-import com.rawr.camera.model.Orientation
 import com.rawr.camera.model.WhiteBalanceMode
+import com.rawr.camera.ui.CaptureDimens
+import com.rawr.camera.ui.CaptureTestTags
+import com.rawr.camera.ui.LocalCaptureHaptics
 
 /** Compact top-bar white-balance controls: HAL presets + manual temp/tint rails. */
 internal fun whiteBalanceChoices(supported: Set<WhiteBalanceMode>): List<WhiteBalanceMode> =

@@ -1,4 +1,4 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.viewfinder
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -23,6 +23,12 @@ import androidx.compose.ui.unit.sp
 import com.rawr.camera.architecture.CaptureDispatch
 import com.rawr.camera.architecture.ToggleScopeExpanded
 import com.rawr.camera.model.*
+import com.rawr.camera.ui.CaptureMono
+import com.rawr.camera.ui.CapturePreview
+import com.rawr.camera.ui.CaptureTestTags
+import com.rawr.camera.ui.LocalCaptureHaptics
+import com.rawr.camera.ui.captureControlSurface
+import com.rawr.camera.ui.uprightInLandscape
 
 @Composable
 internal fun ScopeLayer(state: CaptureUiState, dispatch: CaptureDispatch, preview: CapturePreview) {

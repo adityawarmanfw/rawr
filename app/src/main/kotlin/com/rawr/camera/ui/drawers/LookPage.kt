@@ -1,5 +1,11 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.drawers
 
+import com.rawr.camera.architecture.CaptureDispatch
+import com.rawr.camera.architecture.SetAgxControl
+import com.rawr.camera.architecture.SetRenderExposureTenths
+import com.rawr.camera.model.AGX_STRIP_EXPOSURE_KEY
+import com.rawr.camera.settings.model.AgxCatalog
+import com.rawr.camera.model.renderExposureTenthsOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -43,6 +49,21 @@ import com.rawr.camera.settings.model.FilmSimFlag
 import com.rawr.camera.settings.model.FilmSimNumericParameter
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.rawr.camera.ui.CaptureButton
+import com.rawr.camera.ui.CaptureColors
+import com.rawr.camera.ui.CaptureTestTags
+import com.rawr.camera.ui.CaptureText
+import com.rawr.camera.ui.LabelColor
+import com.rawr.camera.ui.LocalCaptureHaptics
+import com.rawr.camera.ui.MutedLabelColor
+import com.rawr.camera.ui.PanelColor
+import com.rawr.camera.ui.SelectionColor
+import com.rawr.camera.ui.TileColor
+import com.rawr.camera.ui.TileShape
+import com.rawr.camera.ui.captureClickable
+import com.rawr.camera.ui.captureCombinedClickable
+import com.rawr.camera.ui.verticalSwipe
+import com.rawr.camera.ui.viewfinder.renderExposureLabel
 
 /** Where the drawer's controls come from: the film look, an AgX profile, or the plain tone-mapping profile. */
 private class LookSource(
@@ -67,7 +88,7 @@ private class LookChoice(val id: String, val label: String, val selected: Boolea
  * sliders. No scrim, so the preview stays unobstructed while a look is adjusted.
  */
 @Composable
-internal fun PrototypeLookControls(
+internal fun LookControls(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
     renderProfiles: RenderProfileQuickState,
@@ -162,27 +183,27 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
     val changedParams = quick?.params?.values?.filter { !it.isDefault }.orEmpty()
 
     Column(
-        modifier.testTag(CaptureTestTags.PROTOTYPE_LOOK)
-            .background(PrototypePanel, RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+        modifier.testTag(CaptureTestTags.LOOK_DRAWER)
+            .background(PanelColor, RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
             .pointerInput(Unit) { detectTapGestures(onTap = {}) }
             .padding(horizontal = 12.dp)
     ) {
         // Header: the look's name (tap to change it), Reset all while anything is off its default, and close.
         Row(
-            Modifier.fillMaxWidth().height(48.dp).prototypeVerticalSwipe(down = true, onSwipe = onClose),
+            Modifier.fillMaxWidth().height(48.dp).verticalSwipe(down = true, onSwipe = onClose),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            PrototypeButton(
-                tag = CaptureTestTags.prototypePanelItem("look_title"),
+            CaptureButton(
+                tag = CaptureTestTags.panelItem("look_title"),
                 description = "Look ${source.title}. Tap to choose a look.",
                 active = choosing,
-                modifier = Modifier.height(36.dp).background(if (choosing) PrototypeSelection else PrototypeTile, RoundedCornerShape(18.dp)),
+                modifier = Modifier.height(36.dp).background(if (choosing) SelectionColor else TileColor, RoundedCornerShape(18.dp)),
                 onClick = { choosing = !choosing }
             ) {
                 Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PrototypeText(source.title.replace('_', ' '), PrototypeTextColor, size = 13, emphasized = true)
+                    CaptureText(source.title.replace('_', ' '), LabelColor, size = 13, emphasized = true)
                     if (changedParams.isNotEmpty()) Box(Modifier.padding(start = 7.dp).size(5.dp).background(CaptureColors.Accent, CircleShape))
-                    PrototypeText(if (choosing) "  ▴" else "  ▾", PrototypeMuted, size = 10)
+                    CaptureText(if (choosing) "  ▴" else "  ▾", MutedLabelColor, size = 10)
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -193,8 +214,8 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                 Box(
                     Modifier.size(36.dp)
                         .graphicsLayer { val scale = if (held) 1.12f else 1f; scaleX = scale; scaleY = scale }
-                        .background(if (held) CaptureColors.Accent else PrototypeTile, CircleShape)
-                        .testTag(CaptureTestTags.prototypePanelItem("look_compare"))
+                        .background(if (held) CaptureColors.Accent else TileColor, CircleShape)
+                        .testTag(CaptureTestTags.panelItem("look_compare"))
                         .pointerInput(Unit) {
                             detectTapGestures(onPress = {
                                 held = true
@@ -211,7 +232,7 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                     contentAlignment = Alignment.Center
                 ) {
                     // Before/after glyph: a circle with its left half filled.
-                    val ink = if (held) Color.Black else PrototypeTextColor
+                    val ink = if (held) Color.Black else LabelColor
                     Canvas(Modifier.size(18.dp)) {
                         val stroke = 1.6.dp.toPx()
                         drawCircle(ink, radius = size.minDimension / 2f - stroke / 2f, style = Stroke(stroke))
@@ -219,19 +240,19 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                PrototypeButton(
-                    tag = CaptureTestTags.prototypePanelItem("look_reset_all"),
+                CaptureButton(
+                    tag = CaptureTestTags.panelItem("look_reset_all"),
                     description = "Reset all to the look's defaults",
                     modifier = Modifier.height(36.dp),
                     onClick = { changedParams.forEach { source.reset(it.key) } }
-                ) { PrototypeText("Reset all", CaptureColors.Accent, modifier = Modifier.padding(horizontal = 12.dp)) }
+                ) { CaptureText("Reset all", CaptureColors.Accent, modifier = Modifier.padding(horizontal = 12.dp)) }
             }
-            PrototypeButton(
-                tag = CaptureTestTags.prototypePanelItem("close_look"),
+            CaptureButton(
+                tag = CaptureTestTags.panelItem("close_look"),
                 description = "Close look controls",
                 modifier = Modifier.size(48.dp),
                 onClick = onClose
-            ) { Icon(Icons.Outlined.Close, null, Modifier.size(19.dp), tint = PrototypeTextColor) }
+            ) { Icon(Icons.Outlined.Close, null, Modifier.size(19.dp), tint = LabelColor) }
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when {
@@ -239,7 +260,7 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                     val indexed = source.choices.withIndex().toList()
                     val groups = indexed.groupBy { lookGroup(it.value.label) }
                     groups.forEach { (group, members) ->
-                        if (groups.size > 1) PrototypeText(group, PrototypeMuted, size = 10, modifier = Modifier.padding(start = 2.dp, top = 2.dp))
+                        if (groups.size > 1) CaptureText(group, MutedLabelColor, size = 10, modifier = Modifier.padding(start = 2.dp, top = 2.dp))
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             members.forEach { (index, choice) ->
                                 LookChip("look_pick_$index", choice.label, choice.selected, true) { choice.onSelect(); choosing = false }
@@ -247,14 +268,14 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                         }
                     }
                 }
-                quick == null || section == null -> PrototypeText(
-                    source.message ?: "This look has no adjustable controls.", PrototypeMuted,
+                quick == null || section == null -> CaptureText(
+                    source.message ?: "This look has no adjustable controls.", MutedLabelColor,
                     modifier = Modifier.padding(start = 2.dp, top = 6.dp), maxLines = 2
                 )
                 else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     // One track, the open section lifted: reads as a set of choices and stays calm.
                     LazyRow(
-                        Modifier.fillMaxWidth().background(PrototypeTile, TileShape).padding(3.dp),
+                        Modifier.fillMaxWidth().background(TileColor, TileShape).padding(3.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         items(sections, key = { it.key }) { candidate ->
@@ -262,17 +283,17 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                             val changed = candidate.items.any { item ->
                                 item is FilmStripItem.Numeric && quick.params[item.key]?.isDefault == false
                             }
-                            PrototypeButton(
-                                tag = CaptureTestTags.prototypePanelItem("look_section_${candidate.key}"),
+                            CaptureButton(
+                                tag = CaptureTestTags.panelItem("look_section_${candidate.key}"),
                                 description = if (changed) "${candidate.label}, changed" else candidate.label,
                                 active = active,
                                 role = Role.Tab,
                                 modifier = Modifier.height(32.dp)
-                                    .background(if (active) PrototypeSelection else Color.Transparent, RoundedCornerShape(7.dp)),
+                                    .background(if (active) SelectionColor else Color.Transparent, RoundedCornerShape(7.dp)),
                                 onClick = { sectionKey = candidate.key }
                             ) {
                                 Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    PrototypeText(candidate.label, if (active) PrototypeTextColor else LookTabText, emphasized = active)
+                                    CaptureText(candidate.label, if (active) LabelColor else LookTabText, emphasized = active)
                                     if (changed) Box(Modifier.padding(start = 6.dp).size(5.dp).background(CaptureColors.Accent, CircleShape))
                                 }
                             }
@@ -282,8 +303,8 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             items(section.subsections, key = { it.key }) { candidate ->
                                 val active = candidate.key == subsection?.key
-                                PrototypeButton(
-                                    tag = CaptureTestTags.prototypePanelItem("look_subsection_${candidate.key}"),
+                                CaptureButton(
+                                    tag = CaptureTestTags.panelItem("look_subsection_${candidate.key}"),
                                     description = candidate.label,
                                     active = active,
                                     role = Role.Tab,
@@ -291,8 +312,8 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                                     onClick = { subsectionKey = candidate.key }
                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        PrototypeText(
-                                            candidate.label, if (active) PrototypeTextColor else LookTabText,
+                                        CaptureText(
+                                            candidate.label, if (active) LabelColor else LookTabText,
                                             size = 11, emphasized = active, modifier = Modifier.padding(horizontal = 8.dp)
                                         )
                                         Box(
@@ -330,17 +351,17 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
 
 @Composable
 private fun LookChip(id: String, label: String, active: Boolean, enabled: Boolean, changed: Boolean = false, onClick: () -> Unit) {
-    PrototypeButton(
-        tag = CaptureTestTags.prototypePanelItem(id),
+    CaptureButton(
+        tag = CaptureTestTags.panelItem(id),
         description = if (changed) "$label, changed" else label,
         active = active,
         role = Role.Tab,
         enabled = enabled,
-        modifier = Modifier.height(36.dp).background(if (active) PrototypeSelection else PrototypeTile, TileShape),
+        modifier = Modifier.height(36.dp).background(if (active) SelectionColor else TileColor, TileShape),
         onClick = onClick
     ) {
         Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            PrototypeText(label, if (active) PrototypeTextColor else LookTabText, emphasized = active)
+            CaptureText(label, if (active) LabelColor else LookTabText, emphasized = active)
             if (changed) Box(Modifier.padding(start = 6.dp).size(5.dp).background(CaptureColors.Accent, CircleShape))
         }
     }
@@ -349,15 +370,15 @@ private fun LookChip(id: String, label: String, active: Boolean, enabled: Boolea
 private val CellHeight = 52.dp
 private val LookTabText = Color(0xFFB9BCBE)
 
-internal fun Modifier.lookCell(modified: Boolean, enabled: Boolean, container: Color = PrototypeTile): Modifier =
+internal fun Modifier.lookCell(modified: Boolean, enabled: Boolean, container: Color = TileColor): Modifier =
     height(CellHeight).clip(TileShape).background(container)
         .then(if (modified) Modifier.border(1.dp, CaptureColors.Accent.copy(alpha = .55f), TileShape) else Modifier)
         .alpha(if (enabled) 1f else .4f)
 
 @Composable
 private fun LookScrubCell(param: FilmSimQuickParam, source: LookSource, modifier: Modifier) {
-    PrototypeScrubCell(
-        tag = CaptureTestTags.prototypePanelItem("look_param_${param.key}"),
+    ScrubCell(
+        tag = CaptureTestTags.panelItem("look_param_${param.key}"),
         label = param.shortLabel, displayValue = param.displayValue, value = param.value,
         defaultValue = param.defaultValue, minimum = param.minimum, maximum = param.maximum, step = param.step,
         enabled = source.enabled,
@@ -371,7 +392,7 @@ private fun LookScrubCell(param: FilmSimQuickParam, source: LookSource, modifier
  * anywhere on it to change the value (relative, nothing to aim at); double-tap puts it back to the default.
  */
 @Composable
-internal fun PrototypeScrubCell(
+internal fun ScrubCell(
     tag: String,
     label: String,
     displayValue: String,
@@ -385,7 +406,7 @@ internal fun PrototypeScrubCell(
     onReset: () -> Unit,
     onFinished: () -> Unit,
     modifier: Modifier,
-    container: Color = PrototypeTile
+    container: Color = TileColor
 ) {
     val haptics = LocalCaptureHaptics.current
     val steps = (((maximum - minimum) / step).roundToInt() - 1).coerceAtLeast(0)
@@ -436,8 +457,8 @@ internal fun PrototypeScrubCell(
             }
     ) {
         Column(Modifier.align(Alignment.CenterStart).padding(start = 10.dp, end = 10.dp, bottom = 5.dp)) {
-            PrototypeText(label, PrototypeMuted, size = 10, maxLines = 1)
-            PrototypeText(displayValue, if (modified) CaptureColors.Accent else PrototypeTextColor, size = 15, emphasized = true)
+            CaptureText(label, MutedLabelColor, size = 10, maxLines = 1)
+            CaptureText(displayValue, if (modified) CaptureColors.Accent else LabelColor, size = 15, emphasized = true)
         }
         Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(6.dp).padding(horizontal = 10.dp)) {
             val y = size.height - 2.dp.toPx()
@@ -457,7 +478,7 @@ internal fun PrototypeScrubCell(
 private fun LookToggleCell(flag: FilmSimQuickFlag, source: LookSource, modifier: Modifier) {
     val haptics = LocalCaptureHaptics.current
     Box(
-        modifier.lookCell(false, source.enabled).testTag(CaptureTestTags.prototypePanelItem("look_flag_${flag.key}"))
+        modifier.lookCell(false, source.enabled).testTag(CaptureTestTags.panelItem("look_flag_${flag.key}"))
             .captureClickable(shape = TileShape, enabled = source.enabled, role = Role.Switch) {
                 haptics.selection()
                 source.setFlag(flag.key, !flag.enabled)
@@ -466,13 +487,13 @@ private fun LookToggleCell(flag: FilmSimQuickFlag, source: LookSource, modifier:
     ) {
         Row(Modifier.align(Alignment.CenterStart).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                PrototypeText(flag.shortLabel, PrototypeMuted, size = 10, maxLines = 1)
-                PrototypeText(if (flag.enabled) "On" else "Off", if (flag.enabled) CaptureColors.Accent else PrototypeTextColor, size = 15, emphasized = true)
+                CaptureText(flag.shortLabel, MutedLabelColor, size = 10, maxLines = 1)
+                CaptureText(if (flag.enabled) "On" else "Off", if (flag.enabled) CaptureColors.Accent else LabelColor, size = 15, emphasized = true)
             }
-            Box(Modifier.size(width = 30.dp, height = 18.dp).background(if (flag.enabled) CaptureColors.Accent else PrototypeSelection, RoundedCornerShape(9.dp))) {
+            Box(Modifier.size(width = 30.dp, height = 18.dp).background(if (flag.enabled) CaptureColors.Accent else SelectionColor, RoundedCornerShape(9.dp))) {
                 Box(
                     Modifier.align(if (flag.enabled) Alignment.CenterEnd else Alignment.CenterStart).padding(2.dp)
-                        .size(14.dp).background(if (flag.enabled) Color.Black else PrototypeMuted, CircleShape)
+                        .size(14.dp).background(if (flag.enabled) Color.Black else MutedLabelColor, CircleShape)
                 )
             }
         }
@@ -486,7 +507,7 @@ private fun LookChoiceCell(discrete: FilmSimQuickDiscrete, source: LookSource, m
     val count = discrete.options.size.coerceAtLeast(1)
     fun move(by: Int) = source.scrubDiscrete(discrete.key, (discrete.selectedIndex + by + count) % count)
     Box(
-        modifier.lookCell(false, source.enabled).testTag(CaptureTestTags.prototypePanelItem("look_choice_${discrete.key}"))
+        modifier.lookCell(false, source.enabled).testTag(CaptureTestTags.panelItem("look_choice_${discrete.key}"))
             .captureCombinedClickable(
                 shape = TileShape, enabled = source.enabled, role = Role.Button,
                 onClick = { haptics.selection(); move(1) },
@@ -496,8 +517,8 @@ private fun LookChoiceCell(discrete: FilmSimQuickDiscrete, source: LookSource, m
             .semantics { contentDescription = "${discrete.shortLabel}, ${discrete.displayValue}. Tap for next, long press for previous." }
     ) {
         Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 10.dp)) {
-            PrototypeText(discrete.shortLabel, PrototypeMuted, size = 10, maxLines = 1)
-            PrototypeText(discrete.displayValue, PrototypeTextColor, size = 14, emphasized = true, maxLines = 1)
+            CaptureText(discrete.shortLabel, MutedLabelColor, size = 10, maxLines = 1)
+            CaptureText(discrete.displayValue, LabelColor, size = 14, emphasized = true, maxLines = 1)
         }
     }
 }
@@ -534,4 +555,14 @@ private fun lookGroup(label: String): String = when {
     label.startsWith("AgX", ignoreCase = true) -> "AgX"
     label.startsWith("RAWR", ignoreCase = true) || label.equals("sRGB", ignoreCase = true) -> "Neutral"
     else -> "Custom"
+}
+
+/** AgX look edits: the RANGE exposure cell is render exposure, every other key an AgX control. */
+internal fun dispatchAgx(dispatch: CaptureDispatch, key: String, value: Float?) {
+    if (key == AGX_STRIP_EXPOSURE_KEY) {
+        dispatch(SetRenderExposureTenths(value?.let { renderExposureTenthsOf(it) } ?: 0))
+        return
+    }
+    val spec = AgxCatalog.byJsonKey(key) ?: return
+    dispatch(SetAgxControl(spec.parameter, value?.let(spec::clamp)))
 }

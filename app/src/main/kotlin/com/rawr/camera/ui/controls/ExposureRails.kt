@@ -1,15 +1,13 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.controls
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -20,8 +18,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -33,6 +29,13 @@ import androidx.compose.ui.unit.sp
 import com.rawr.camera.architecture.CaptureDispatch
 import com.rawr.camera.architecture.SetExposureCandidate
 import com.rawr.camera.model.*
+import com.rawr.camera.ui.CaptureColors
+import com.rawr.camera.ui.CaptureDimens
+import com.rawr.camera.ui.CaptureLabelStyle
+import com.rawr.camera.ui.CaptureTestTags
+import com.rawr.camera.ui.LocalCaptureHaptics
+import com.rawr.camera.ui.ViewfinderTextStyle
+import com.rawr.camera.ui.detentScrub
 
 @Composable
 internal fun ExposureArea(state: CaptureUiState, dispatch: CaptureDispatch) {
@@ -233,7 +236,7 @@ internal fun ReferenceExposureRail(
     trackOffsetPx: Float,
     modifier: Modifier = Modifier
 ) {
-    val font = PrototypeLabelStyle.fontFamily
+    val font = CaptureLabelStyle.fontFamily
     val textStyle = LocalTextStyle.current.merge(ViewfinderTextStyle)
     val anchorColor = Color.White.copy(alpha = .72f)
     Box(modifier) {

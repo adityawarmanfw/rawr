@@ -1,4 +1,4 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.viewfinder
 
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -21,6 +21,9 @@ import com.rawr.camera.model.FocusScrubPosition
 import com.rawr.camera.model.focusDistanceLabel
 import com.rawr.camera.ui.icons.Icons
 import com.rawr.camera.ui.icons.outlined.CenterFocusStrong
+import com.rawr.camera.ui.CaptureTestTags
+import com.rawr.camera.ui.LocalCaptureHaptics
+import com.rawr.camera.ui.ParamShell
 
 /**
  * Compact focus scrub, same gesture grammar as SS/ISO: drag enters MF from
@@ -29,7 +32,7 @@ import com.rawr.camera.ui.icons.outlined.CenterFocusStrong
  * long-press locks AF (AF-L), double-tap returns to continuous AF.
  */
 @Composable
-internal fun CompactFocusButton(state: CaptureUiState, dispatch: CaptureDispatch, modifier: Modifier = Modifier) {
+internal fun ParamFocusButton(state: CaptureUiState, dispatch: CaptureDispatch, modifier: Modifier = Modifier) {
     val haptics = LocalCaptureHaptics.current
     val capability = state.capabilities.manualFocus
     val ladder = FocusLadder.forCapability(capability)
@@ -55,12 +58,12 @@ internal fun CompactFocusButton(state: CaptureUiState, dispatch: CaptureDispatch
     var dragging by remember { mutableStateOf(false) }
     var position by remember { mutableStateOf(FocusScrubPosition(0f)) }
 
-    CompactParamShell(
+    ParamShell(
         icon = Icons.Outlined.CenterFocusStrong,
         title = title,
         valueText = valueText,
         locked = locked,
-        testTag = CaptureTestTags.COMPACT_FOCUS,
+        testTag = CaptureTestTags.PARAM_FOCUS,
         semanticsDescription = "Focus $title $valueText. " +
             if (ladder != null) {
                 "Scrub horizontally or vertically for manual focus, right or up is farther. " +

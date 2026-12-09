@@ -1,22 +1,17 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.controls
 
 import android.net.Uri
 import android.util.Size
 import androidx.compose.foundation.Image
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.rawr.camera.ui.icons.Icons
-import com.rawr.camera.ui.icons.outlined.BurstMode
-import com.rawr.camera.ui.icons.outlined.MovieFilter
 import com.rawr.camera.ui.icons.rounded.Image as GalleryIcon
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -43,7 +38,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -56,27 +50,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.rawr.camera.architecture.CaptureDispatch
-import com.rawr.camera.architecture.SelectLens
-import com.rawr.camera.architecture.SetCaptureMode
 import com.rawr.camera.architecture.ToggleFilmSim
 import com.rawr.camera.architecture.ToggleMultiframe
 import com.rawr.camera.architecture.TriggerCapture
-import com.rawr.camera.model.CaptureMode
 import com.rawr.camera.model.CaptureSavePhase
 import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.LongExposureUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.rawr.camera.ui.CaptureActionKey
+import com.rawr.camera.ui.CaptureColors
+import com.rawr.camera.ui.CaptureTestTags
+import com.rawr.camera.ui.LocalCaptureHaptics
+import com.rawr.camera.ui.captureCombinedClickable
 
 @Composable
 internal fun MultiframeAction(
@@ -92,7 +84,7 @@ internal fun MultiframeAction(
             com.rawr.camera.settings.model.MultiframeMergeAlgorithm.Rexture -> "REXTURE"
         },
         active = state.experimentalMultiframeEnabled,
-        testTag = CaptureTestTags.COMPACT_MULTIFRAME,
+        testTag = CaptureTestTags.MULTIFRAME_BUTTON,
         contentDescription = if (state.experimentalMultiframeEnabled) {
             "Multiframe on. Tap to turn off. Long press for settings."
         } else {
@@ -116,7 +108,7 @@ internal fun FilmSimAction(
         icon = null,
         label = "FILM",
         active = state.filmSimEnabled,
-        testTag = CaptureTestTags.COMPACT_FILMSIM,
+        testTag = CaptureTestTags.FILM_SIM_BUTTON,
         contentDescription = if (state.filmSimEnabled) {
             "Film simulation on. Tap to turn off. Long press for settings."
         } else {
@@ -137,7 +129,7 @@ internal fun Shutter(
     longExposure: LongExposureUiState = LongExposureUiState()
 ) {
     val haptics = LocalCaptureHaptics.current
-    val visualDiameter = PrototypeShutterDiameter
+    val visualDiameter = ShutterDiameter
     // The ring runs from the press over queue + exposure + readout: the HAL
     // can report capture start a full exposure late, so waiting for it would
     // show a spinner through the whole exposure and flash the ring.
@@ -166,7 +158,7 @@ internal fun Shutter(
     )
     Box(
         modifier
-            .size(PrototypeShutterTouchSize)
+            .size(ShutterTouchSize)
             .testTag(CaptureTestTags.SHUTTER)
             .graphicsLayer {
                 scaleX = pressScale
@@ -196,8 +188,8 @@ internal fun Shutter(
         contentAlignment = Alignment.Center
     ) {
         Box(Modifier.graphicsLayer { alpha = if (exposing) .35f else 1f }, contentAlignment = Alignment.Center) {
-            PrototypeShutterRing(visualDiameter)
-            PrototypeShutterFace(visualDiameter - 12.dp, ShutterFace)
+            ShutterRingGlyph(visualDiameter)
+            ShutterFaceGlyph(visualDiameter - 12.dp, ShutterFace)
         }
         if (exposing) {
             // Pending sensor start and very short waits (full-size switch at the
@@ -265,7 +257,7 @@ internal fun Thumbnail(
                 }
             }
     }
-    val corner = PrototypeUtilityCorner
+    val corner = UtilityCorner
     val shape = RoundedCornerShape(corner)
     // Layout-stable loader: the outer Box is always exactly Thumbnail size.
     // Processing/failed states only change border drawing + semantics, never
@@ -309,7 +301,7 @@ internal fun Thumbnail(
     )
 
     Box(
-        modifier.size(PrototypeUtilitySize),
+        modifier.size(UtilitySize),
         contentAlignment = Alignment.Center
     ) {
         Box(

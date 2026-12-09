@@ -1,4 +1,4 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.controls
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Shared look of the Prototype photo shutter and video record button: a machined ring around a flat face, so the
+ * Shared look of the photo shutter and video record button: a machined ring around a flat face, so the
  * two read as one family. The photo face is light grey; the video core is a vivid red.
  */
 internal val ShutterRed = Color(0xFFFF3B30)
@@ -24,7 +24,7 @@ private val RingMetal = Brush.sweepGradient(
 
 /** Thin machined ring that fills [diameter]; [tint] replaces the brushed-metal sweep with a flat colour. */
 @Composable
-internal fun PrototypeShutterRing(diameter: Dp, tint: Color? = null) {
+internal fun ShutterRingGlyph(diameter: Dp, tint: Color? = null) {
     Canvas(Modifier.size(diameter)) {
         val stroke = 2.dp.toPx()
         val radius = (size.minDimension - stroke) / 2f
@@ -36,9 +36,9 @@ internal fun PrototypeShutterRing(diameter: Dp, tint: Color? = null) {
 
 /** A flat disc inside the ring. */
 @Composable
-internal fun PrototypeShutterFace(diameter: Dp, color: Color) {
+internal fun ShutterFaceGlyph(diameter: Dp, color: Color) {
     Canvas(Modifier.size(diameter)) { drawCircle(color, size.minDimension / 2f) }
 }
 
 @Composable
-internal fun PrototypeRecordCore(diameter: Dp) = PrototypeShutterFace(diameter, ShutterRed)
+internal fun RecordCoreGlyph(diameter: Dp) = ShutterFaceGlyph(diameter, ShutterRed)

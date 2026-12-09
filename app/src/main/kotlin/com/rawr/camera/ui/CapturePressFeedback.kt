@@ -16,7 +16,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 
 /**
  * Shared press feedback for capture-screen tappables.
@@ -31,11 +30,8 @@ import androidx.compose.ui.unit.dp
  * then press-dim, then the clickable with an explicit bounded M3 ripple.
  */
 
-/** Clipped-ripple shape for bare viewfinder text cells (lens/mode/strip items). */
-internal val CaptureTextRippleShape: Shape = RoundedCornerShape(8.dp)
-
 /** Clipped-ripple shape for the MERGED/FILM side pills. */
-internal val CapturePillRippleShape: Shape = RoundedCornerShape(CaptureDimens.CompactParamRadius)
+internal val CapturePillRippleShape: Shape = RoundedCornerShape(CaptureDimens.ParamRadius)
 
 @Composable
 internal fun Modifier.capturePressDim(

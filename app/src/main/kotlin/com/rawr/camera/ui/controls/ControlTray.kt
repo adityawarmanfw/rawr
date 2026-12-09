@@ -1,52 +1,38 @@
-package com.rawr.camera.ui
+package com.rawr.camera.ui.controls
 
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.rawr.camera.architecture.*
 import com.rawr.camera.model.*
 import com.rawr.camera.ui.icons.Icons
 import com.rawr.camera.ui.icons.outlined.Tune
-import kotlinx.coroutines.flow.first
+import com.rawr.camera.ui.CaptureButton
+import com.rawr.camera.ui.CaptureColors
+import com.rawr.camera.ui.CaptureDimens
+import com.rawr.camera.ui.CaptureTestTags
+import com.rawr.camera.ui.CaptureText
+import com.rawr.camera.ui.ContrastIcon
+import com.rawr.camera.ui.LabelColor
+import com.rawr.camera.ui.MutedLabelColor
+import com.rawr.camera.ui.TileColor
+import com.rawr.camera.ui.uprightInLandscape
 
-private val CameraRowHeight = 48.dp
+internal val CameraRowHeight = 48.dp
 private val PlateActionHeight = 46.dp
 private val PlateRowGap = 8.dp
 private val PlateHeight = PlateActionHeight * 2 + PlateRowGap
@@ -56,8 +42,8 @@ private val PlateBoxHeight = PlateHeight + PlateBleed * 2
 private val FooterHeight = 48.dp
 private val FooterOverlap = 12.dp
 private val PlateSide = 54.dp
-internal val PrototypeShutterDiameter = 72.dp
-internal val PrototypeShutterTouchSize = 80.dp
+internal val ShutterDiameter = 72.dp
+internal val ShutterTouchSize = 80.dp
 private val ModeButtonWidth = 48.dp
 private val ModeButtonGap = 10.dp
 /** The plate hugs the shutter: a fixed slot per side and a centre just wider than the shutter's touch area. */
@@ -66,20 +52,12 @@ private val PlateCenter = 90.dp
 /** Horizontal clearance between a slot's label and the plate's edge. */
 private val PlateMargin = 16.dp
 private val PlateWidth = PlateSlot * 2 + PlateCenter + PlateMargin * 2
-private val PreviewLabelMuted = Color(0xFFD1D3D4)
-internal val PrototypeUtilitySize = 34.dp
-internal val PrototypeUtilityCorner = 9.dp
-internal val PrototypeUtilityShape = RoundedCornerShape(PrototypeUtilityCorner)
-internal val PrototypeControlsHeight = CameraRowHeight + CaptureDimens.ExposureControlHeight + PlateBoxHeight + FooterHeight - FooterOverlap
-internal val PrototypeLabelStyle = TextStyle(
-    fontFamily = FontFamily.SansSerif,
-    fontWeight = FontWeight.Medium,
-    fontSize = 12.sp,
-    letterSpacing = .45.sp,
-    fontFeatureSettings = "tnum"
-)
-
-internal enum class PrototypeRulerPanel { Exposure, Focus, WhiteBalance }
+internal val PreviewLabelMuted = Color(0xFFD1D3D4)
+internal val UtilitySize = 34.dp
+internal val UtilityCorner = 9.dp
+internal val UtilityShape = RoundedCornerShape(UtilityCorner)
+internal val ControlTrayHeight = CameraRowHeight + CaptureDimens.ExposureControlHeight + PlateBoxHeight + FooterHeight - FooterOverlap
+internal enum class RulerPanel { Exposure, Focus, WhiteBalance }
 
 private val ExposureCycle = listOf(
     ExposureMode.Auto,
@@ -89,7 +67,7 @@ private val ExposureCycle = listOf(
 )
 
 @Composable
-internal fun PrototypeCaptureControls(
+internal fun ControlTray(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
     latestImageUri: Uri?,
@@ -102,8 +80,8 @@ internal fun PrototypeCaptureControls(
     videoControls: VideoControlState,
     onToggleVideoRecording: () -> Unit,
     overlay: Boolean,
-    selectedRulers: PrototypeRulerPanel,
-    onSelectRulers: (PrototypeRulerPanel) -> Unit,
+    selectedRulers: RulerPanel,
+    onSelectRulers: (RulerPanel) -> Unit,
     showViewfinderControls: Boolean,
     onToggleViewfinderControls: () -> Unit,
     lensPickerOpen: Boolean,
@@ -118,22 +96,22 @@ internal fun PrototypeCaptureControls(
 ) {
     val photo = state.captureMode == CaptureMode.Photo
     val videoLocked = !photo && (videoControls.busy || videoControls.recording)
-    val mutedLabel = if (overlay) PreviewLabelMuted else PrototypeMuted
+    val mutedLabel = if (overlay) PreviewLabelMuted else MutedLabelColor
     val rulers = when (selectedRulers) {
-        PrototypeRulerPanel.Focus -> if (state.focus.mode == FocusMode.Mf) selectedRulers else PrototypeRulerPanel.Exposure
-        PrototypeRulerPanel.WhiteBalance -> if (state.whiteBalanceMode == WhiteBalanceMode.ManualTempTint) {
+        RulerPanel.Focus -> if (state.focus.mode == FocusMode.Mf) selectedRulers else RulerPanel.Exposure
+        RulerPanel.WhiteBalance -> if (state.whiteBalanceMode == WhiteBalanceMode.ManualTempTint) {
             selectedRulers
         } else {
-            PrototypeRulerPanel.Exposure
+            RulerPanel.Exposure
         }
-        PrototypeRulerPanel.Exposure -> selectedRulers
+        RulerPanel.Exposure -> selectedRulers
     }
     // A preset picked in the palette uses the same ruler row as a long press on WB.
     LaunchedEffect(state.whiteBalanceMode) {
-        if (state.whiteBalanceMode == WhiteBalanceMode.ManualTempTint) onSelectRulers(PrototypeRulerPanel.WhiteBalance)
+        if (state.whiteBalanceMode == WhiteBalanceMode.ManualTempTint) onSelectRulers(RulerPanel.WhiteBalance)
     }
     LaunchedEffect(state.focus.mode) {
-        if (state.focus.mode == FocusMode.Mf) onSelectRulers(PrototypeRulerPanel.Focus)
+        if (state.focus.mode == FocusMode.Mf) onSelectRulers(RulerPanel.Focus)
     }
 
     Column(
@@ -152,29 +130,29 @@ internal fun PrototypeCaptureControls(
                 WhiteBalanceMode.ManualTempTint -> "MWB"
                 else -> "WB"
             }
-            PrototypeButton(
-                tag = CaptureTestTags.PROTOTYPE_WB,
+            CaptureButton(
+                tag = CaptureTestTags.WB_BUTTON,
                 description = "White balance: ${state.whiteBalanceMode.label}",
                 modifier = Modifier.size(48.dp),
                 onClick = onOpenWhiteBalance,
                 onHold = if (state.capabilities.manualWhiteBalanceSupported) ({
                     dispatch(CloseTopBarPanels)
                     dispatch(SetWhiteBalanceMode(WhiteBalanceMode.ManualTempTint))
-                    onSelectRulers(PrototypeRulerPanel.WhiteBalance)
+                    onSelectRulers(RulerPanel.WhiteBalance)
                 }) else null,
                 holdLabel = "Manual white balance",
                 doubleTapLabel = "Auto white balance",
                 onDoubleTap = {
                     dispatch(CloseTopBarPanels)
                     dispatch(SetWhiteBalanceMode(WhiteBalanceMode.Auto))
-                    onSelectRulers(PrototypeRulerPanel.Exposure)
+                    onSelectRulers(RulerPanel.Exposure)
                 }
             ) {
-                PrototypeText(
+                CaptureText(
                     wbLabel, if (manualWb) CaptureColors.Accent else mutedLabel, state.orientation, overPreview = overlay
                 )
             }
-            PrototypeLensRail(
+            LensRail(
                 state = state,
                 groups = lensGroups,
                 preferredVariants = preferredLensVariants,
@@ -191,8 +169,8 @@ internal fun PrototypeCaptureControls(
             val focus = state.focus.mode
             val mfSupported = state.capabilities.manualFocus.supported
             val canLockAf = state.capabilities.tapAfSupported
-            PrototypeButton(
-                tag = CaptureTestTags.PROTOTYPE_FOCUS,
+            CaptureButton(
+                tag = CaptureTestTags.FOCUS_BUTTON,
                 description = when (focus) {
                     FocusMode.Af -> "Focus mode: Autofocus"
                     FocusMode.AfLock -> "Focus mode: Autofocus locked"
@@ -204,13 +182,13 @@ internal fun PrototypeCaptureControls(
                     dispatch(CloseFocusSelector)
                     val next = if (focus == FocusMode.Mf || !mfSupported) FocusMode.Af else FocusMode.Mf
                     dispatch(SetFocusMode(next))
-                    onSelectRulers(if (next == FocusMode.Mf) PrototypeRulerPanel.Focus else PrototypeRulerPanel.Exposure)
+                    onSelectRulers(if (next == FocusMode.Mf) RulerPanel.Focus else RulerPanel.Exposure)
                 },
                 onHold = {
                     if (focus == FocusMode.Af && canLockAf) {
                         dispatch(CloseFocusSelector)
                         dispatch(SetFocusMode(FocusMode.AfLock))
-                        onSelectRulers(PrototypeRulerPanel.Exposure)
+                        onSelectRulers(RulerPanel.Exposure)
                     }
                 },
                 holdLabel = if (focus == FocusMode.Af && canLockAf) "Lock autofocus" else null,
@@ -218,7 +196,7 @@ internal fun PrototypeCaptureControls(
                 onDoubleTap = {
                     dispatch(CloseFocusSelector)
                     dispatch(SetFocusMode(FocusMode.Af))
-                    onSelectRulers(PrototypeRulerPanel.Exposure)
+                    onSelectRulers(RulerPanel.Exposure)
                 }
             ) {
                 val label = when (focus) {
@@ -226,7 +204,7 @@ internal fun PrototypeCaptureControls(
                     FocusMode.AfLock -> "AF-L"
                     FocusMode.Mf -> "MF"
                 }
-                PrototypeText(
+                CaptureText(
                     label, if (focus == FocusMode.Af) mutedLabel else CaptureColors.Accent, state.orientation,
                     overPreview = overlay
                 )
@@ -235,25 +213,25 @@ internal fun PrototypeCaptureControls(
 
         Row(
             Modifier.fillMaxWidth().height(CaptureDimens.ExposureControlHeight)
-                .padding(start = if (rulers == PrototypeRulerPanel.Exposure) 12.dp else 0.dp, end = 12.dp),
+                .padding(start = if (rulers == RulerPanel.Exposure) 12.dp else 0.dp, end = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (rulers != PrototypeRulerPanel.Exposure) {
+            if (rulers != RulerPanel.Exposure) {
                 Box(Modifier.width(PlateSide), contentAlignment = Alignment.Center) {
-                    PrototypeButton(
-                        tag = CaptureTestTags.prototypePanelItem("exposure_rulers"),
+                    CaptureButton(
+                        tag = CaptureTestTags.panelItem("exposure_rulers"),
                         description = "Return to exposure sliders",
-                        modifier = Modifier.size(PrototypeUtilitySize).background(PrototypeTile, PrototypeUtilityShape),
-                        onClick = { onSelectRulers(PrototypeRulerPanel.Exposure) }
-                    ) { PrototypeText("EXP", orientation = state.orientation, size = 10) }
+                        modifier = Modifier.size(UtilitySize).background(TileColor, UtilityShape),
+                        onClick = { onSelectRulers(RulerPanel.Exposure) }
+                    ) { CaptureText("EXP", orientation = state.orientation, size = 10) }
                 }
             }
             Box(Modifier.weight(1f)) {
                 when (rulers) {
-                    PrototypeRulerPanel.Exposure -> ExposureArea(state, dispatch)
-                    PrototypeRulerPanel.Focus -> MfExposureScrub(state, dispatch, Modifier.fillMaxWidth())
-                    PrototypeRulerPanel.WhiteBalance -> Row(
+                    RulerPanel.Exposure -> ExposureArea(state, dispatch)
+                    RulerPanel.Focus -> MfExposureScrub(state, dispatch, Modifier.fillMaxWidth())
+                    RulerPanel.WhiteBalance -> Row(
                         Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         WhiteBalanceTemperatureRail(state, dispatch, Modifier.weight(1f))
@@ -266,7 +244,7 @@ internal fun PrototypeCaptureControls(
         Box(Modifier.fillMaxWidth().height(PlateBoxHeight + FooterHeight - FooterOverlap)) {
             Box(Modifier.fillMaxWidth().height(PlateBoxHeight)) {
                 val plateLayout = if (photo) PlateLayout.Photo else PlateLayout.Video
-                PrototypePlate(plateLayout)
+                PlateDividers(plateLayout)
                 @Composable
                 fun ActionButton(action: PlateAction, modifier: Modifier) {
                     when (action) {
@@ -275,10 +253,10 @@ internal fun PrototypeCaptureControls(
                             val current = state.exposureControl.mode
                             fun chooseMode(mode: ExposureMode) {
                                 dispatch(SetExposureMode(mode))
-                                onSelectRulers(PrototypeRulerPanel.Exposure)
+                                onSelectRulers(RulerPanel.Exposure)
                             }
-                            PrototypeButton(
-                                tag = CaptureTestTags.PROTOTYPE_EXPOSURE,
+                            CaptureButton(
+                                tag = CaptureTestTags.EXPOSURE_MODE_BUTTON,
                                 description = "Exposure mode: " + when (current) {
                                     ExposureMode.Auto -> "Auto"
                                     ExposureMode.Manual -> "Manual"
@@ -290,14 +268,14 @@ internal fun PrototypeCaptureControls(
                                 onHold = if (ExposureMode.Manual in modes) ({ chooseMode(ExposureMode.Manual) }) else null,
                                 holdLabel = "Manual exposure"
                             ) {
-                                PrototypeText(
+                                CaptureText(
                                     current.shortLabel, Color.White, state.orientation, overPreview = overlay,
                                     glow = if (current != ExposureMode.Auto) PlateAccent else null
                                 )
                             }
                         }
-                        PlateAction.ViewfinderControls -> PrototypeButton(
-                            tag = CaptureTestTags.PROTOTYPE_VIEWFINDER_CONTROLS,
+                        PlateAction.ViewfinderControls -> CaptureButton(
+                            tag = CaptureTestTags.VIEWFINDER_CONTROLS,
                             description = "Viewfinder controls",
                             active = showViewfinderControls,
                             role = Role.Switch,
@@ -318,28 +296,28 @@ internal fun PrototypeCaptureControls(
                         PlateAction.FilmSim -> FilmSimAction(state, dispatch, onOpenFilmSimSettings, modifier)
                         PlateAction.VideoResolution -> {
                             val resolution = state.videoResolution.label
-                            PrototypeButton(
+                            CaptureButton(
                                 tag = CaptureTestTags.VIDEO_RESOLUTION,
                                 description = "Video resolution $resolution",
                                 enabled = !videoLocked,
                                 modifier = modifier,
                                 onClick = { dispatch(CycleVideoResolution) }
                             ) {
-                                PrototypeText(
-                                    resolution, if (videoLocked) mutedLabel else PrototypeTextColor, state.orientation,
+                                CaptureText(
+                                    resolution, if (videoLocked) mutedLabel else LabelColor, state.orientation,
                                     size = 11, maxLines = 2, overPreview = overlay
                                 )
                             }
                         }
-                        PlateAction.VideoFps -> PrototypeButton(
+                        PlateAction.VideoFps -> CaptureButton(
                             tag = CaptureTestTags.VIDEO_FPS,
                             description = "Video frame rate ${state.videoFps} fps",
                             enabled = !videoLocked,
                             modifier = modifier,
                             onClick = { dispatch(CycleVideoFps) }
                         ) {
-                            PrototypeText(
-                                "${state.videoFps} FPS", if (videoLocked) mutedLabel else PrototypeTextColor,
+                            CaptureText(
+                                "${state.videoFps} FPS", if (videoLocked) mutedLabel else LabelColor,
                                 state.orientation, size = 11, overPreview = overlay
                             )
                         }
@@ -383,7 +361,7 @@ internal fun PrototypeCaptureControls(
                 ) {
                     CaptureMode.entries.forEach { mode ->
                         val active = state.captureMode == mode
-                        PrototypeButton(
+                        CaptureButton(
                             tag = CaptureTestTags.captureMode(mode.name),
                             description = "${mode.name} mode",
                             active = active,
@@ -392,8 +370,8 @@ internal fun PrototypeCaptureControls(
                             modifier = Modifier.width(ModeButtonWidth).fillMaxHeight(),
                             onClick = { if (!active) dispatch(SetCaptureMode(mode)) }
                         ) {
-                            PrototypeText(
-                                mode.name, if (active) PrototypeTextColor else mutedLabel, Orientation.Portrait,
+                            CaptureText(
+                                mode.name, if (active) LabelColor else mutedLabel, Orientation.Portrait,
                                 overPreview = overlay
                             )
                             if (active) {
@@ -408,8 +386,8 @@ internal fun PrototypeCaptureControls(
                 // Two separate full-size buttons that mirror the two gestures: ^ opens the Look drawer (the
                 // swipe-up), v opens the quick controls (the pull-down).
                 Row(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)) {
-                    DrawerChevron(CaptureTestTags.PROTOTYPE_LOOK_OPEN, "Look controls", up = true, enabled = !videoLocked, onClick = onOpenLook)
-                    DrawerChevron(CaptureTestTags.PROTOTYPE_QUICK, "Quick controls", up = false, enabled = true, onClick = onOpenQuickControls)
+                    DrawerChevron(CaptureTestTags.LOOK_OPEN, "Look controls", up = true, enabled = !videoLocked, onClick = onOpenLook)
+                    DrawerChevron(CaptureTestTags.QUICK_CONTROLS_OPEN, "Quick controls", up = false, enabled = true, onClick = onOpenQuickControls)
                 }
             }
         }
@@ -419,7 +397,7 @@ internal fun PrototypeCaptureControls(
 /** A bare chevron with a generous touch target: no box, so it stays quiet next to the Photo/Video selector. */
 @Composable
 private fun DrawerChevron(tag: String, description: String, up: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    PrototypeButton(
+    CaptureButton(
         tag = tag,
         description = description,
         enabled = enabled,
@@ -437,185 +415,6 @@ private fun DrawerChevron(tag: String, description: String, up: Boolean, enabled
 }
 
 private val DrawerChevronColor = Color(0xFFB9BCBE)
-
-private val TrailingNormal = Regex("""^(\d+(?:\.\d+)?[x×])\s+Normal$""", RegexOption.IGNORE_CASE)
-private val MagnificationX = Regex("""(?<=\d)x(?=\s|$)""", RegexOption.IGNORE_CASE)
-
-private fun prototypeLensLabels(lenses: List<LensCapability>): Map<String, String> {
-    val labels = lenses.associate { lens ->
-        val compact = TrailingNormal.matchEntire(lens.displayName)?.groupValues?.get(1) ?: lens.displayName
-        lens.id to compact.replace(MagnificationX, "×")
-    }
-    val duplicateLabels = labels.values.groupingBy(String::uppercase).eachCount()
-    return lenses.associate { lens ->
-        val label = labels.getValue(lens.id)
-        lens.id to if (duplicateLabels[label.uppercase()] == 1) label else lens.displayName
-    }
-}
-
-@Composable
-private fun PrototypeLensRail(
-    state: CaptureUiState,
-    groups: List<PhysicalLensGroup>,
-    preferredVariants: Map<String, String>,
-    enabled: Boolean,
-    overPreview: Boolean,
-    pickerOpen: Boolean,
-    onOpenPicker: () -> Unit,
-    onClosePicker: () -> Unit,
-    onPickVariant: (String) -> Unit,
-    onSelectLens: (String) -> Unit,
-    onOpenLensSettings: (String) -> Unit,
-    modifier: Modifier
-) {
-    val profileId = state.capabilities.cameraProfileId
-    val lenses = remember(groups, state.selectedLensId, profileId, preferredVariants) {
-        groups.map { group -> group.representative(state.selectedLensId, profileId, preferredVariants) }
-    }
-    val labels = remember(lenses) { prototypeLensLabels(lenses) }
-    val position = lenses.indexOfFirst { it.id == state.selectedLensId }.coerceAtLeast(0)
-    val rail = rememberLazyListState(initialFirstVisibleItemIndex = position)
-    val openGroup = if (pickerOpen) groups.firstOrNull { group -> group.lenses.any { it.id == state.selectedLensId } } else null
-    if (openGroup != null) {
-        PrototypeLensVariants(
-            group = openGroup,
-            selectedLensId = state.selectedLensId,
-            orientation = Orientation.Portrait,
-            overPreview = overPreview,
-            onPick = onPickVariant,
-            onClose = onClosePicker,
-            modifier = modifier
-        )
-        return
-    }
-    LaunchedEffect(rail, lenses, position) {
-        if (rail.layoutInfo.visibleItemsInfo.none { it.index == position }) rail.scrollToItem(position)
-        val item = snapshotFlow { rail.layoutInfo.visibleItemsInfo.firstOrNull { it.index == position } }
-            .first { it != null } ?: return@LaunchedEffect
-        val viewport = rail.layoutInfo
-        val center = (viewport.viewportStartOffset + viewport.viewportEndOffset) / 2f
-        rail.animateScrollBy(item.offset + item.size / 2f - center)
-    }
-    LazyRow(
-        state = rail,
-        modifier = modifier.height(CameraRowHeight).testTag(CaptureTestTags.PROTOTYPE_LENS_RAIL)
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithCache {
-                val fadeWidth = minOf(14.dp.toPx(), size.width / 2f)
-                val right = size.width - fadeWidth
-                val leftFade = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), endX = fadeWidth)
-                val rightFade = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = right, endX = size.width)
-                val fadeArea = Size(fadeWidth, size.height)
-                onDrawWithContent {
-                    drawContent()
-                    if (rail.canScrollBackward) drawRect(leftFade, size = fadeArea, blendMode = BlendMode.DstIn)
-                    if (rail.canScrollForward) drawRect(rightFade, topLeft = Offset(right, 0f), size = fadeArea, blendMode = BlendMode.DstIn)
-                }
-            },
-        contentPadding = PaddingValues(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
-    ) {
-        itemsIndexed(lenses, key = { index, _ -> groups[index].id }) { _, lens ->
-            val active = lens.id == state.selectedLensId
-            val tint = when {
-                active -> CaptureColors.Accent
-                overPreview -> PreviewLabelMuted
-                else -> PrototypeMuted
-            }
-            PrototypeButton(
-                tag = CaptureTestTags.lens(lens.id),
-                description = "Lens ${lens.displayName}",
-                active = active,
-                stateLabel = if (active && pickerOpen) "Picker open" else null,
-                role = Role.RadioButton,
-                enabled = enabled,
-                modifier = Modifier.widthIn(min = 48.dp, max = 170.dp).height(CameraRowHeight),
-                onClick = { if (active) onOpenPicker() else onSelectLens(lens.id) },
-                onHold = { onOpenLensSettings(lens.id) },
-                holdLabel = "Lens settings"
-            ) {
-                PrototypeText(
-                    labels.getValue(lens.id),
-                    tint,
-                    Orientation.Portrait,
-                    Modifier.padding(horizontal = 8.dp),
-                    size = 15,
-                    overPreview = overPreview,
-                    emphasized = active
-                )
-            }
-        }
-    }
-}
-
-/** Replaces the lens rail while open: the group label (tap to go back) and that group's variants. */
-@Composable
-private fun PrototypeLensVariants(
-    group: PhysicalLensGroup,
-    selectedLensId: String,
-    orientation: Orientation,
-    overPreview: Boolean,
-    onPick: (String) -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier
-) {
-    Row(
-        modifier.height(CameraRowHeight).testTag(CaptureTestTags.PROTOTYPE_LENS_PICKER),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        PrototypeButton(
-            tag = CaptureTestTags.prototypePanelItem("lens_group_close"),
-            description = "Close ${group.label} lens variants",
-            modifier = Modifier.height(CameraRowHeight).widthIn(min = 48.dp),
-            onClick = onClose
-        ) {
-            PrototypeText(
-                "‹ ${group.label}",
-                if (overPreview) PreviewLabelMuted else PrototypeMuted,
-                orientation, Modifier.padding(horizontal = 6.dp), size = 12, overPreview = overPreview
-            )
-        }
-        Box(
-            Modifier.size(width = 1.dp, height = 18.dp)
-                .background(if (overPreview) PreviewLabelMuted.copy(alpha = .5f) else PrototypeMuted.copy(alpha = .4f))
-        )
-        val variants = rememberLazyListState()
-        // Only scroll when the variants overflow; short groups stay centred and fully visible.
-        LaunchedEffect(variants, group) {
-            snapshotFlow { variants.canScrollForward || variants.canScrollBackward }.first { it }
-            variants.scrollToItem(group.lenses.indexOfFirst { it.id == selectedLensId }.coerceAtLeast(0))
-        }
-        LazyRow(
-            Modifier.weight(1f).height(CameraRowHeight),
-            state = variants,
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
-        ) {
-            items(group.lenses, key = { it.id }) { lens ->
-                val active = lens.id == selectedLensId
-                PrototypeButton(
-                    tag = CaptureTestTags.prototypePanelItem("lens_option_${lens.id}"),
-                    description = "Lens ${lens.displayName}",
-                    active = active,
-                    role = Role.RadioButton,
-                    modifier = Modifier.widthIn(min = 48.dp).height(CameraRowHeight),
-                    onClick = { onPick(lens.id) }
-                ) {
-                    PrototypeText(
-                        lens.displayName,
-                        when {
-                            active -> CaptureColors.Accent
-                            overPreview -> PreviewLabelMuted
-                            else -> PrototypeMuted
-                        },
-                        orientation, Modifier.padding(horizontal = 5.dp), size = 15,
-                        overPreview = overPreview, emphasized = active
-                    )
-                }
-            }
-        }
-    }
-}
 
 /** What a plate slot can hold. */
 internal enum class PlateAction { ExposureMode, ViewfinderControls, Multiframe, FilmSim, VideoResolution, VideoFps }
@@ -643,11 +442,11 @@ internal data class PlateLayout(val left: List<PlateAction>, val right: List<Pla
 
 /** The faded divider between the rows of a two-button side; an active action glows its own label instead. */
 @Composable
-private fun PrototypePlate(layout: PlateLayout) {
-    Canvas(Modifier.fillMaxSize()) { drawPrototypePlate(layout) }
+private fun PlateDividers(layout: PlateLayout) {
+    Canvas(Modifier.fillMaxSize()) { drawPlateDividers(layout) }
 }
 
-internal fun DrawScope.drawPrototypePlate(layout: PlateLayout) {
+internal fun DrawScope.drawPlateDividers(layout: PlateLayout) {
     val left = size.width / 2f - PlateWidth.toPx() / 2f
     val right = size.width / 2f + PlateWidth.toPx() / 2f
 
