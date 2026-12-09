@@ -328,6 +328,8 @@ std::uint64_t MfsrCaptureService::start(std::unique_ptr<PendingMultiframeCapture
                     restored->mergedDng.outputFd = std::move(original.mergedDng.outputFd);
                     restored->mergedJpeg.output.outputFd = std::move(original.mergedJpeg.output.outputFd);
                     restored->dumpRzslRequested = original.dumpRzslRequested;
+                    // Not in the journal either: the JPEG's "since shutter press" line needs the press time.
+                    restored->mergedJpeg.output.pressedAtBoottimeNs = original.mergedJpeg.output.pressedAtBoottimeNs;
                     // Not part of the journal: carried over from the live request.
                     restored->mergedJpeg.develop.multiframeNativeRgb = original.mergedJpeg.develop.multiframeNativeRgb;
                     MfsrCaptureJob::Context ctx{vulkan_,
