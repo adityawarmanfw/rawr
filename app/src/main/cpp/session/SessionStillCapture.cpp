@@ -320,13 +320,14 @@ uint32_t SessionEngine::prepareFlashBurst(uint32_t maxFrames) {
     }
     const auto deadline = std::chrono::steady_clock::now() +
                           std::chrono::milliseconds(3000 + int64_t(collector->expected()) * 250);
-    return adoptCollectedBurst(collector, deadline, "MULTIFRAME_FLASH_BURST_FRAMES");
+    // A frame the app drops (a stalled buffer) must not hold the shot for the whole deadline.
+    return adoptCollectedBurst(collector, deadline, "MULTIFRAME_FLASH_BURST_FRAMES", std::chrono::milliseconds(600));
 }
 uint32_t SessionEngine::adoptCollectedBurst(
     const std::shared_ptr<rawrcam::capture::multiframe::BracketCollector>& collector,
-    std::chrono::steady_clock::time_point deadline, const char* label) {
+    std::chrono::steady_clock::time_point deadline, const char* label, std::chrono::milliseconds idle) {
     const auto requestId = collector->requestId();
-    auto taken = collector->take(deadline);
+    auto taken = idle.count() > 0 ? collector->takeUntilIdle(deadline, idle) : collector->take(deadline);
     {
         std::lock_guard<std::mutex> lock(mu_);
         capture_.multiframe().abandonBracket(requestId);
