@@ -902,4 +902,16 @@ class CaptureModelTest {
             controller.close()
         }
     }
+
+    @Test fun flashModeAndVideoTorchAreSetByTheirActions() {
+        val start = CaptureUiState(capabilities)
+        val flash = com.rawr.camera.architecture.CaptureReducer.reduce(
+            start, com.rawr.camera.architecture.SetFlashMode(com.rawr.camera.settings.model.FlashMode.Auto)
+        )
+        kotlin.test.assertEquals(com.rawr.camera.settings.model.FlashMode.Auto, flash.flashMode)
+        kotlin.test.assertTrue(flash.flashMode.firesFlash)
+        val torch = com.rawr.camera.architecture.CaptureReducer.reduce(flash, com.rawr.camera.architecture.SetVideoTorch(true))
+        kotlin.test.assertTrue(torch.videoTorch)
+        kotlin.test.assertTrue(!com.rawr.camera.settings.model.FlashMode.Torch.firesFlash)
+    }
 }
