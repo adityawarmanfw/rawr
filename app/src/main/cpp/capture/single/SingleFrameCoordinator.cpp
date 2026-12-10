@@ -261,7 +261,7 @@ class SingleFrameCoordinator::Impl {
             // photo is taken from a later moment than the press.
             if (!entry->prepared.load()) waitPrepared(*entry, kPreparationWait);
             if (!entry->prepared.load() || !entry->shot->captureRequested()) continue;
-            // From apos-fandango's rawr-xiaomi14u (565b087a): advance() above skipped this entry while its RAW destination was still allocating, so a long
+            // advance() above skipped this entry while its RAW destination was still allocating, so a long
             // exposure's "wait for my own frame" was never applied and the next viewfinder frame was taken
             // (1/5 s at raised ISO instead of the honoured long frame). Apply it now, before claiming.
             if (entry->optimized && !entry->optimizedApplied) {

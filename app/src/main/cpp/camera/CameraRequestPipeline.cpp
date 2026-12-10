@@ -219,7 +219,7 @@ bool CameraRequestPipeline::captureAfTrigger(CameraSessionDriver* session, const
     const uint8_t value = trigger == CameraFocusTrigger::Start ? ACAMERA_CONTROL_AF_TRIGGER_START
                                                                : ACAMERA_CONTROL_AF_TRIGGER_CANCEL;
     if (request->setU8(ACAMERA_CONTROL_AF_TRIGGER, 1, &value) != ACAMERA_OK) return false;
-    // Flash (from apos-fandango's rawr-xiaomi14u) (Dec 5, user): under an AE flash mode the camera lights the LED for a tap's AF scan, a good focus
+    // Flash: under an AE flash mode the camera lights the LED for a tap's AF scan, a good focus
     // assist. The repeating request runs plain AE now (flash AE only from the press), so the tap's copy asks for it.
     if (control.flashMode == 1 || control.flashMode == 2) {
         RequestEntry aeMode{};

@@ -74,7 +74,7 @@ struct MultiframeStageTimings {
 }
 
 // "Captured with Rawr v<version>\nMultiframe GPU merge\n" header.
-// From apos-fandango's rawr-xiaomi14u (Dec 5): torch: the frames were lit by the LED torch ("Multiframe GPU merge, torch on").
+// torch: the frames were lit by the LED torch ("Multiframe GPU merge, torch on").
 std::string buildExifHeader(bool torch = false);
 
 // Header + PARAMETERS (three subgroups) + Tonemap/Film section. Shared by

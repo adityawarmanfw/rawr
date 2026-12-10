@@ -706,9 +706,9 @@ struct NativeCameraController::Impl final : CameraEventSink {
         if (submitted) *submitted = *pair;
         return true;
     }
-    // ---- Flash (from apos-fandango's rawr-xiaomi14u) (Dec 5) ----
+    // ---- Flash ----
     uint8_t flashModeWanted = 0;
-    // The photo is the frame the flash lit (Dec 5 test: the tagged frame was often not the lit one). From the still's
+    // The photo is the frame the flash lit (the tagged frame was often not the lit one). From the still's
     // submit until [flashFrameDeadline], the first result with FLASH_STATE fired / partial takes the photo's tag, and
     // the tagged frame itself, if unlit, loses it; past the deadline the tagged frame stands.
     std::atomic<uint64_t> flashFrameTag{0};
@@ -776,7 +776,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
                 }, "flash_precapture");
             if (!trig) diag("CAMERA_FLASH_PRECAPTURE_FAILED tag=" + std::to_string(requestId));
         }
-        // AE through its precapture (the pre-flash): PRECAPTURE, then CONVERGED / FLASH_REQUIRED. Dec 5 log: AE sat at
+        // AE through its precapture (the pre-flash): PRECAPTURE, then CONVERGED / FLASH_REQUIRED. AE sat at
         // FLASH_REQUIRED before the pre-flash, the old 0.4 s shortcut sent the still mid-pre-flash and a pre-flash frame
         // (ambient exposure, LED on) became the photo, overexposed. Now: wait to see PRECAPTURE and its end; without
         // PRECAPTURE by 1.2 s, go anyway; at most 2.5 s.
@@ -971,7 +971,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
     bool submitRepeatingLocked() {
         if (fullSizeSequence.failed() || (fullSizeSequence.busy() && !preparingFocus)) return false;
         if (deviceSession.viewfinderSessionDown()) return false;
-        // Flash (from apos-fandango's rawr-xiaomi14u): the wanted mode rides every repeating request (kept across sessions; no flash, none).
+        // Flash: the wanted mode rides every repeating request (kept across sessions; no flash, none).
         control.flashMode = deviceSession.cameraContext() && deviceSession.cameraContext()->hasFlashInfoAvailable &&
                 !deviceSession.cameraContext()->flashInfoAvailable ? 0 : flashModeWanted;
         // AF triggers go out once, as a one-shot copy after the repeating
@@ -1705,7 +1705,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
         if (const uint64_t ftag = flashFrameTag.load(std::memory_order_relaxed); ftag != 0) {
             const int32_t fs = actions.frame->flashState;
             const bool tagged = actions.frame->optimizedStillRequestId == ftag;
-            // Only the still's own frame (still-capture intent): pre-flash frames report FIRED too (Dec 5 log).
+            // Only the still's own frame (still-capture intent): pre-flash frames report FIRED too.
             const bool lit = (fs == ACAMERA_FLASH_STATE_FIRED || fs == ACAMERA_FLASH_STATE_PARTIAL) &&
                              (tagged || actions.frame->captureIntent == ACAMERA_CONTROL_CAPTURE_INTENT_STILL_CAPTURE);
             if (lit) {
@@ -2124,7 +2124,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
             pendingFocus = [this, requestId] { clearTapAf(requestId); };
             return;
         }
-        // Flash (from apos-fandango's rawr-xiaomi14u) (Dec 5, user: "tap to focus breaks exposure"): the tap's AE / AF regions stay until the flash
+        // Flash: the tap's AE / AF regions stay until the flash
         // still is taken. Dropping them between the precapture and the still left the camera at its ambient exposure
         // with the full flash on top (1x 1/17 s ISO 3200, 5x 1/14 s ISO 1113: clipped).
         if (flashHoldsTapLocked()) {
@@ -2150,7 +2150,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
         const bool rawrMode = control.exposureMode == ExposureControlMode::Auto ||
                               control.exposureMode == ExposureControlMode::ShutterPriority ||
                               control.exposureMode == ExposureControlMode::IsoPriority;
-        // Flash (from apos-fandango's rawr-xiaomi14u) auto / on: the camera's own flash AE runs (Dec 5 log: rawr AE stayed engaged beside it and the
+        // Flash auto / on: the camera's own flash AE runs (rawr AE stayed engaged beside it and the
         // 0.5x / 3x viewfinders pumped).
         const bool flashAe = control.flashMode == 1 || control.flashMode == 2;
         return rawrAeConfig.enabled && rawrMode && !flashAe &&

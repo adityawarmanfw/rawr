@@ -53,7 +53,7 @@ uint64_t SessionEngine::requestRawStillCapture(rawrcam::encoding::dng::DngCaptur
         return 0;
     }
     const bool fullSize = camera->hasFullSizeCapture();
-    // Flash (from apos-fandango's rawr-xiaomi14u): its own fresh frame (precapture + still, or M's single flash); it covers a long M shutter too.
+    // Flash: its own fresh frame (precapture + still, or M's single flash); it covers a long M shutter too.
     const bool flash = !fullSize && camera->flashStillArmed();
     const auto longExposure = fullSize || flash ? std::nullopt : camera->deferredCaptureExposure();
     // A press while earlier stills still hold the capture budget (a 200 MP
@@ -87,11 +87,11 @@ uint64_t SessionEngine::requestRawStillCapture(rawrcam::encoding::dng::DngCaptur
     }
     // Long exposure: the viewfinder runs a shorter shutter, so the capture is
     // its own one-shot frame; wait for it instead of the next viewfinder frame.
-    // Flash (from apos-fandango's rawr-xiaomi14u): precapture (up to 1.5 s) + the still; an M flash at a long shutter adds
+    // Flash: precapture (up to 1.5 s) + the still; an M flash at a long shutter adds
     // its exposure.
     const auto flashWait = std::chrono::milliseconds(
         4500 + (flash ? camera->controlState().requestedExposureTimeNs / 1'000'000 : 0));
-    // Armed before the request exists, so no viewfinder frame can slip in between (from apos-fandango's rawr-xiaomi14u
+    // Armed before the request exists, so no viewfinder frame can slip in between
     // 565b087a: a long exposure took the first viewfinder frame after the press instead of its own).
     if (flash) capture_.single().expectOptimizedFrameForNextRequest(flashWait);
     if (longExposure)

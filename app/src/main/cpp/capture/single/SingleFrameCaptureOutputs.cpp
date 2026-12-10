@@ -69,7 +69,7 @@ void SingleFrameCaptureOutputs::prepare(const imaging::RawSnapshot& captured, co
             filmEnabled, jpeg_->output.filmDescription, strength, a, b);
         jpeg_->output.imageDescription = description;
     }
-    // Flash (from apos-fandango's rawr-xiaomi14u) (Dec 5, user): a line when the flash fired (or the torch lit) this frame. ASCII only: EXIF
+    // Flash: a line when the flash fired (or the torch lit) this frame. ASCII only: EXIF
     // ImageDescription is ASCII ("·" showed as "??").
     if (captured.metadata.flashState == 3 /* FIRED */ || captured.metadata.flashState == 4 /* PARTIAL */) {
         const bool torch = captured.metadata.flashMode == 2 /* TORCH */;

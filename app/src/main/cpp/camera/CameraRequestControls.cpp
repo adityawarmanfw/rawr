@@ -68,9 +68,9 @@ CameraControlApplyResult applyCameraControlState(CameraRequest* request, const C
     const uint8_t controlMode = ACAMERA_CONTROL_MODE_AUTO;
     (void)request->setU8(ACAMERA_CONTROL_MODE, 1, &controlMode);
 
-    // Flash (from apos-fandango's rawr-xiaomi14u) auto / on (not M): the camera's AE runs its flash mode, so it meters the flash (pre-flash) and fires
+    // Flash auto / on (not M): the camera's AE runs its flash mode, so it meters the flash (pre-flash) and fires
     // it on the still; rawr AE steps aside for it.
-    // Dec 5 test: flash AE only from the press didn't fire at all (nor the AF assist): this camera wants the flash AE
+    // flash AE only from the press didn't fire at all (nor the AF assist): this camera wants the flash AE
     // mode settled on the repeating request. Back to always while Auto / On is set (0.5x / 3x viewfinders hunt in Auto).
     const bool aeFlash = state.exposureMode != ExposureControlMode::Manual && (state.flashMode == 1 || state.flashMode == 2);
     const bool rawrAe = state.exposureMode != ExposureControlMode::Manual && state.rawrAeActive && !aeFlash &&

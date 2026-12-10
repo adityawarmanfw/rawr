@@ -1053,7 +1053,7 @@ float FrameSubmitCoordinator::previewPostGain(const rawrcam::metadata::FrameMeta
         return gain;
     }
     if (lastRepeatingExposure_ <= 0.0) return gain;
-    // From apos-fandango's rawr-xiaomi14u: a flash-lit still is darker in exposure only because the flash
+    // a flash-lit still is darker in exposure only because the flash
     // supplies the light. Scaling it back up to the ambient preview's
     // brightness double-exposes the subject (blown close-ups on 1x/5x).
     if (metadata.flashState == 3 /* ACAMERA_FLASH_STATE_FIRED */) {
