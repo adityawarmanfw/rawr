@@ -188,8 +188,8 @@ struct CameraControlState {
     // Flash: 0 off, 1 auto, 2 on (stills: the camera's AE runs its flash modes and meters with a
     // pre-flash; M fires FLASH_MODE_SINGLE on the still), 3 torch (video).
     uint8_t flashMode = 0;
-    // Auto / On run the camera's flash AE only from the press to the still (with it on the repeating
-    // request the 0.5x and 3x viewfinders hunted).
+    // True from the shutter press until the flash still is queued: keeps the tap's AE / AF regions in
+    // place so the pre-flash and the still meter the same area. Does not change the request's AE mode.
     bool flashSequence = false;
     FocusControlMode focusMode = FocusControlMode::Continuous;
     bool tapAfActive = false;

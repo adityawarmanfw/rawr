@@ -776,10 +776,10 @@ struct NativeCameraController::Impl final : CameraEventSink {
                 }, "flash_precapture");
             if (!trig) diag("CAMERA_FLASH_PRECAPTURE_FAILED tag=" + std::to_string(requestId));
         }
-        // AE through its precapture (the pre-flash): PRECAPTURE, then CONVERGED / FLASH_REQUIRED. AE sat at
-        // FLASH_REQUIRED before the pre-flash, the old 0.4 s shortcut sent the still mid-pre-flash and a pre-flash frame
-        // (ambient exposure, LED on) became the photo, overexposed. Now: wait to see PRECAPTURE and its end; without
-        // PRECAPTURE by 1.2 s, go anyway; at most 2.5 s.
+        // Wait for AE to run its precapture (the pre-flash) and settle: PRECAPTURE, then CONVERGED /
+        // FLASH_REQUIRED / LOCKED. AE can already read FLASH_REQUIRED before the pre-flash starts, so the still
+        // goes only after PRECAPTURE has been seen (else a pre-flash frame, ambient exposure with the LED on,
+        // could become the photo). Without PRECAPTURE by 1.2 s it goes anyway; the wait is capped at 2.5 s.
         const auto start = std::chrono::steady_clock::now();
         bool sawPrecapture = false;
         int32_t state = -1;
@@ -2124,9 +2124,8 @@ struct NativeCameraController::Impl final : CameraEventSink {
             pendingFocus = [this, requestId] { clearTapAf(requestId); };
             return;
         }
-        // Flash: the tap's AE / AF regions stay until the flash
-        // still is taken. Dropping them between the precapture and the still left the camera at its ambient exposure
-        // with the full flash on top (1x 1/17 s ISO 3200, 5x 1/14 s ISO 1113: clipped).
+        // Flash: the tap's AE / AF regions stay until the flash still is taken, so the pre-flash and the still
+        // meter the same area (without them the camera exposes for ambient light and the flash clips it).
         if (flashHoldsTapLocked()) {
             pendingFocus = [this, requestId] { clearTapAf(requestId); };
             return;
@@ -2150,8 +2149,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
         const bool rawrMode = control.exposureMode == ExposureControlMode::Auto ||
                               control.exposureMode == ExposureControlMode::ShutterPriority ||
                               control.exposureMode == ExposureControlMode::IsoPriority;
-        // Flash auto / on: the camera's own flash AE runs (rawr AE stayed engaged beside it and the
-        // 0.5x / 3x viewfinders pumped).
+        // Flash auto / on: the camera's own flash AE runs, so rawr AE steps aside.
         const bool flashAe = control.flashMode == 1 || control.flashMode == 2;
         return rawrAeConfig.enabled && rawrMode && !flashAe &&
                control.capabilities.manualExposureSupported && control.capabilities.sensitivityMax > 0 &&
