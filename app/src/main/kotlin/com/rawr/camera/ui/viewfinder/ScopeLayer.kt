@@ -1,5 +1,6 @@
 package com.rawr.camera.ui.viewfinder
 
+import com.rawr.camera.i18n.tr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -126,7 +127,7 @@ private fun ScopeCard(
                     .padding(if (expanded) 10.dp else 7.dp)
             ) {
                 Text(
-                    if (variantLabel == null) type.name.uppercase() else "${type.name.uppercase()} · $variantLabel",
+                    tr(if (variantLabel == null) type.name.uppercase() else "${type.name.uppercase()} · $variantLabel"),
                     color = Color.White.copy(alpha = .62f),
                     fontFamily = CaptureMono,
                     fontWeight = FontWeight.Bold,

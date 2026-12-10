@@ -1,5 +1,6 @@
 package com.rawr.camera.settings.ui
 
+import com.rawr.camera.i18n.tr
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.*
@@ -85,7 +86,7 @@ fun SettingsScreen(
         contentWindowInsets = if (embedded) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
             TopAppBar(
-                title = { Text(destinationTitle(state.presentation.destination)) },
+                title = { Text(tr(destinationTitle(state.presentation.destination))) },
                 windowInsets = if (embedded) WindowInsets(0) else TopAppBarDefaults.windowInsets,
                 navigationIcon = {
                     IconButton(
@@ -195,6 +196,7 @@ private fun SettingsHome(dispatch: SettingsDispatch) {
             SettingsHomeEntry(SettingsSection.VideoEncoder, Icons.Rounded.Videocam),
             SettingsHomeEntry(SettingsSection.Storage, Icons.Rounded.Folder),
             SettingsHomeEntry(SettingsSection.Experimental, Icons.Rounded.Science),
+            SettingsHomeEntry(SettingsSection.Language, Icons.Rounded.Language),
             SettingsHomeEntry(SettingsSection.Debug, Icons.Rounded.BugReport),
             SettingsHomeEntry(SettingsSection.About, Icons.Rounded.Info)
         )
@@ -219,10 +221,10 @@ private data class SettingsHomeEntry(val section: SettingsSection, val icon: Ima
 private fun ResetConfirmation(target: ResetTarget, dispatch: SettingsDispatch) {
     AlertDialog(
         onDismissRequest = { dispatch.invoke(DismissReset) },
-        title = { Text(resetTitle(target)) },
-        text = { Text("Reset to defaults?") },
-        confirmButton = { TextButton(onClick = { dispatch.invoke(ConfirmReset(target)) }) { Text("Reset") } },
-        dismissButton = { TextButton(onClick = { dispatch.invoke(DismissReset) }) { Text("Cancel") } }
+        title = { Text(tr(resetTitle(target))) },
+        text = { Text(tr("Reset to defaults?")) },
+        confirmButton = { TextButton(onClick = { dispatch.invoke(ConfirmReset(target)) }) { Text(tr("Reset")) } },
+        dismissButton = { TextButton(onClick = { dispatch.invoke(DismissReset) }) { Text(tr("Cancel")) } }
     )
 }
 

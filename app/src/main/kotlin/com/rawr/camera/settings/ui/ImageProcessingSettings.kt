@@ -1,5 +1,6 @@
 package com.rawr.camera.settings.ui
 
+import com.rawr.camera.i18n.tr
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -181,7 +182,7 @@ internal fun DynamicRangeSettings(state: SettingsUiState, dispatch: SettingsDisp
                     ChoiceSummary("Conservative ranges. Strong combinations can still exaggerate edges; leave contrast boost off for a softer look.")
                     androidx.compose.material3.TextButton(onClick = {
                         dispatch.invoke(SetLocalTone(shadowsEv = LocalToneLimits.DEFAULT_SHADOWS_EV, tuning = LocalToneTuning()))
-                    }) { Text("Reset local tone") }
+                    }) { Text(tr("Reset local tone")) }
                 }
                 DynamicRangeMethod.Global -> {
                     SettingDivider()
@@ -224,7 +225,7 @@ internal fun DynamicRangeSettings(state: SettingsUiState, dispatch: SettingsDisp
 @Composable
 private fun ChoiceLabel(text: String) {
     Text(
-        text,
+        tr(text),
         style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)
     )
@@ -233,7 +234,7 @@ private fun ChoiceLabel(text: String) {
 @Composable
 private fun ChoiceSummary(text: String) {
     Text(
-        text,
+        tr(text),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
