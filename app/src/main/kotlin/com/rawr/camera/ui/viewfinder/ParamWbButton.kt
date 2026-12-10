@@ -1,11 +1,13 @@
 package com.rawr.camera.ui.viewfinder
 
+import com.rawr.camera.ui.rememberLatest
 import com.rawr.camera.ui.rememberLiveState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import com.rawr.camera.ui.icons.Icons
 import com.rawr.camera.ui.icons.outlined.Thermostat
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DontMemoize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,17 +74,19 @@ internal fun ParamWbButton(
         dispatch(LockWhiteBalance(tempNow(), tintNow()))
     }
 
+    val shownValue = rememberLatest(@DontMemoize { valueNow() })
+    val shownDescription = rememberLatest(@DontMemoize {
+        "White balance, ${tempNow()}K tint ${tintTextNow()}, ${if (locked) "locked" else "auto"}. " +
+            "Scrub horizontally for temperature, vertically for tint; the first direction wins. " +
+            "Long press to lock, double tap for auto."
+    })
     ParamShell(
         icon = Icons.Outlined.Thermostat,
         title = "WB",
-        valueText = ::valueNow,
+        valueText = shownValue,
         locked = locked,
         testTag = CaptureTestTags.PARAM_WB,
-        semanticsDescription = {
-            "White balance, ${tempNow()}K tint ${tintTextNow()}, ${if (locked) "locked" else "auto"}. " +
-                "Scrub horizontally for temperature, vertically for tint; the first direction wins. " +
-                "Long press to lock, double tap for auto."
-        },
+        semanticsDescription = shownDescription,
         modifier = modifier
             .pointerInput(manualSupported) {
                 detectTapGestures(

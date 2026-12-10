@@ -67,3 +67,13 @@ internal fun CaptureUiState.withoutLiveReadouts(): CaptureUiState {
         autoWhiteBalanceTint = null
     )
 }
+
+/**
+ * A stable function that calls the latest [f]: handed down as a lambda it never changes, and reading it inside a leaf
+ * reads the state behind it, so the leaf recomposes when [f] is replaced and also when what [f] reads changes.
+ */
+@Composable
+internal fun <T> rememberLatest(f: () -> T): () -> T {
+    val latest = rememberUpdatedState(f)
+    return remember { { latest.value() } }
+}

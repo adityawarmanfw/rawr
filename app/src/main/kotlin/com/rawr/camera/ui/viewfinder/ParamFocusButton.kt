@@ -1,9 +1,11 @@
 package com.rawr.camera.ui.viewfinder
 
+import com.rawr.camera.ui.rememberLatest
 import com.rawr.camera.ui.rememberLiveState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DontMemoize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +50,8 @@ internal fun ParamFocusButton(state: CaptureUiState, dispatch: CaptureDispatch, 
         } else {
             liveState().focus.appliedFocusDiopters?.takeIf { it.isFinite() } ?: ladder.dioptersOf(state.focus.mfNormalized)
         }
-    val latestSeedDiopters by rememberUpdatedState(::seedDioptersNow)
+    // Not memoized: a cached function would keep the first composition's values.
+    val latestSeedDiopters by rememberUpdatedState(@DontMemoize { seedDioptersNow() })
     val title = when (mode) {
         FocusMode.Af -> "AF"
         FocusMode.AfLock -> "AF-L"
@@ -60,21 +63,23 @@ internal fun ParamFocusButton(state: CaptureUiState, dispatch: CaptureDispatch, 
     var dragging by remember { mutableStateOf(false) }
     var position by remember { mutableStateOf(FocusScrubPosition(0f)) }
 
+    val shownValue = rememberLatest(@DontMemoize { valueNow() })
+    val shownDescription = rememberLatest(@DontMemoize {
+        "Focus $title ${valueNow()}. " +
+            if (ladder != null) {
+                "Scrub horizontally or vertically for manual focus, right or up is farther. " +
+                    "Long press to lock autofocus, double tap for continuous autofocus."
+            } else {
+                "Manual focus unavailable. Double tap for continuous autofocus."
+            }
+    })
     ParamShell(
         icon = Icons.Outlined.CenterFocusStrong,
         title = title,
-        valueText = ::valueNow,
+        valueText = shownValue,
         locked = locked,
         testTag = CaptureTestTags.PARAM_FOCUS,
-        semanticsDescription = {
-            "Focus $title ${valueNow()}. " +
-                if (ladder != null) {
-                    "Scrub horizontally or vertically for manual focus, right or up is farther. " +
-                        "Long press to lock autofocus, double tap for continuous autofocus."
-                } else {
-                    "Manual focus unavailable. Double tap for continuous autofocus."
-                }
-        },
+        semanticsDescription = shownDescription,
         modifier = modifier
             .then(if (ladder == null) Modifier.graphicsLayer(alpha = .45f) else Modifier)
             .pointerInput(state.capabilities.tapAfSupported) {

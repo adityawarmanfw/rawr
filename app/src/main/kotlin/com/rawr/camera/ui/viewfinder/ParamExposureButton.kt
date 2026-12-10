@@ -1,5 +1,6 @@
 package com.rawr.camera.ui.viewfinder
 
+import com.rawr.camera.ui.rememberLatest
 import com.rawr.camera.ui.rememberLiveState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -9,6 +10,7 @@ import com.rawr.camera.ui.icons.outlined.Exposure
 import com.rawr.camera.ui.icons.outlined.Iso
 import com.rawr.camera.ui.icons.outlined.ShutterSpeed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DontMemoize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -95,7 +97,8 @@ internal fun ParamExposureButton(
         return capability.indexOf(seedId).takeIf { it >= 0 } ?: index
     }
     // Gesture blocks outlive recompositions, so they reach the seed through the latest one.
-    val latestSeedIndex by rememberUpdatedState(::seedIndexNow)
+    // Not memoized: the functions read this composition's values, and a cached one would keep the first composition's.
+    val latestSeedIndex by rememberUpdatedState(@DontMemoize { seedIndexNow() })
     val requestedLabels = capability.labelsAround(requestedId)
     // In Video the shutter control always speaks in shutter angles, even
     // while unlocked (Auto): show the nearest preset to the live exposure.
@@ -145,13 +148,15 @@ internal fun ParamExposureButton(
 
     // EV is the user's own input in every mode but Manual, but only lights up once it is moved off zero.
     val lit = locked && !isManualMeter && !(isEv && zeroEvId != null && requestedId == zeroEvId)
+    val shownValue = rememberLatest(@DontMemoize { valueNow() })
+    val shownDescription = rememberLatest(@DontMemoize { paramExposureDescription(title, valueNow(), lit, isManualMeter) })
     ParamShell(
         icon = icon,
         title = title,
-        valueText = ::valueNow,
+        valueText = shownValue,
         locked = lit,
         testTag = testTag,
-        semanticsDescription = { paramExposureDescription(title, valueNow(), lit, isManualMeter) },
+        semanticsDescription = shownDescription,
         modifier = modifier
             .then(
                 if (isEv && zeroEvId != null && zeroEvIndex != null && !isManualMeter) {
