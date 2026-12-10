@@ -224,6 +224,7 @@ internal fun PhysicalCaptureLayout(
     )
 
     val rowDrag = remember { TrayDrag() }
+    val drawerHeights = remember { mutableMapOf<String, Int>() }
     val slotEditing = if (editing && !minimal) SlotEditing(editSlotId?.let(ControlSlot::fromId)) { editSlotId = it.id } else null
     val onArrangement: (ControlArrangement) -> Unit = { onQuickEvent(CaptureQuickEvent.SetArrangement(it)) }
     val drag = pullDistance
@@ -237,11 +238,19 @@ internal fun PhysicalCaptureLayout(
             if (drawerHeightPx > 0) openFraction.snapTo((drag / drawerHeightPx).coerceIn(0f, 1f))
         } else openFraction.animateTo(if (topOpen) 1f else 0f, tween(220))
     }
-    val drawerShift = if (drag != null) drag.roundToInt().coerceIn(0, drawerHeightPx) else (openFraction.value * drawerHeightPx).roundToInt()
+    // The shifts are read in layout (offset lambdas) and through derived flags, never in composition: they change
+    // every frame while a drawer slides, and recomposing the whole screen and every drawer page per frame hitches.
+    val currentDrag by rememberUpdatedState(drag)
+    val drawerShift: () -> Int = {
+        val pulled = currentDrag
+        if (pulled != null) pulled.roundToInt().coerceIn(0, drawerHeightPx) else (openFraction.value * drawerHeightPx).roundToInt()
+    }
     // The Customize page overlays the screen instead of pushing it down, so the controls it edits stay where they are:
     // the screen's push eases off as the drawer swipes over to that page, and back as it swipes away.
     val customizeProgress = remember { mutableFloatStateOf(0f) }
-    val bodyShift = (drawerShift * (1f - customizeProgress.floatValue)).roundToInt()
+    val bodyShift: () -> Int = { (drawerShift() * (1f - customizeProgress.floatValue)).roundToInt() }
+    val drawerShifted by remember { derivedStateOf { drawerShift() > 0 } }
+    val bodyShifted by remember { derivedStateOf { bodyShift() > 0 } }
 
     BoxWithConstraints(modifier) {
         val monitorHeight = if (arrangement.monitorStrip) CaptureDimens.MonitorHeight else 0.dp
@@ -272,7 +281,7 @@ internal fun PhysicalCaptureLayout(
                 controlsEnabled = !panelVisible && !editing
             )
             Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().background(Color.Black)) {
-                val contentPosition = Modifier.offset { IntOffset(0, bodyShift) }
+                val contentPosition = Modifier.offset { IntOffset(0, bodyShift()) }
                 val bodySemantics = if (panelVisible && !editing) Modifier.semantics { hideFromAccessibility() } else Modifier
                 Box(Modifier.fillMaxSize().then(contentPosition).then(bodySemantics)) {
                     CaptureViewfinder(
@@ -381,7 +390,7 @@ internal fun PhysicalCaptureLayout(
                         )
                     }
                 }
-                if ((topOpen && !editing) || bodyShift > 0) {
+                if ((topOpen && !editing) || bodyShifted) {
                     Box(
                         Modifier.matchParentSize().background(Color.Black.copy(alpha = .28f))
                             .then(if (topOpen) Modifier.verticalSwipe(false) { closeDrawers() } else Modifier)
@@ -430,7 +439,7 @@ internal fun PhysicalCaptureLayout(
                         }
                     }
                 }
-                if (topOpen || drag != null || drawerShift > 0) {
+                if (topOpen || drag != null || drawerShifted) {
                     UserFontScale {
                         CaptureDrawer(
                             edge = DrawerEdge.Top,
@@ -441,9 +450,10 @@ internal fun PhysicalCaptureLayout(
                             customizeExtra = customizeExtra,
                             maxHeight = maxDrawerHeight,
                             customizeProgress = customizeProgress,
+                            heights = drawerHeights,
                             modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
                                 .onSizeChanged { drawerHeightPx = it.height }
-                                .offset { IntOffset(0, drawerShift - drawerHeightPx) }
+                                .offset { IntOffset(0, drawerShift() - drawerHeightPx) }
                         )
                     }
                 }

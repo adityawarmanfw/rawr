@@ -43,6 +43,7 @@ import com.rawr.camera.settings.model.RawrShutterLimit
 import com.rawr.camera.settings.model.RawrMetering
 import com.rawr.camera.settings.model.RawrNightLook
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.rawr.camera.ui.CaptureButton
 import com.rawr.camera.ui.CaptureTestTags
@@ -125,6 +126,9 @@ internal class DrawerContext(
         pages.any { (it != DrawerPage.Look && it != DrawerPage.Customize) || !videoLocked }
 }
 
+/** How long after a drawer opens its Customize page is built, when the user has not gone there: after the slide. */
+private const val CustomizeBuildDelayMs = 300L
+
 /** Height of the bottom drawer, and of the Look page wherever it sits: the shutter controls it covers. */
 internal val LookPageHeight = DrawerBaseHeight
 
@@ -179,7 +183,12 @@ internal fun CaptureDrawer(
     /** The tallest the drawer may be while another page shows; the Customize page adds [customizeExtra] to it. */
     maxHeight: Dp = Dp.Unspecified,
     /** Told how far the drawer has swiped to the Customize page (0..1), so the screen under it can move in step. */
-    customizeProgress: androidx.compose.runtime.MutableFloatState? = null
+    customizeProgress: androidx.compose.runtime.MutableFloatState? = null,
+    /**
+     * Where the drawer keeps the height of its tallest page between openings. With it known the drawer opens on the page
+     * showing and builds the others once it has slid in; the first opening builds them all to measure them.
+     */
+    heights: MutableMap<String, Int>? = null
 ) {
     if (pages == listOf(DrawerPage.Look)) {
         LookPage(context, embedded = false, modifier = modifier.then(if (edge == DrawerEdge.Top) Modifier.height(LookPageHeight) else Modifier))
@@ -222,8 +231,18 @@ internal fun CaptureDrawer(
             )
         }
     ) {
-        var tallest by remember { mutableIntStateOf(0) }
         val density = LocalDensity.current
+        val heightKey = "${pages.joinToString { it.id }}@${density.density}x${density.fontScale}"
+        var tallest by remember { mutableIntStateOf(if (fixedHeight) 0 else heights?.get(heightKey) ?: 0) }
+        // The other pages are only needed to measure the drawer, so once that is known they wait for the slide to end.
+        var othersBuilt by remember { mutableStateOf(tallest == 0) }
+        LaunchedEffect(Unit) { if (!othersBuilt) { delay(CustomizeBuildDelayMs); othersBuilt = true } }
+        val noteHeight = { size: Int ->
+            if (!fixedHeight && size > tallest) {
+                tallest = size
+                heights?.put(heightKey, size)
+            }
+        }
         HorizontalPager(
             pager,
             Modifier.fillMaxWidth().then(
@@ -235,7 +254,7 @@ internal fun CaptureDrawer(
             ),
             // Keyed by page, so moving a page into this drawer does not slide the one being looked at out from under it.
             key = { pages.getOrNull(it)?.id ?: it },
-            beyondViewportPageCount = pages.lastIndex,
+            beyondViewportPageCount = if (othersBuilt) pages.lastIndex else 0,
             verticalAlignment = Alignment.Top
         ) { index ->
             val page = pages[index]
@@ -248,7 +267,12 @@ internal fun CaptureDrawer(
                         .verticalScroll(remember(context.editSlot) { ScrollState(0) }),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    CustomizeContent(
+                    // The longest page to build, and it never sets the drawer's height, so it is built once the drawer has
+                    // finished sliding open (or as soon as it is asked for) instead of in the frame that opens it.
+                    var built by remember { mutableStateOf(false) }
+                    val wanted = pager.targetPage == index
+                    LaunchedEffect(wanted) { if (!wanted) delay(CustomizeBuildDelayMs); built = true }
+                    if (built || wanted) CustomizeContent(
                         context.state.captureMode, context.quick.arrangement, context.editSlot,
                         onChange = { context.onQuickEvent(CaptureQuickEvent.SetArrangement(it)) },
                         onDeselect = { context.onEditSlot(null) }
@@ -259,11 +283,11 @@ internal fun CaptureDrawer(
                 LookPage(
                     context, embedded = true,
                     modifier = Modifier.fillMaxWidth().then(if (fixedHeight) Modifier.fillMaxHeight() else Modifier.height(LookPageHeight - 64.dp))
-                        .onSizeChanged { if (!fixedHeight) tallest = maxOf(tallest, it.height) }
+                        .onSizeChanged { noteHeight(it.height) }
                 )
             } else {
                 Column(
-                    Modifier.fillMaxWidth().onSizeChanged { if (!fixedHeight) tallest = maxOf(tallest, it.height) }
+                    Modifier.fillMaxWidth().onSizeChanged { noteHeight(it.height) }
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) { DrawerPageContent(page, context) }
