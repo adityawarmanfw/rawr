@@ -803,8 +803,15 @@ struct NativeCameraController::Impl final : CameraEventSink {
             control.flashSequence = false;
             return false;
         }
-        const auto stillIntent = [](CameraRequest* r) {
+        // A merged burst keeps the camera's flash exposure but caps the frame time at 1/60 s through the frame rate
+        // range: its own pick for a far scene is a slow shutter (handshake blur), and the merge cleans the noise.
+        const bool fastBurst = count > 1;
+        const auto stillIntent = [fastBurst](CameraRequest* r) {
             const uint8_t intent = ACAMERA_CONTROL_CAPTURE_INTENT_STILL_CAPTURE;
+            if (fastBurst) {
+                const int32_t fps[2] = {60, 60};
+                (void)r->setI32(ACAMERA_CONTROL_AE_TARGET_FPS_RANGE, 2, fps);
+            }
             return r->setU8(ACAMERA_CONTROL_CAPTURE_INTENT, 1, &intent) == ACAMERA_OK;
         };
         if (count > 1) flashBurstTag.store(requestId, std::memory_order_relaxed);
