@@ -1,6 +1,6 @@
 package com.rawr.camera.ui.viewfinder
 
-import com.rawr.camera.ui.withLiveReadouts
+import com.rawr.camera.ui.rememberLiveState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
@@ -34,27 +34,27 @@ import com.rawr.camera.ui.ParamShell
  */
 @Composable
 internal fun ParamFocusButton(state: CaptureUiState, dispatch: CaptureDispatch, modifier: Modifier = Modifier) {
-    val state = state.withLiveReadouts()
+    val liveState = rememberLiveState(state)
     val haptics = LocalCaptureHaptics.current
     val capability = state.capabilities.manualFocus
     val ladder = FocusLadder.forCapability(capability)
     val mode = state.focus.mode
     val latestMode by rememberUpdatedState(mode)
     // Seed: the requested value once in MF, otherwise the live lens position so
-    // grabbing the control never jumps focus.
-    val seedDiopters =
+    // grabbing the control never jumps focus. Read when the gesture starts.
+    fun seedDioptersNow(): Float =
         if (mode == FocusMode.Mf || ladder == null) {
             ladder?.dioptersOf(state.focus.mfNormalized) ?: 0f
         } else {
-            state.focus.appliedFocusDiopters?.takeIf { it.isFinite() } ?: ladder.dioptersOf(state.focus.mfNormalized)
+            liveState().focus.appliedFocusDiopters?.takeIf { it.isFinite() } ?: ladder.dioptersOf(state.focus.mfNormalized)
         }
-    val latestSeedDiopters by rememberUpdatedState(seedDiopters)
+    val latestSeedDiopters by rememberUpdatedState(::seedDioptersNow)
     val title = when (mode) {
         FocusMode.Af -> "AF"
         FocusMode.AfLock -> "AF-L"
         FocusMode.Mf -> "MF"
     }
-    val valueText = state.focusDistanceLabel()
+    fun valueNow() = liveState().focusDistanceLabel()
     val locked = mode != FocusMode.Af
 
     var dragging by remember { mutableStateOf(false) }
@@ -63,16 +63,18 @@ internal fun ParamFocusButton(state: CaptureUiState, dispatch: CaptureDispatch, 
     ParamShell(
         icon = Icons.Outlined.CenterFocusStrong,
         title = title,
-        valueText = valueText,
+        valueText = ::valueNow,
         locked = locked,
         testTag = CaptureTestTags.PARAM_FOCUS,
-        semanticsDescription = "Focus $title $valueText. " +
-            if (ladder != null) {
-                "Scrub horizontally or vertically for manual focus, right or up is farther. " +
-                    "Long press to lock autofocus, double tap for continuous autofocus."
-            } else {
-                "Manual focus unavailable. Double tap for continuous autofocus."
-            },
+        semanticsDescription = {
+            "Focus $title ${valueNow()}. " +
+                if (ladder != null) {
+                    "Scrub horizontally or vertically for manual focus, right or up is farther. " +
+                        "Long press to lock autofocus, double tap for continuous autofocus."
+                } else {
+                    "Manual focus unavailable. Double tap for continuous autofocus."
+                }
+        },
         modifier = modifier
             .then(if (ladder == null) Modifier.graphicsLayer(alpha = .45f) else Modifier)
             .pointerInput(state.capabilities.tapAfSupported) {
@@ -99,7 +101,7 @@ internal fun ParamFocusButton(state: CaptureUiState, dispatch: CaptureDispatch, 
                             onDragStart = {
                                 dragging = true
                                 // Exact current lens position: entering MF never moves focus.
-                                position = ladder.start(latestSeedDiopters)
+                                position = ladder.start(latestSeedDiopters())
                                 if (latestMode != FocusMode.Mf) {
                                     haptics.selection()
                                     dispatch(SetManualFocus(ladder.normalizedOf(position.diopters)))

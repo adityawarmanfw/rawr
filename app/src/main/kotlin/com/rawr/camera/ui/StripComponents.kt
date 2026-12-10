@@ -61,10 +61,11 @@ internal fun ContrastIcon(icon: ImageVector, tint: Color, size: Dp, modifier: Mo
 internal fun ParamShell(
     icon: ImageVector,
     title: String,
-    valueText: String,
+    /** Read where the text is drawn and in the semantics block, so a live value re-runs those and not the control. */
+    valueText: () -> String,
     locked: Boolean,
     testTag: String,
-    semanticsDescription: String,
+    semanticsDescription: () -> String,
     modifier: Modifier = Modifier
 ) {
     val contentColor = if (locked) CaptureColors.Accent else Color.White.copy(alpha = .62f)
@@ -77,7 +78,7 @@ internal fun ParamShell(
         modifier
             .testTag(testTag)
             .systemGestureExclusion()
-            .semantics { contentDescription = semanticsDescription },
+            .semantics { contentDescription = semanticsDescription() },
         contentAlignment = Alignment.Center
     ) {
         // Two-line stacked cell: value above, icon + title below.
@@ -87,17 +88,7 @@ internal fun ParamShell(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.padding(horizontal = 4.dp)
         ) {
-            Text(
-                valueText,
-                color = valueColor,
-                fontFamily = CaptureMono,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = ViewfinderTextStyle
-            )
+            ParamValue(valueText, valueColor)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
@@ -126,6 +117,22 @@ internal fun ParamShell(
             }
         }
     }
+}
+
+/** The value line of a param cell, its own scope so a live value recomposes this text and nothing around it. */
+@Composable
+private fun ParamValue(valueText: () -> String, color: Color) {
+    Text(
+        valueText(),
+        color = color,
+        fontFamily = CaptureMono,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 10.sp,
+        lineHeight = 12.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = ViewfinderTextStyle
+    )
 }
 
 @Composable

@@ -1,6 +1,6 @@
 package com.rawr.camera.ui.viewfinder
 
-import com.rawr.camera.ui.withLiveReadouts
+import com.rawr.camera.ui.rememberLiveState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.size
@@ -49,7 +49,7 @@ internal fun ParamExposureButton(
     modifier: Modifier = Modifier,
     onScrub: () -> Unit = {}
 ) {
-    val state = state.withLiveReadouts()
+    val liveState = rememberLiveState(state)
     if (parameter == ExposureParameter.Ev && CaptureTransitions.evAdjustsRenderExposure(state)) {
         ParamRenderExposureButton(state, dispatch, modifier, onScrub)
         return
@@ -74,21 +74,28 @@ internal fun ParamExposureButton(
         (isEv || locked || CaptureTransitions.lockModeFor(parameter, state.exposureControl.mode, supportedModes) != null)
     // Live backend readout for this axis. While the axis is auto, the button
     // mirrors it (same source as ExposureMonitor, so the two can never drift
-    // apart); the requested value is only shown once locked.
-    val applied = when (parameter) {
-        ExposureParameter.Shutter -> state.exposureApplied.shutter
-        ExposureParameter.Iso -> state.exposureApplied.iso
-        ExposureParameter.Ev -> state.exposureApplied.evOrMeter
+    // apart); the requested value is only shown once locked. It is read through
+    // [liveState] where it is drawn and in gestures, never in this body, so a
+    // tick recomposes the value text and not the control.
+    fun appliedNow() = liveState().exposureApplied.let {
+        when (parameter) {
+            ExposureParameter.Shutter -> it.shutter
+            ExposureParameter.Iso -> it.iso
+            ExposureParameter.Ev -> it.evOrMeter
+        }
     }
     val showApplied = !locked && !isEv
-    val seedId =
-        if (locked || isEv) {
-            requestedId
-        } else {
-            applied?.sourceCandidateId?.takeIf { capability.candidate(it) != null } ?: requestedId
-        }
-    val seedIndex = capability.indexOf(seedId).takeIf { it >= 0 } ?: index
-    val latestSeedIndex by rememberUpdatedState(seedIndex)
+    fun seedIndexNow(): Int {
+        val seedId =
+            if (locked || isEv) {
+                requestedId
+            } else {
+                appliedNow()?.sourceCandidateId?.takeIf { capability.candidate(it) != null } ?: requestedId
+            }
+        return capability.indexOf(seedId).takeIf { it >= 0 } ?: index
+    }
+    // Gesture blocks outlive recompositions, so they reach the seed through the latest one.
+    val latestSeedIndex by rememberUpdatedState(::seedIndexNow)
     val requestedLabels = capability.labelsAround(requestedId)
     // In Video the shutter control always speaks in shutter angles, even
     // while unlocked (Auto): show the nearest preset to the live exposure.
@@ -96,17 +103,15 @@ internal fun ParamExposureButton(
     // control, so it follows the control convention (degrees).
     val isVideoShutter =
         parameter == ExposureParameter.Shutter && state.captureMode == CaptureMode.Video
-    val appliedAngleLabel =
-        if (isVideoShutter) {
-            applied?.sourceCandidateId?.let { capability.candidate(it)?.displayLabel }
-        } else {
-            null
+    fun valueNow(): String {
+        val applied = appliedNow()
+        return when {
+            isManualMeter -> applied?.displayLabel ?: "—"
+            showApplied && isVideoShutter ->
+                applied?.sourceCandidateId?.let { capability.candidate(it)?.displayLabel } ?: requestedLabels.current
+            showApplied -> applied?.displayLabel ?: requestedLabels.current
+            else -> requestedLabels.current
         }
-    val valueText = when {
-        isManualMeter -> applied?.displayLabel ?: "—"
-        showApplied && isVideoShutter -> appliedAngleLabel ?: requestedLabels.current
-        showApplied -> applied?.displayLabel ?: requestedLabels.current
-        else -> requestedLabels.current
     }
 
     var rawTrackOffsetPx by remember(parameter) { mutableFloatStateOf(0f) }
@@ -143,10 +148,10 @@ internal fun ParamExposureButton(
     ParamShell(
         icon = icon,
         title = title,
-        valueText = valueText,
+        valueText = ::valueNow,
         locked = lit,
         testTag = testTag,
-        semanticsDescription = paramExposureDescription(title, valueText, lit, isManualMeter),
+        semanticsDescription = { paramExposureDescription(title, valueNow(), lit, isManualMeter) },
         modifier = modifier
             .then(
                 if (isEv && zeroEvId != null && zeroEvIndex != null && !isManualMeter) {
@@ -207,7 +212,7 @@ internal fun ParamExposureButton(
                             onDragStart = {
                                 latestOnScrub()
                                 dragging = true
-                                gestureIndex = latestSeedIndex
+                                gestureIndex = latestSeedIndex()
                                 rawTrackOffsetPx = 0f
                                 ensureLocked()
                             },
@@ -272,11 +277,12 @@ private fun ParamRenderExposureButton(
     ParamShell(
         icon = Icons.Outlined.Exposure,
         title = "EV",
-        valueText = valueText,
+        valueText = { valueText },
         locked = tenths != 0,
         testTag = CaptureTestTags.PARAM_EV,
-        semanticsDescription = "EV render exposure $valueText. Scrub horizontally or vertically to adjust. " +
-            "Double tap to reset to zero.",
+        semanticsDescription = {
+            "EV render exposure $valueText. Scrub horizontally or vertically to adjust. Double tap to reset to zero."
+        },
         modifier = modifier
             .pointerInput(Unit) {
                 detectTapGestures(

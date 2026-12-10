@@ -2,6 +2,8 @@ package com.rawr.camera.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.rawr.camera.model.CaptureUiState
 import com.rawr.camera.model.ExposureAppliedState
@@ -26,8 +28,11 @@ internal val LocalLiveReadouts = staticCompositionLocalOf<State<LiveReadouts>?> 
 
 /** [this] with the live applied exposure and lens position merged in; reads the holder, so call it in the leaf. */
 @Composable
-internal fun CaptureUiState.withLiveReadouts(): CaptureUiState {
-    val live = LocalLiveReadouts.current?.value ?: return this
+internal fun CaptureUiState.withLiveReadouts(): CaptureUiState = mergedWith(LocalLiveReadouts.current?.value)
+
+/** [this] with [live] merged in; [this] itself when there are none. */
+internal fun CaptureUiState.mergedWith(live: LiveReadouts?): CaptureUiState {
+    if (live == null) return this
     // Manual white balance is the user's own value, which the state keeps; only the auto estimate is live.
     val auto = whiteBalanceMode == WhiteBalanceMode.Auto
     return copy(
@@ -36,6 +41,18 @@ internal fun CaptureUiState.withLiveReadouts(): CaptureUiState {
         whiteBalanceTemperatureK = if (auto) live.whiteBalanceTemperatureK else whiteBalanceTemperatureK,
         whiteBalanceTint = if (auto) live.whiteBalanceTint else whiteBalanceTint
     )
+}
+
+/**
+ * The live version of [state], read on demand: a function that merges the current readouts when called, without the
+ * caller reading them in composition. A control that shows them calls it from a leaf (the value text), from the
+ * semantics block, or from a gesture, so a tick re-runs only those and not the whole control.
+ */
+@Composable
+internal fun rememberLiveState(state: CaptureUiState): () -> CaptureUiState {
+    val holder = LocalLiveReadouts.current
+    val latest = rememberUpdatedState(state)
+    return remember(holder) { { latest.value.mergedWith(holder?.value) } }
 }
 
 /** What the screen state holds in place of the live readouts: constant, so a tick leaves it equal. */

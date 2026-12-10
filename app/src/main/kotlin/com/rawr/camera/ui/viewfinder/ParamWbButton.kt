@@ -1,6 +1,6 @@
 package com.rawr.camera.ui.viewfinder
 
-import com.rawr.camera.ui.withLiveReadouts
+import com.rawr.camera.ui.rememberLiveState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import com.rawr.camera.ui.icons.Icons
@@ -37,7 +37,7 @@ internal fun ParamWbButton(
     modifier: Modifier = Modifier,
     onScrub: () -> Unit = {}
 ) {
-    val state = state.withLiveReadouts()
+    val liveState = rememberLiveState(state)
     val haptics = LocalCaptureHaptics.current
     val manualSupported = state.capabilities.manualWhiteBalanceSupported
     val locked = CaptureTransitions.isWhiteBalanceLocked(state)
@@ -45,12 +45,12 @@ internal fun ParamWbButton(
     // capability flags, so plain vals would go stale across mode changes.
     // Always read the fresh value through these holders.
     val latestLocked by rememberUpdatedState(locked)
-    val latestTemp by rememberUpdatedState(state.whiteBalanceTemperatureK)
-    val latestTint by rememberUpdatedState(state.whiteBalanceTint)
     val latestOnScrub by rememberUpdatedState(onScrub)
-    val tempText = "${state.whiteBalanceTemperatureK}K"
-    val tintText = if (state.whiteBalanceTint >= 0) "+${state.whiteBalanceTint}" else "${state.whiteBalanceTint}"
-    val valueText = "$tempText $tintText"
+    // The auto estimate is live: read it where it is drawn and in gestures, never in this body.
+    fun tempNow() = liveState().whiteBalanceTemperatureK
+    fun tintNow() = liveState().whiteBalanceTint
+    fun tintTextNow() = tintNow().let { if (it >= 0) "+$it" else "$it" }
+    fun valueNow() = "${tempNow()}K ${tintTextNow()}"
     val stepPxTemp = with(LocalDensity.current) { 5.dp.toPx() }
     val stepPxTint = with(LocalDensity.current) { 8.dp.toPx() }
     val touchSlopPx = LocalViewConfiguration.current.touchSlop
@@ -63,25 +63,26 @@ internal fun ParamWbButton(
     // clearly win owns the rest of the gesture, so diagonal finger wobble can
     // never bleed temperature into tint or vice versa.
     var lockedAxis by remember { mutableIntStateOf(-1) }
-    var lastTempBucket by remember { mutableIntStateOf(latestTemp / 500) }
-    var lastTintBucket by remember { mutableIntStateOf(latestTint / 5) }
+    var lastTempBucket by remember { mutableIntStateOf(state.whiteBalanceTemperatureK / 500) }
+    var lastTintBucket by remember { mutableIntStateOf(state.whiteBalanceTint / 5) }
 
     fun enterManualIfNeeded() {
         if (!manualSupported || latestLocked) return
         haptics.selection()
-        dispatch(LockWhiteBalance(latestTemp, latestTint))
+        dispatch(LockWhiteBalance(tempNow(), tintNow()))
     }
 
     ParamShell(
         icon = Icons.Outlined.Thermostat,
         title = "WB",
-        valueText = valueText,
+        valueText = ::valueNow,
         locked = locked,
         testTag = CaptureTestTags.PARAM_WB,
-        semanticsDescription =
-            "White balance, $tempText tint $tintText, ${if (locked) "locked" else "auto"}. " +
+        semanticsDescription = {
+            "White balance, ${tempNow()}K tint ${tintTextNow()}, ${if (locked) "locked" else "auto"}. " +
                 "Scrub horizontally for temperature, vertically for tint; the first direction wins. " +
-                "Long press to lock, double tap for auto.",
+                "Long press to lock, double tap for auto."
+        },
         modifier = modifier
             .pointerInput(manualSupported) {
                 detectTapGestures(
@@ -95,7 +96,7 @@ internal fun ParamWbButton(
                         if (!dragging && manualSupported && !latestLocked) {
                             latestOnScrub()
                             haptics.longPress()
-                            dispatch(LockWhiteBalance(latestTemp, latestTint))
+                            dispatch(LockWhiteBalance(tempNow(), tintNow()))
                         } else if (!dragging) {
                             if (manualSupported) latestOnScrub()
                             haptics.longPress()
@@ -110,8 +111,8 @@ internal fun ParamWbButton(
                             onDragStart = {
                                 latestOnScrub()
                                 dragging = true
-                                gestureTemp = latestTemp
-                                gestureTint = latestTint
+                                gestureTemp = tempNow()
+                                gestureTint = tintNow()
                                 accumulatedTempPx = 0f
                                 accumulatedTintPx = 0f
                                 lockedAxis = -1
