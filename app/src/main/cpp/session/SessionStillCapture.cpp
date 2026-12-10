@@ -298,13 +298,11 @@ uint32_t SessionEngine::prepareLongExposureBurst(uint32_t maxFrames, int64_t exp
 uint32_t SessionEngine::prepareFlashBurst(uint32_t maxFrames) {
     auto* controller = cameraControls_.controller();
     if (!controller) return 0u;
-    // The flash is rate limited by the LED: a short burst, not the whole ring.
-    constexpr uint32_t kFlashBurstMaxFrames = 8u;
     std::shared_ptr<rawrcam::capture::multiframe::BracketCollector> collector;
     {
         std::lock_guard<std::mutex> lock(mu_);
         collector = capture_.multiframe().armLongExposureBurst(
-            std::min<uint32_t>({maxFrames, capture::kMaxBurstFrames, kFlashBurstMaxFrames}));
+            std::min<uint32_t>(maxFrames, capture::kMaxBurstFrames));  // the ring's free slots cap it further
     }
     if (!collector) return 0u;
     const auto requestId = collector->requestId();
