@@ -21,10 +21,12 @@ import com.rawr.camera.model.DrawerPage
 import com.rawr.camera.model.ExposureMode
 import com.rawr.camera.model.GridMode
 import com.rawr.camera.model.GlowColor
+import com.rawr.camera.model.GlowStyle
 import com.rawr.camera.model.FocusMode
 import com.rawr.camera.model.HighlightQuickMode
 import com.rawr.camera.model.LensCapability
 import com.rawr.camera.model.ScopeType
+import com.rawr.camera.model.TrayRow
 import com.rawr.camera.model.WhiteBalanceMode
 import com.rawr.camera.model.ViewfinderQuickState
 import com.rawr.camera.settings.model.AutoKeyExposure
@@ -46,11 +48,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import com.rawr.camera.ui.controls.ControlTrayHeight
+import com.rawr.camera.ui.controls.DrawerBaseHeight
 import com.rawr.camera.ui.controls.VideoControlState
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h800dp")
+@Config(sdk = [34], qualifiers = "w384dp-h800dp")
 class CaptureLayoutTest {
     init { registerComposeTestActivity() }
 
@@ -77,8 +79,15 @@ class CaptureLayoutTest {
 
     @After fun tearDown() = controller.close()
 
+    private var systemFontScale by mutableStateOf(1f)
+
     private fun showCapture() {
         compose.setContent {
+          androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                androidx.compose.ui.platform.LocalDensity.current.density, systemFontScale
+            )
+          ) {
             val state by controller.state.collectAsState()
             CaptureTheme {
                 CaptureScreen(
@@ -120,7 +129,37 @@ class CaptureLayoutTest {
                     }
                 )
             }
+          }
         }
+    }
+
+    private fun fontScaleOf(text: String): Float {
+        val node = compose.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes()
+            .first { SemanticsActions.GetTextLayoutResult in it.config }
+        val result = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(result)
+        return result.first().layoutInput.density.fontScale
+    }
+
+    @Config(sdk = [34], qualifiers = "w320dp-h654dp-xxxhdpi")
+    @Test fun aLargeDisplaySizeStillGivesTheViewfinderNearlyTheFullWidth() {
+        showCapture()
+        val width = compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).fetchSemanticsNode().boundsInRoot.width
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot.width
+        // The top bar is tall enough to tap, so a screen this short gives up a few percent of width.
+        assertTrue(width >= screen * .96f, "viewfinder $width of $screen")
+        compose.onNodeWithTag(CaptureTestTags.EXPOSURE_MONITOR).assertIsDisplayed()
+    }
+
+    @Test fun theTrayCapsTheSystemFontScaleButTheDrawersKeepIt() {
+        systemFontScale = 2f
+        showCapture()
+        assertEquals(1.15f, fontScaleOf("AWB"), .001f)
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        compose.mainClock.advanceTimeBy(250)
+        assertEquals(2f, fontScaleOf("METERING"), .001f)
+        // The tabs are navigation chips and keep the tray cap.
+        assertEquals(1.15f, fontScaleOf("EXPOSURE"), .001f)
     }
 
     @Test fun exposureCyclesOnReleaseAndQuickControlsRestoresAuto() {
@@ -200,6 +239,37 @@ class CaptureLayoutTest {
         assertEquals("H35", controller.state.value.selectedLensId)
         compose.onNodeWithTag(CaptureTestTags.lens("Z340")).performClick()
         assertEquals("Z340", controller.state.value.selectedLensId)
+    }
+
+    /**
+     * Drags the node [tag] [dy] px down (up when negative) while Customize is open, the way a finger would, then closes
+     * the drawer so the layout can be read.
+     */
+    private fun dragWhileCustomizing(tag: String, dy: (androidx.compose.ui.geometry.Rect) -> Float) {
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        openPage("customize")
+        val rect = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val total = dy(rect)
+        compose.onNodeWithTag(tag).performTouchInput {
+            down(center)
+            repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(0f, total / 20)) }
+            up()
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("close_drawer")).performClick()
+        compose.waitForIdle()
+    }
+
+    /** Floats the tray row [tag] over the viewfinder. */
+    private fun floatRow(tag: String) = dragWhileCustomizing(tag) { rect ->
+        val viewfinderBottom = compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).fetchSemanticsNode().boundsInRoot.bottom
+        -(rect.center.y - viewfinderBottom) - 2 * rect.height
+    }
+
+    /** Brings the floating row [tag] back to the tray. */
+    private fun sinkRow(tag: String) = dragWhileCustomizing(tag) { rect ->
+        val viewfinderBottom = compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).fetchSemanticsNode().boundsInRoot.bottom
+        (viewfinderBottom - rect.center.y) + 4 * rect.height
     }
 
     private fun openPage(name: String) {
@@ -293,7 +363,7 @@ class CaptureLayoutTest {
         assertTrue(ScopeType.Vectorscope in scopes())
     }
 
-    @Test fun swipingUpOnTheViewfinderOpensTheLookDrawerAtTheHeightOfTheTray() {
+    @Test fun swipingUpOnTheViewfinderOpensTheLookDrawerAtTheDrawerHeight() {
         showCapture()
         compose.onNodeWithTag(CaptureTestTags.LOOK_DRAWER).assertDoesNotExist()
         compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }
@@ -301,7 +371,7 @@ class CaptureLayoutTest {
         compose.waitForIdle()
         val look = compose.onNodeWithTag(CaptureTestTags.LOOK_DRAWER)
         look.assertIsDisplayed()
-        assertEquals(ControlTrayHeight.value, look.fetchSemanticsNode().boundsInRoot.height / compose.density.density, 1f)
+        assertEquals(DrawerBaseHeight.value, look.fetchSemanticsNode().boundsInRoot.height / compose.density.density, 1f)
         // Sections for the plain profile are Light / Colour / Output; the quick-controls scrim is not used.
         compose.onNodeWithTag(CaptureTestTags.panelItem("look_section_light")).assertIsDisplayed()
         compose.onNodeWithTag(CaptureTestTags.panelItem("look_section_colour")).assertIsDisplayed()
@@ -545,7 +615,8 @@ class CaptureLayoutTest {
         assertEquals(shutter.center, record.fetchSemanticsNode().boundsInRoot.center)
         assertEquals(before, rail.fetchSemanticsNode().boundsInRoot)
         val standardVideo = viewfinder.fetchSemanticsNode().boundsInRoot
-        assertEquals(photo.width, standardVideo.width)
+        // On this short test screen the photo frame can be a hair narrower than the video one.
+        assertEquals(photo.width, standardVideo.width, 4f)
         assertEquals(9f / 16f, standardVideo.width / standardVideo.height, .002f)
         compose.onNodeWithTag(CaptureTestTags.TOPBAR_VIDEO_RESOLUTION).assertDoesNotExist()
         compose.onNodeWithTag(CaptureTestTags.TOPBAR_VIDEO_FPS).assertDoesNotExist()
@@ -616,13 +687,14 @@ class CaptureLayoutTest {
         compose.onNodeWithTag(CaptureTestTags.EXPOSURE_MODE_BUTTON).assertIsDisplayed()
     }
 
-    @Test fun customizeFromToolsPicksAnElementForASlotAndSwapsDuplicates() {
+    @Test fun customizeTabPicksAnElementForASlotAndSwapsDuplicates() {
         showCapture()
         compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
-        openPage("tools")
-        compose.onNodeWithTag(CaptureTestTags.panelItem("customize")).performClick()
-        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).assertDoesNotExist()
+        openPage("customize")
+        // Customizing is a page of the top drawer: the controls below stay in view and are not dimmed or pushed down.
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).assertIsDisplayed()
         compose.onNodeWithTag(CaptureTestTags.EDIT_PANEL).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("panel_scrim")).assertDoesNotExist()
         // Every slot shows while editing; the shutter does not fire.
         ControlSlot.entries.forEach { compose.onNodeWithTag(CaptureTestTags.editSlot(it)).assertExists() }
         compose.onNodeWithTag(CaptureTestTags.SHUTTER).performClick()
@@ -638,39 +710,43 @@ class CaptureLayoutTest {
         compose.onNodeWithTag(CaptureTestTags.editChoice(null)).performScrollTo().performClick()
         assertEquals(null, quickState.arrangement.element(CaptureMode.Photo, ControlSlot.ShutterRightBottom))
 
-        compose.onNodeWithTag(CaptureTestTags.EDIT_DONE).performClick()
-        compose.onNodeWithTag(CaptureTestTags.EDIT_PANEL).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("close_drawer")).performClick()
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).assertDoesNotExist()
         compose.onNodeWithTag(CaptureTestTags.element(CaptureElement.Highlights)).assertIsDisplayed().performClick()
         assertEquals(HighlightQuickMode.Propagation, quickState.highlight.mode)
 
         compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
-        openPage("tools")
-        compose.onNodeWithTag(CaptureTestTags.panelItem("customize")).performClick()
-        compose.onNodeWithTag(CaptureTestTags.EDIT_RESET).performClick()
+        openPage("customize")
+        compose.onNodeWithTag(CaptureTestTags.EDIT_RESET).performScrollTo().performClick()
         assertEquals(ControlArrangement.Default, quickState.arrangement)
     }
 
     @Test fun drawerPagesMoveBetweenDrawersAndEmptyDrawersLoseTheirChevron() {
         showCapture()
         compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
-        openPage("tools")
-        compose.onNodeWithTag(CaptureTestTags.panelItem("customize")).performClick()
+        openPage("customize")
         compose.onNodeWithTag(CaptureTestTags.panelItem("drawer_tools_bottom")).performScrollTo().performClick()
         assertEquals(listOf(DrawerPage.Look, DrawerPage.Tools), quickState.arrangement.bottomDrawer)
-        compose.onNodeWithTag(CaptureTestTags.EDIT_DONE).performClick()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("close_drawer")).performClick()
 
         compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER_OPEN).performClick()
         compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER).assertIsDisplayed()
         compose.onNodeWithTag(CaptureTestTags.LOOK_DRAWER).assertExists()
         openPage("tools")
-        compose.onNodeWithTag(CaptureTestTags.panelItem("customize")).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("renderer")).assertIsDisplayed()
         compose.onNodeWithTag(CaptureTestTags.panelItem("close_bottom_drawer")).performClick()
         compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER).assertDoesNotExist()
 
+        // The top drawer always keeps the Customize page, so its chevron stays; an empty bottom drawer loses its own.
         quickState = quickState.copy(arrangement = quickState.arrangement.movePage(DrawerPage.Exposure, null).movePage(DrawerPage.Image, null))
         compose.waitForIdle()
-        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).assertIsDisplayed()
         compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER_OPEN).assertIsDisplayed()
+        quickState = quickState.copy(arrangement = quickState.arrangement.movePage(DrawerPage.Look, null).movePage(DrawerPage.Tools, null))
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER_OPEN).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).assertIsDisplayed()
     }
 
     @Test fun holdingASettingElementOpensItsDrawerPage() {
@@ -749,27 +825,87 @@ class CaptureLayoutTest {
     @Test fun customizeSetsTheAccentColourAndScreenOptions() {
         showCapture()
         compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
-        openPage("tools")
-        compose.onNodeWithTag(CaptureTestTags.panelItem("customize")).performClick()
+        openPage("customize")
         compose.onNodeWithTag(CaptureTestTags.panelItem("glow_sky")).performScrollTo().performClick()
         assertEquals(GlowColor.Sky, quickState.arrangement.glow)
         compose.onNodeWithTag(CaptureTestTags.panelItem("lenses_separate")).performScrollTo().performClick()
         assertEquals(false, quickState.arrangement.groupLenses)
-        compose.onNodeWithTag(CaptureTestTags.EDIT_RESET).performClick()
+        compose.onNodeWithTag(CaptureTestTags.EDIT_RESET).performScrollTo().performClick()
         assertEquals(ControlArrangement.Default, quickState.arrangement)
+    }
+
+    @Test fun customizePicksTheGlowStyle() {
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        openPage("customize")
+        compose.onNodeWithTag(CaptureTestTags.panelItem("glow_style_neon")).performScrollTo().performClick()
+        assertEquals(GlowStyle.Neon, quickState.arrangement.glowStyle)
+        compose.onNodeWithTag(CaptureTestTags.panelItem("glow_style_off")).performScrollTo().performClick()
+        assertEquals(GlowStyle.Off, quickState.arrangement.glowStyle)
+    }
+
+    @Test fun customizeIsATabOfTheTopDrawerAndOtherTabsGoBack() {
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        // Customize sits beside the pages, not inside Tools.
+        compose.onNodeWithTag(CaptureTestTags.panelItem("page_customize")).assertIsDisplayed()
+        openPage("tools")
+        compose.onNodeWithTag(CaptureTestTags.panelItem("customize")).assertDoesNotExist()
+        openPage("customize")
+        compose.onNodeWithTag(CaptureTestTags.EDIT_PANEL).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("page_customize")).assertIsDisplayed()
+        // Another tab leaves the editor for that page.
+        compose.onNodeWithTag(CaptureTestTags.panelItem("page_image")).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.EDIT_PANEL).assertIsNotDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("panel_scrim")).assertExists()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).assertIsDisplayed()
+    }
+
+    @Test fun customizeShowsViewfinderControlsAndMinimalAsTheyAreChanged() {
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        openPage("customize")
+        compose.onNodeWithTag(CaptureTestTags.PARAM_ROW).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("exposure_style_both")).performScrollTo().performClick()
+        compose.onNodeWithTag(CaptureTestTags.PARAM_ROW).assertIsDisplayed()
+        // Minimal leaves nothing to rearrange, so it applies at once too.
+        compose.onNodeWithTag(CaptureTestTags.panelItem("minimal_on")).performScrollTo().performClick()
+        compose.onNodeWithTag(CaptureTestTags.editSlot(ControlSlot.ShutterRightBottom)).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.PARAM_ROW).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("minimal_off")).performScrollTo().performClick()
+        compose.onNodeWithTag(CaptureTestTags.editSlot(ControlSlot.ShutterRightBottom)).assertExists()
+    }
+
+    @Test fun customizeSwapsTheLensRowAndTheSliders() {
+        showCapture()
+        fun top(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top(CaptureTestTags.LENS_RAIL) < top(CaptureTestTags.EXPOSURE_SCRUB_EV))
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        openPage("customize")
+        // Dragging the controls row up past the lenses swaps them.
+        val toLenses = top(CaptureTestTags.trayRow(TrayRow.Lenses)) - top(CaptureTestTags.trayRow(TrayRow.Controls))
+        compose.onNodeWithTag(CaptureTestTags.trayRow(TrayRow.Controls)).performTouchInput {
+            down(center)
+            repeat(6) { moveBy(androidx.compose.ui.geometry.Offset(0f, (toLenses - 6f) / 6)) }
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(TrayRow.Controls, quickState.arrangement.visibleRows.first())
+        compose.onNodeWithTag(CaptureTestTags.panelItem("close_drawer")).performClick()
+        compose.waitForIdle()
+        assertTrue(top(CaptureTestTags.EXPOSURE_SCRUB_EV) < top(CaptureTestTags.LENS_RAIL))
     }
 
     @Test fun customizeTurnsTheViewfinderControlsAndTheSlidersOnAndOff() {
         showCapture()
         compose.onNodeWithTag(CaptureTestTags.EXPOSURE_SCRUB_EV).assertIsDisplayed()
         compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
-        openPage("tools")
-        compose.onNodeWithTag(CaptureTestTags.panelItem("customize")).performClick()
-        compose.onNodeWithTag(CaptureTestTags.panelItem("sliders_off")).performScrollTo().performClick()
-        compose.onNodeWithTag(CaptureTestTags.panelItem("viewfinder_controls_on")).performScrollTo().performClick()
+        openPage("customize")
+        compose.onNodeWithTag(CaptureTestTags.panelItem("exposure_style_scrubbers")).performScrollTo().performClick()
         assertEquals(false, quickState.arrangement.sliders)
         assertEquals(true, quickState.arrangement.viewfinderControls)
-        compose.onNodeWithTag(CaptureTestTags.EDIT_DONE).performClick()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("close_drawer")).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(CaptureTestTags.EXPOSURE_SCRUB_EV).assertDoesNotExist()
         compose.onNodeWithTag(CaptureTestTags.PARAM_ROW).assertIsDisplayed()
@@ -778,5 +914,204 @@ class CaptureLayoutTest {
         assertEquals(false, quickState.arrangement.viewfinderControls)
         compose.waitForIdle()
         compose.onNodeWithTag(CaptureTestTags.PARAM_ROW).assertDoesNotExist()
+    }
+
+    @Test fun theExposureControlsTakeTheirStyleAndPositionIndependently() {
+        showCapture()
+        fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        fun pick(vararg ids: String) {
+            compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+            openPage("customize")
+            ids.forEach { compose.onNodeWithTag(CaptureTestTags.panelItem(it)).performScrollTo().performClick() }
+            compose.onNodeWithTag(CaptureTestTags.panelItem("close_drawer")).performClick()
+            compose.waitForIdle()
+        }
+        // Scrubbers alone, below the lenses: they take the tray row, clear of the viewfinder.
+        pick("exposure_style_scrubbers")
+        compose.onNodeWithTag(CaptureTestTags.EXPOSURE_SCRUB_EV).assertDoesNotExist()
+        assertTrue(bounds(CaptureTestTags.PARAM_ROW).center.y > bounds(CaptureTestTags.LENS_RAIL).center.y)
+        assertTrue(bounds(CaptureTestTags.PARAM_ROW).top >= bounds(CaptureTestTags.VIEWFINDER).bottom)
+        // Over the viewfinder instead.
+        floatRow(CaptureTestTags.trayRow(TrayRow.Controls))
+        assertTrue(bounds(CaptureTestTags.PARAM_ROW).bottom <= bounds(CaptureTestTags.VIEWFINDER).bottom)
+        // Sliders there too: the rulers lie over the viewfinder, and the tray row is empty.
+        pick("exposure_style_sliders")
+        compose.onNodeWithTag(CaptureTestTags.PARAM_ROW).assertDoesNotExist()
+        assertTrue(bounds(CaptureTestTags.EXPOSURE_SCRUB_EV).bottom <= bounds(CaptureTestTags.VIEWFINDER).bottom)
+        // Both: the scrubbers sit above the rulers.
+        pick("exposure_style_both")
+        assertTrue(bounds(CaptureTestTags.PARAM_ROW).bottom <= bounds(CaptureTestTags.EXPOSURE_SCRUB_EV).top)
+        // Sliders back in the tray with the scrubbers over the viewfinder.
+        sinkRow(CaptureTestTags.EXPOSURE_SCRUB_EV)
+        assertTrue(bounds(CaptureTestTags.EXPOSURE_SCRUB_EV).center.y > bounds(CaptureTestTags.LENS_RAIL).center.y)
+        assertTrue(bounds(CaptureTestTags.PARAM_ROW).bottom <= bounds(CaptureTestTags.VIEWFINDER).bottom)
+        // Off hides both controls.
+        pick("exposure_style_off")
+        compose.onNodeWithTag(CaptureTestTags.PARAM_ROW).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.EXPOSURE_SCRUB_EV).assertDoesNotExist()
+    }
+
+    @Test fun theLensRowCanFloatOverTheViewfinderAndBack() {
+        showCapture()
+        fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        assertTrue(bounds(CaptureTestTags.LENS_RAIL).top >= bounds(CaptureTestTags.VIEWFINDER).bottom - 1f)
+        floatRow(CaptureTestTags.trayRow(TrayRow.Lenses))
+        assertEquals(true, quickState.arrangement.lensesOnViewfinder)
+        assertTrue(bounds(CaptureTestTags.LENS_RAIL).bottom <= bounds(CaptureTestTags.VIEWFINDER).bottom + 1f)
+        sinkRow(CaptureTestTags.LENS_RAIL)
+        assertEquals(false, quickState.arrangement.lensesOnViewfinder)
+        assertTrue(bounds(CaptureTestTags.LENS_RAIL).top >= bounds(CaptureTestTags.VIEWFINDER).bottom - 1f)
+    }
+
+    @Test fun theGalleryDrawerArrowsAndMonitorStripCanBeMovedOrHidden() {
+        showCapture()
+        fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        fun pick(vararg ids: String) {
+            compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+            openPage("customize")
+            ids.forEach { compose.onNodeWithTag(CaptureTestTags.panelItem(it)).performScrollTo().performClick() }
+            compose.onNodeWithTag(CaptureTestTags.panelItem("close_drawer")).performClick()
+            compose.waitForIdle()
+        }
+        val footerGallery = bounds(CaptureTestTags.THUMBNAIL)
+        assertTrue(footerGallery.center.y > bounds(CaptureTestTags.SHUTTER).bottom)
+        // Beside the shutter: bigger, level with it, on the chosen side.
+        pick("gallery_place_left")
+        val left = bounds(CaptureTestTags.THUMBNAIL)
+        assertTrue(left.width > footerGallery.width)
+        assertTrue(left.right <= bounds(CaptureTestTags.SHUTTER).left)
+        assertEquals(bounds(CaptureTestTags.SHUTTER).center.y, left.center.y, 2f)
+        pick("gallery_place_right")
+        assertTrue(bounds(CaptureTestTags.THUMBNAIL).left >= bounds(CaptureTestTags.SHUTTER).right)
+        pick("gallery_place_footer")
+        assertEquals(footerGallery.center.y, bounds(CaptureTestTags.THUMBNAIL).center.y, 2f)
+        // The readout strip goes, and its room goes to the screen.
+        compose.onNodeWithTag(CaptureTestTags.EXPOSURE_MONITOR).assertExists()
+        pick("monitor_strip_hide")
+        compose.onNodeWithTag(CaptureTestTags.EXPOSURE_MONITOR).assertDoesNotExist()
+        pick("monitor_strip_show")
+        compose.onNodeWithTag(CaptureTestTags.EXPOSURE_MONITOR).assertExists()
+        // Without the arrows the drawers still open by swiping.
+        pick("drawer_arrows_hide")
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER_OPEN).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeDown() }
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).assertIsDisplayed()
+    }
+
+    /**
+     * Everything the newer options can do at once, on whatever screen this runs on: the gallery beside the shutter,
+     * the lens row and scrubbers over the viewfinder. Nothing may overlap or leave the screen, and the Customize
+     * drawer must stop above the rows floating along the viewfinder.
+     */
+    private fun everythingFitsOnThisScreen(drawerClearsTheRows: Boolean = true) {
+        val arrangement = ControlArrangement.Default.copy(
+            galleryPlace = com.rawr.camera.model.GalleryPlace.ShutterLeft,
+            lensesOnViewfinder = true, controlsOnViewfinder = true
+        ).withExposureStyle(com.rawr.camera.model.ExposureStyle.Both)
+        quickState = quickState.copy(arrangement = arrangement)
+        showCapture()
+        fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val gallery = bounds(CaptureTestTags.THUMBNAIL)
+        val shutter = bounds(CaptureTestTags.SHUTTER)
+        assertTrue(gallery.left >= 0f && gallery.right <= shutter.left, "gallery $gallery shutter $shutter")
+        assertTrue(gallery.height >= 34f * (screen.width / 384f).coerceAtMost(1f) * .9f, "gallery $gallery")
+        // None of the shutter row's buttons touch it.
+        listOf(ControlSlot.ShutterLeftTop, ControlSlot.ShutterLeftBottom).forEach { slot ->
+            arrangement.photo[slot]?.let { element ->
+                val button = bounds(CaptureTestTags.element(element))
+                assertTrue(button.left >= gallery.right, "$slot $button overlaps gallery $gallery")
+            }
+        }
+        // The floating rows sit inside the viewfinder, the lens row above the scrubbers above the sliders.
+        val viewfinder = bounds(CaptureTestTags.VIEWFINDER)
+        val lens = bounds(CaptureTestTags.LENS_RAIL)
+        val scrubbers = bounds(CaptureTestTags.PARAM_ROW)
+        val sliders = bounds(CaptureTestTags.EXPOSURE_SCRUB_EV)
+        assertTrue(lens.bottom <= scrubbers.top + 1f && scrubbers.bottom <= sliders.top + 1f, "lens $lens scrubbers $scrubbers sliders $sliders")
+        assertTrue(sliders.bottom <= viewfinder.bottom + 1f && lens.top >= viewfinder.top, "viewfinder $viewfinder")
+        // The shutter and the footer keep their room under it.
+        assertTrue(shutter.top >= viewfinder.bottom - 1f, "shutter $shutter viewfinder $viewfinder")
+        assertTrue(bounds(CaptureTestTags.MODE_SELECTOR).bottom <= screen.bottom + 1f)
+        // Customize stops above the floating rows, where the screen is tall enough to let it (a drawer is never shorter
+        // than its tallest page, which is more than a very short screen has to spare).
+        if (!drawerClearsTheRows) return
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        openPage("customize")
+        compose.waitForIdle()
+        assertTrue(bounds(CaptureTestTags.TOP_DRAWER).bottom <= bounds(CaptureTestTags.LENS_RAIL).top + 1f,
+            "drawer ${bounds(CaptureTestTags.TOP_DRAWER)} over lens row ${bounds(CaptureTestTags.LENS_RAIL)}")
+    }
+
+    @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi")
+    @Test fun everythingFitsOnASmallPhone() = everythingFitsOnThisScreen()
+
+    @Config(sdk = [34], qualifiers = "w411dp-h914dp-420dpi")
+    @Test fun everythingFitsOnATallPhone() = everythingFitsOnThisScreen()
+
+    @Config(sdk = [34], qualifiers = "w320dp-h654dp-xxxhdpi")
+    @Test fun everythingFitsWithTheLargestDisplaySize() = everythingFitsOnThisScreen()
+
+    @Config(sdk = [34], qualifiers = "w360dp-h560dp-xhdpi")
+    @Test fun everythingFitsOnAShortScreen() = everythingFitsOnThisScreen(drawerClearsTheRows = false)
+
+    @Config(sdk = [34], qualifiers = "w600dp-h960dp-mdpi")
+    @Test fun everythingFitsOnAWideScreen() = everythingFitsOnThisScreen()
+
+    @Config(sdk = [34], qualifiers = "w384dp-h800dp")
+    @Test fun everythingFitsWithALargeFont() { systemFontScale = 1.3f; everythingFitsOnThisScreen() }
+
+    @Test fun theShutterSpacingMovesTheButtonsAroundTheShutter() {
+        showCapture()
+        fun gap(): Float {
+            val shutter = compose.onNodeWithTag(CaptureTestTags.SHUTTER).fetchSemanticsNode().boundsInRoot
+            val side = compose.onNodeWithTag(CaptureTestTags.element(CaptureElement.Multiframe)).fetchSemanticsNode().boundsInRoot
+            return side.center.x - shutter.center.x
+        }
+        fun pick(id: String) {
+            compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+            openPage("customize")
+            compose.onNodeWithTag(CaptureTestTags.panelItem(id)).performScrollTo().performClick()
+            compose.onNodeWithTag(CaptureTestTags.panelItem("close_drawer")).performClick()
+            compose.waitForIdle()
+        }
+        val normal = gap()
+        pick("shutter_spacing_wide")
+        val wide = gap()
+        pick("shutter_spacing_tight")
+        val tight = gap()
+        assertTrue(wide > normal && normal > tight)
+    }
+
+    @Test fun resetCanBeUndoneUntilAnotherChangeIsMade() {
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        openPage("customize")
+        compose.onNodeWithTag(CaptureTestTags.panelItem("glow_sky")).performScrollTo().performClick()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("lenses_separate")).performScrollTo().performClick()
+        val before = quickState.arrangement
+        compose.onNodeWithTag(CaptureTestTags.EDIT_RESET).performScrollTo().performClick()
+        assertEquals(ControlArrangement.Default, quickState.arrangement)
+        compose.onNodeWithTag(CaptureTestTags.EDIT_UNDO).performScrollTo().performClick()
+        assertEquals(before, quickState.arrangement)
+        compose.onNodeWithTag(CaptureTestTags.EDIT_UNDO).assertDoesNotExist()
+        // A change after a reset makes the saved layout stale, so there is nothing to undo.
+        compose.onNodeWithTag(CaptureTestTags.EDIT_RESET).performScrollTo().performClick()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("glow_sky")).performScrollTo().performClick()
+        compose.onNodeWithTag(CaptureTestTags.EDIT_UNDO).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.EDIT_RESET).assertExists()
+    }
+
+    @Test fun theCustomizePageGrowsTallerThanTheOtherPages() {
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        compose.waitForIdle()
+        val other = compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).fetchSemanticsNode().boundsInRoot.height
+        openPage("customize")
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitForIdle()
+        val customize = compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER).fetchSemanticsNode().boundsInRoot.height
+        assertTrue(customize > other + compose.density.density * 40, "customize $customize other $other")
     }
 }

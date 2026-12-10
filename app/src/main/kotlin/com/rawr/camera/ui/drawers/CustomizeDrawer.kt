@@ -2,6 +2,7 @@ package com.rawr.camera.ui.drawers
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,8 +12,13 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.rawr.camera.model.CaptureElement
 import com.rawr.camera.model.CaptureMode
@@ -20,7 +26,11 @@ import com.rawr.camera.model.ControlArrangement
 import com.rawr.camera.model.ControlSlot
 import com.rawr.camera.model.DrawerEdge
 import com.rawr.camera.model.DrawerPage
+import com.rawr.camera.model.ExposureStyle
+import com.rawr.camera.model.ShutterSpacing
+import com.rawr.camera.model.GalleryPlace
 import com.rawr.camera.model.GlowColor
+import com.rawr.camera.model.GlowStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -38,86 +48,111 @@ import com.rawr.camera.ui.LabelColor
 import com.rawr.camera.ui.MutedLabelColor
 
 /**
- * The customize drawer: comes down from the top like the quick controls while the slots below are being
- * rearranged. With a slot picked it lists what can go there; otherwise it lets each drawer page move between
- * the drawers. Closing it (X or a swipe up) finishes rearranging.
+ * The content of the Customize page: with a slot picked it lists what can go there; otherwise it holds the screen
+ * options and lets each drawer page move between the drawers. Every change applies at once.
  */
 @Composable
-internal fun CustomizeDrawer(
+internal fun CustomizeContent(
     mode: CaptureMode,
     arrangement: ControlArrangement,
     selectedSlot: ControlSlot?,
     onChange: (ControlArrangement) -> Unit,
-    onDeselect: () -> Unit,
-    onDone: () -> Unit,
-    modifier: Modifier
+    onDeselect: () -> Unit
 ) {
-    val changed = arrangement != ControlArrangement.Default
-    PanelShell(
-        title = "Customize",
-        tag = CaptureTestTags.EDIT_PANEL,
-        onClose = onDone,
-        modifier = modifier,
-        edge = DrawerEdge.Top,
-        closeTag = CaptureTestTags.EDIT_DONE,
-        titleContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CaptureText("Customize · ${mode.name}", LabelColor, size = 15, emphasized = true,
-                    modifier = Modifier.padding(start = 8.dp, end = 4.dp))
-                CaptureButton(
-                    tag = CaptureTestTags.EDIT_RESET,
-                    description = "Reset every slot and drawer to the default",
-                    enabled = changed,
-                    modifier = Modifier.height(48.dp),
-                    onClick = { onChange(ControlArrangement.Default) }
-                ) {
-                    CaptureText("Reset", if (changed) MutedLabelColor else MutedLabelColor.copy(alpha = .4f),
-                        modifier = Modifier.padding(horizontal = 8.dp))
-                }
-            }
-        }
-    ) {
-        Column(
-            Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(remember(selectedSlot) { ScrollState(0) }),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            if (selectedSlot == null) DrawerChoices(mode, arrangement, onChange)
-            else SlotChoices(mode, arrangement, selectedSlot, onChange, onDeselect)
-        }
-    }
+    if (selectedSlot == null) DrawerChoices(mode, arrangement, onChange)
+    else SlotChoices(mode, arrangement, selectedSlot, onChange, onDeselect)
 }
 
 @Composable
 private fun DrawerChoices(mode: CaptureMode, arrangement: ControlArrangement, onChange: (ControlArrangement) -> Unit) {
-    CaptureText(
-        "Tap a slot below to choose what goes there. ${mode.name} and the other mode each keep their own.",
-        MutedLabelColor, size = 11, maxLines = 3, modifier = Modifier.padding(horizontal = 2.dp)
-    )
+    val changed = arrangement != ControlArrangement.Default
+    // What the layout was before Reset, so it can be brought back; any later change makes it stale.
+    var undo by remember { mutableStateOf<ControlArrangement?>(null) }
+    LaunchedEffect(arrangement) { if (arrangement != ControlArrangement.Default) undo = null }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SectionLabel("Layout") }
+        val restore = undo
+        if (restore != null) {
+            CaptureButton(
+                tag = CaptureTestTags.EDIT_UNDO,
+                description = "Undo the reset and bring back the layout you had",
+                modifier = Modifier.height(40.dp),
+                onClick = { undo = null; onChange(restore) }
+            ) { CaptureText("Undo reset", LabelColor, modifier = Modifier.padding(horizontal = 10.dp)) }
+        } else {
+            CaptureButton(
+                tag = CaptureTestTags.EDIT_RESET,
+                description = "Reset every slot and drawer to the default",
+                enabled = changed,
+                modifier = Modifier.height(40.dp),
+                onClick = { undo = arrangement; onChange(ControlArrangement.Default) }
+            ) {
+                CaptureText("Reset", if (changed) LabelColor else MutedLabelColor.copy(alpha = .6f),
+                    modifier = Modifier.padding(horizontal = 10.dp))
+            }
+        }
+    }
+    Card {
+        SegmentedRow("minimal", "Minimal controls", listOf("Off", "On"), if (arrangement.minimal) 1 else 0, enabled = true, contained = true) {
+            onChange(arrangement.copy(minimal = it == 1))
+        }
+        Hairline()
+        // Minimal strips the shooting controls, so the choices rest while it is on.
+        val exposureStyles = ExposureStyle.entries
+        SegmentedRow("exposure_style", "Shooting controls", exposureStyles.map { it.label }, arrangement.exposureStyle.ordinal,
+            enabled = !arrangement.minimal, contained = true) { onChange(arrangement.withExposureStyle(exposureStyles[it])) }
+        Hairline()
+        SegmentedRow("lenses", "Lenses", listOf("Grouped", "Separate"), if (arrangement.groupLenses) 0 else 1, enabled = true, contained = true) {
+            onChange(arrangement.copy(groupLenses = it == 0))
+        }
+        Hairline()
+        SegmentedRow("shutter_spacing", "Shutter spacing", ShutterSpacing.entries.map { it.label }, arrangement.shutterSpacing.ordinal,
+            enabled = true, contained = true) { onChange(arrangement.copy(shutterSpacing = ShutterSpacing.entries[it])) }
+        Hairline()
+        val places = GalleryPlace.entries
+        SegmentedRow("gallery_place", "Gallery", places.map { it.label }, arrangement.galleryPlace.ordinal, enabled = true, contained = true,
+            optionDescriptions = listOf("Gallery in the footer", "Gallery left of the shutter", "Gallery right of the shutter")) {
+            onChange(arrangement.copy(galleryPlace = places[it]))
+        }
+        Hairline()
+        SegmentedRow("drawer_arrows", "Drawer arrows", listOf("Show", "Hide"), if (arrangement.drawerArrows) 0 else 1, enabled = true, contained = true,
+            optionDescriptions = listOf("Show the drawer arrows", "Hide the drawer arrows; swipe to open the drawers")) {
+            onChange(arrangement.copy(drawerArrows = it == 0))
+        }
+        Hairline()
+        SegmentedRow("monitor_strip", "Monitor strip", listOf("Show", "Hide"), if (arrangement.monitorStrip) 0 else 1, enabled = true, contained = true,
+            optionDescriptions = listOf("Show the readout strip", "Hide the readout strip")) {
+            onChange(arrangement.copy(monitorStrip = it == 0))
+        }
+    }
+    SectionLabel("Appearance")
+    Card {
+        SegmentedRow("glow_style", "Glow", GlowStyle.entries.map { it.label }, arrangement.glowStyle.ordinal, enabled = true, contained = true) {
+            onChange(arrangement.copy(glowStyle = GlowStyle.entries[it]))
+        }
+        Hairline()
+        GlowColorRow(arrangement.glow) { onChange(arrangement.copy(glow = it)) }
+    }
     SectionLabel("Drawers")
     val edges = listOf(DrawerEdge.Top, DrawerEdge.Bottom, null)
-    DrawerPage.entries.forEach { page ->
-        SegmentedRow("drawer_${page.id}", page.label, listOf("Top", "Bottom", "Off"), edges.indexOf(arrangement.drawerOf(page)),
-            enabled = true) { picked -> onChange(arrangement.movePage(page, edges[picked])) }
+    Card {
+        DrawerPage.movable.forEachIndexed { index, page ->
+            if (index > 0) Hairline()
+            SegmentedRow("drawer_${page.id}", page.label, listOf("Top", "Bottom", "Off"), edges.indexOf(arrangement.drawerOf(page)),
+                enabled = true, contained = true) { picked -> onChange(arrangement.movePage(page, edges[picked])) }
+        }
     }
-    SectionLabel("Screen")
-    SegmentedRow("minimal", "Minimal controls", listOf("Off", "On"), if (arrangement.minimal) 1 else 0, enabled = true) {
-        onChange(arrangement.copy(minimal = it == 1))
-    }
-    SegmentedRow("lenses", "Lenses", listOf("Grouped", "Separate"), if (arrangement.groupLenses) 0 else 1, enabled = true) {
-        onChange(arrangement.copy(groupLenses = it == 0))
-    }
-    SegmentedRow("viewfinder_controls", "Viewfinder controls", listOf("Off", "On"), if (arrangement.viewfinderControls) 1 else 0,
-        enabled = true) { onChange(arrangement.copy(viewfinderControls = it == 1)) }
-    SegmentedRow("sliders", "Sliders", listOf("Off", "On"), if (arrangement.sliders) 1 else 0, enabled = true) {
-        onChange(arrangement.copy(sliders = it == 1))
-    }
-    CaptureText(
-        "Minimal keeps the lenses, shutter and gallery; turn it off from Tools, or hold beside the shutter to come back " +
-            "here. Separate gives every lens variant its own button. Viewfinder controls are the scrubs along the bottom " +
-            "of the viewfinder; sliders are the rulers under the lenses.",
-        MutedLabelColor, size = 10, maxLines = 5, modifier = Modifier.padding(horizontal = 2.dp)
-    )
-    GlowColorRow(arrangement.glow) { onChange(arrangement.copy(glow = it)) }
+}
+
+/** One tile holding a section's rows, split by hairlines. */
+@Composable
+private fun Card(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().background(TileColor, TileShape), content = content)
+}
+
+@Composable
+private fun Hairline() {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(1.dp).background(Color.White.copy(alpha = .06f)))
 }
 
 @Composable
@@ -129,7 +164,7 @@ private fun SectionLabel(text: String) {
 @Composable
 private fun GlowColorRow(selected: GlowColor, onSelect: (GlowColor) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(TileColor, TileShape).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         CaptureText("Accent", LabelColor, modifier = Modifier.width(96.dp), maxLines = 2, emphasized = true)
@@ -168,7 +203,7 @@ private fun SlotChoices(
 ) {
     val current = arrangement.element(mode, slot)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        CaptureText(slot.label, LabelColor, emphasized = true, modifier = Modifier.padding(start = 2.dp).weight(1f))
+        Box(Modifier.weight(1f).padding(start = 2.dp)) { CaptureText(slot.label, LabelColor, emphasized = true) }
         CaptureButton(
             tag = CaptureTestTags.panelItem("edit_back"),
             description = "Back to the drawers",

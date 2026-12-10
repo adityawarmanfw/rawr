@@ -87,6 +87,12 @@ internal class ElementContext(
 ) {
     val mutedLabel: Color get() = if (overPreview) PreviewLabelMuted else MutedLabelColor
 
+    /** The same context for something laid over the image: labels get their shadow and lighter tint. */
+    fun overImage(): ElementContext = if (overPreview) this else ElementContext(
+        state, dispatch, quick, onQuickEvent, videoLocked, true, showViewfinderControls, onToggleViewfinderControls,
+        onSelectRulers, onOpenWhiteBalance, onOpenMonitoring, onOpenMultiframeSettings, onOpenFilmSimSettings, onOpenDrawer
+    )
+
     /** Hold on an element whose details live on a drawer page opens that page, wherever the user put it. */
     fun openPage(page: DrawerPage): (() -> Unit)? =
         quick.arrangement.drawerOf(page)?.let { edge -> { onOpenDrawer(edge, page) } }

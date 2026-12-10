@@ -3,6 +3,7 @@ package com.rawr.camera.ui
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -10,6 +11,8 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -49,18 +52,32 @@ import com.rawr.camera.model.ControlSlot
 import com.rawr.camera.model.DrawerEdge
 import com.rawr.camera.model.DrawerPage
 import com.rawr.camera.ui.controls.ControlTray
+import com.rawr.camera.ui.controls.ExposureSliders
+import com.rawr.camera.ui.controls.effectiveRulers
 import com.rawr.camera.ui.controls.ElementContext
 import com.rawr.camera.ui.controls.SlotEditing
+import com.rawr.camera.ui.controls.TrayDrag
+import com.rawr.camera.ui.controls.CameraRowHeight
+import com.rawr.camera.ui.controls.CameraRowContent
+import com.rawr.camera.ui.controls.DragGrip
+import com.rawr.camera.ui.controls.floatingRow
+import com.rawr.camera.model.TrayRow
+import com.rawr.camera.model.ControlArrangement
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.border
 import com.rawr.camera.ui.drawers.CaptureDrawer
-import com.rawr.camera.ui.drawers.CustomizeDrawer
 import com.rawr.camera.ui.drawers.DrawerContext
 import com.rawr.camera.ui.drawers.LookPageHeight
-import com.rawr.camera.ui.controls.ControlTrayHeight
+import com.rawr.camera.ui.controls.controlTrayHeight
+import com.rawr.camera.ui.controls.DrawerBaseHeight
 import com.rawr.camera.ui.controls.RulerPanel
 import com.rawr.camera.ui.controls.VideoControlState
 import com.rawr.camera.ui.controls.VideoRecordTimer
 import com.rawr.camera.ui.viewfinder.CaptureViewfinder
 import com.rawr.camera.ui.viewfinder.VideoTimingMonitor
+
+/** What the Customize drawer leaves clear at the bottom of the viewfinder: the drop zone (72dp) and its margins. */
+private val DropZoneReserve = 96.dp
 
 /**
  * Single physical capture hierarchy for every device posture. The Activity remains
@@ -108,14 +125,17 @@ internal fun PhysicalCaptureLayout(
     var comparingLook by remember { mutableStateOf(false) }
     var drawerHeightPx by remember { mutableIntStateOf(0) }
     var pullDistance by remember { mutableStateOf<Float?>(null) }
-    var editing by rememberSaveable { mutableStateOf(false) }
     var editSlotId by rememberSaveable { mutableStateOf<String?>(null) }
     val topOpen = openEdge == DrawerEdge.Top
+    // Customizing is being on the top drawer's Customize page: the controls below stay in view, tappable, and show
+    // each change as it is made.
+    val editing = topOpen && topPageId == DrawerPage.Customize.id && !videoLocked
     val bottomOpen = openEdge == DrawerEdge.Bottom
     val panelVisible = openEdge != null
 
     fun closeDrawers() {
         openEdge = null
+        editSlotId = null
         lensPickerOpen = false
         pullDistance = null
     }
@@ -137,27 +157,21 @@ internal fun PhysicalCaptureLayout(
 
     fun startEditing() {
         if (videoLocked) return
-        closeDrawers()
-        dispatch(CloseTopBarPanels)
-        dispatch(CloseFocusSelector)
         editSlotId = null
-        editing = true
+        openDrawer(DrawerEdge.Top, DrawerPage.Customize)
     }
 
     LaunchedEffect(videoLocked) {
-        if (videoLocked) {
-            lensPickerOpen = false
-            editing = false
-        }
+        if (videoLocked) lensPickerOpen = false
     }
     // A drawer whose last page was moved away closes.
     LaunchedEffect(arrangement, videoLocked) {
         val edge = openEdge ?: return@LaunchedEffect
-        val pages = arrangement.pages(edge)
+        // What the drawer can show: the top one has no Customize page while recording.
+        val pages = arrangement.pages(edge).filter { edge != DrawerEdge.Top || !videoLocked || it != DrawerPage.Customize }
         if (pages.isEmpty()) closeDrawers()
     }
-    BackHandler(panelVisible || editing || lensPickerOpen || state.monitorPanelOpen || state.whiteBalancePanelOpen) {
-        if (editing) editing = false
+    BackHandler(panelVisible || lensPickerOpen || state.monitorPanelOpen || state.whiteBalancePanelOpen) {
         closeDrawers()
         dispatch(CloseTopBarPanels)
     }
@@ -180,10 +194,11 @@ internal fun PhysicalCaptureLayout(
         onOpenMonitoring = { openViewfinderPanel(whiteBalance = false) },
         onOpenSettings = { closeDrawers(); onOpenSettings() },
         onOpenRenderer = { closeDrawers(); onOpenRenderer() },
-        onCustomize = { startEditing() },
+        editSlot = editSlotId?.let(ControlSlot::fromId),
+        onEditSlot = { editSlotId = it?.id },
         onClose = { closeDrawers() }
     )
-    val canOpenTop = drawers.usable(arrangement.topDrawer)
+    val canOpenTop = drawers.usable(arrangement.pages(DrawerEdge.Top))
     val canOpenBottom = drawers.usable(arrangement.bottomDrawer)
     val elements = ElementContext(
         state = state,
@@ -208,43 +223,106 @@ internal fun PhysicalCaptureLayout(
         }
     )
 
+    val rowDrag = remember { TrayDrag() }
+    val slotEditing = if (editing && !minimal) SlotEditing(editSlotId?.let(ControlSlot::fromId)) { editSlotId = it.id } else null
+    val onArrangement: (ControlArrangement) -> Unit = { onQuickEvent(CaptureQuickEvent.SetArrangement(it)) }
     val drag = pullDistance
-    val targetShift = when {
-        drag != null -> drag.roundToInt().coerceIn(0, drawerHeightPx)
-        topOpen -> drawerHeightPx
-        else -> 0
+    // How far open the drawer is, 0..1: it slides in and out over 220 ms, follows the finger while pulled, and its
+    // edge is always that fraction of its own height. So when the drawer's height changes while open (the Customize page
+    // is taller than the others and grows or shrinks with the swipe) the edge follows it at once instead of trailing
+    // behind and bouncing.
+    val openFraction = remember { Animatable(0f) }
+    LaunchedEffect(drag, topOpen) {
+        if (drag != null) {
+            if (drawerHeightPx > 0) openFraction.snapTo((drag / drawerHeightPx).coerceIn(0f, 1f))
+        } else openFraction.animateTo(if (topOpen) 1f else 0f, tween(220))
     }
-    val drawerShift by animateIntAsState(targetShift, if (drag == null) tween(220) else snap(), label = "top drawer")
+    val drawerShift = if (drag != null) drag.roundToInt().coerceIn(0, drawerHeightPx) else (openFraction.value * drawerHeightPx).roundToInt()
+    // The Customize page overlays the screen instead of pushing it down, so the controls it edits stay where they are:
+    // the screen's push eases off as the drawer swipes over to that page, and back as it swipes away.
+    val customizeProgress = remember { mutableFloatStateOf(0f) }
+    val bodyShift = (drawerShift * (1f - customizeProgress.floatValue)).roundToInt()
 
     BoxWithConstraints(modifier) {
-        val viewfinderMaxHeight = (maxHeight - CaptureDimens.TopBarHeight - CaptureDimens.MonitorHeight -
-            ControlTrayHeight).coerceAtLeast(1.dp)
+        val monitorHeight = if (arrangement.monitorStrip) CaptureDimens.MonitorHeight else 0.dp
+        val viewfinderMaxHeight = (maxHeight - CaptureDimens.TopBarHeight - monitorHeight -
+            controlTrayHeight(arrangement)).coerceAtLeast(1.dp)
         val viewfinderWidth = minOf(maxWidth, viewfinderMaxHeight * .75f)
         val photoFrame = DpSize(viewfinderWidth, viewfinderWidth * 4f / 3f)
         // A little taller than the bottom drawer; longer pages scroll inside it.
-        val maxDrawerHeight = (maxHeight - CaptureDimens.TopBarHeight - 100.dp).coerceIn(140.dp, ControlTrayHeight + 100.dp)
+        val maxDrawerHeight = (maxHeight - CaptureDimens.TopBarHeight - 100.dp).coerceIn(140.dp, DrawerBaseHeight + 100.dp)
+        // The Customize page may reach down the viewfinder, but never over the rows floating along its bottom (the
+        // scrubbers, the sliders, the lens row): it stops a little above the tallest stack of them, so each change shows.
+        val floating = CaptureDimens.ViewfinderBottomPadding + 12.dp +
+            (if (arrangement.scrubbersOnViewfinder) CaptureDimens.ParamRowHeight else 0.dp) +
+            (if (arrangement.slidersOnViewfinder) CaptureDimens.ExposureControlHeight else 0.dp) +
+            (if (arrangement.lensesOnViewfinder) CameraRowHeight else 0.dp)
+        // The drop zone shows there while customizing, so the viewfinder visibly takes rows.
+        val keepClear = maxOf(floating, DropZoneReserve)
+        val customizeExtra by animateDpAsState(
+            (photoFrame.height - keepClear - maxDrawerHeight).coerceIn(0.dp, 200.dp), tween(220), label = "customize height"
+        )
 
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             // Minimal keeps the bar's height so the viewfinder never moves.
-            if (minimal && !editing) Spacer(Modifier.fillMaxWidth().height(CaptureDimens.TopBarHeight))
+            if (minimal) Spacer(Modifier.fillMaxWidth().height(CaptureDimens.TopBarHeight))
             else CaptureTopBar(
                 state, dispatch, onOpenSettings, videoLocked = videoLocked,
                 onOpenMonitoring = { openViewfinderPanel(whiteBalance = false) },
                 controlsEnabled = !panelVisible && !editing
             )
             Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().background(Color.Black)) {
-                val contentPosition = Modifier.offset { IntOffset(0, drawerShift) }
-                val bodySemantics = if (panelVisible) Modifier.semantics { hideFromAccessibility() } else Modifier
+                val contentPosition = Modifier.offset { IntOffset(0, bodyShift) }
+                val bodySemantics = if (panelVisible && !editing) Modifier.semantics { hideFromAccessibility() } else Modifier
                 Box(Modifier.fillMaxSize().then(contentPosition).then(bodySemantics)) {
                     CaptureViewfinder(
                         state = state,
                         dispatch = dispatch,
                         preview = preview,
+                        // A row brought down from the viewfinder passes over the tray on its way.
                         modifier = Modifier.viewfinderFrame(videoBleed, viewfinderWidth)
-                            .align(Alignment.TopCenter),
+                            .align(Alignment.TopCenter)
+                            .then(if (rowDrag.fromViewfinder) Modifier.zIndex(5f) else Modifier),
                         slotFrame = photoFrame,
                         quick = quick,
-                        showControls = arrangement.viewfinderControls && !editing && !minimal,
+                        showControls = arrangement.scrubbersOnViewfinder,
+                        controlsInTray = arrangement.scrubbersInTray,
+                        sliders = if (arrangement.slidersOnViewfinder) {
+                            {
+                                Box(Modifier.floatingRow(TrayRow.Controls, rowDrag, slotEditing != null, arrangement, onArrangement)) {
+                                    ExposureSliders(
+                                        state, dispatch, effectiveRulers(state, rulers), onSelectRulers = { rulers = it }
+                                    )
+                                    if (slotEditing != null) DragGrip(Modifier.align(Alignment.TopCenter).offset(y = (-9).dp))
+                                }
+                            }
+                        } else null,
+                        lenses = if (arrangement.lensesOnViewfinder) {
+                            {
+                                Box(Modifier.floatingRow(TrayRow.Lenses, rowDrag, slotEditing != null, arrangement, onArrangement)) {
+                                    CameraRowContent(
+                                        elements.overImage(), slotEditing, lensGroups, quick.lensVariants, lensPickerOpen,
+                                        onOpenLensPicker = {
+                                            dispatch(CloseTopBarPanels)
+                                            dispatch(CloseFocusSelector)
+                                            lensPickerOpen = true
+                                        },
+                                        onCloseLensPicker = { lensPickerOpen = false },
+                                        onPickLensVariant = { lens ->
+                                            onQuickEvent(CaptureQuickEvent.PreferLensVariant(lens))
+                                            if (lens != state.selectedLensId) dispatch(SelectLens(lens))
+                                            lensPickerOpen = false
+                                        },
+                                        onOpenLensSettings = onOpenLensSettings
+                                    )
+                                    if (slotEditing != null) DragGrip(Modifier.align(Alignment.TopCenter).offset(y = (-9).dp))
+                                }
+                            }
+                        } else null,
+                        lensesFirst = arrangement.trayOrder.indexOf(TrayRow.Lenses) < arrangement.trayOrder.indexOf(TrayRow.Controls),
+                        grips = slotEditing != null && arrangement.controlsOnViewfinder,
+                        // With the sliders in the tray the scrubbers stay over the viewfinder, so there is nowhere to drag them.
+                        scrubbersModifier = Modifier.floatingRow(TrayRow.Controls, rowDrag, slotEditing != null && arrangement.controlsOnViewfinder, arrangement, onArrangement),
                         onParamScrub = { rulers = it },
                         onPullProgress = if (canOpenTop && !editing) ({ pullDistance = it }) else null,
                         onPullDown = if (!panelVisible && !editing && canOpenTop) {
@@ -262,6 +340,13 @@ internal fun PhysicalCaptureLayout(
                             modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
                             showDropCount = false
                         )
+                    }
+                    // While a row from the tray is carried up, the bottom of the viewfinder shows where it can be dropped.
+                    val carrying = rowDrag.row != null && !rowDrag.fromViewfinder
+                    if (carrying || (slotEditing != null && arrangement.viewfinderRows.isEmpty())) {
+                        Box(Modifier.align(Alignment.TopCenter).size(photoFrame)) {
+                            ViewfinderDropZone(carrying, rowDrag.overViewfinder, Modifier.align(Alignment.BottomCenter))
+                        }
                     }
                     // Anchor to the same photo frame in all modes. Standard Video extends behind the tray.
                     Column(Modifier.fillMaxSize()) {
@@ -289,29 +374,14 @@ internal fun PhysicalCaptureLayout(
                                 if (lens != state.selectedLensId) dispatch(SelectLens(lens))
                                 lensPickerOpen = false
                             },
-                            editing = if (editing) SlotEditing(editSlotId?.let(ControlSlot::fromId)) { editSlotId = it.id } else null,
+                            editing = slotEditing,
+                            drag = rowDrag,
                             onStartEditing = { startEditing() },
                             modifier = Modifier.fillMaxWidth().weight(1f)
                         )
                     }
                 }
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = editing,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    enter = slideInVertically(tween(220)) { -it },
-                    exit = slideOutVertically(tween(220)) { -it }
-                ) {
-                    CustomizeDrawer(
-                        mode = state.captureMode,
-                        arrangement = arrangement,
-                        selectedSlot = editSlotId?.let(ControlSlot::fromId),
-                        onChange = { onQuickEvent(CaptureQuickEvent.SetArrangement(it)) },
-                        onDeselect = { editSlotId = null },
-                        onDone = { editing = false },
-                        modifier = Modifier.fillMaxWidth().heightIn(max = minOf(maxDrawerHeight, photoFrame.height))
-                    )
-                }
-                if (topOpen || drawerShift > 0) {
+                if ((topOpen && !editing) || bodyShift > 0) {
                     Box(
                         Modifier.matchParentSize().background(Color.Black.copy(alpha = .28f))
                             .then(if (topOpen) Modifier.verticalSwipe(false) { closeDrawers() } else Modifier)
@@ -348,35 +418,42 @@ internal fun PhysicalCaptureLayout(
                         enter = slideInVertically(tween(220)) { it },
                         exit = slideOutVertically(tween(220)) { it }
                     ) {
+                        UserFontScale {
+                            CaptureDrawer(
+                                edge = DrawerEdge.Bottom,
+                                pages = arrangement.bottomDrawer,
+                                context = drawers,
+                                initialPage = bottomPageId?.let(DrawerPage::fromId),
+                                onPageChange = { bottomPageId = it.id },
+                                modifier = Modifier.fillMaxWidth().height(LookPageHeight)
+                            )
+                        }
+                    }
+                }
+                if (topOpen || drag != null || drawerShift > 0) {
+                    UserFontScale {
                         CaptureDrawer(
-                            edge = DrawerEdge.Bottom,
-                            pages = arrangement.bottomDrawer,
+                            edge = DrawerEdge.Top,
+                            pages = arrangement.pages(DrawerEdge.Top).filter { !videoLocked || it != DrawerPage.Customize },
                             context = drawers,
-                            initialPage = bottomPageId?.let(DrawerPage::fromId),
-                            onPageChange = { bottomPageId = it.id },
-                            modifier = Modifier.fillMaxWidth().height(LookPageHeight)
+                            initialPage = topPageId?.let(DrawerPage::fromId),
+                            onPageChange = { topPageId = it.id },
+                            customizeExtra = customizeExtra,
+                            maxHeight = maxDrawerHeight,
+                            customizeProgress = customizeProgress,
+                            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                                .onSizeChanged { drawerHeightPx = it.height }
+                                .offset { IntOffset(0, drawerShift - drawerHeightPx) }
                         )
                     }
                 }
-                if ((topOpen || drag != null || drawerShift > 0) && arrangement.topDrawer.isNotEmpty()) {
-                    CaptureDrawer(
-                        edge = DrawerEdge.Top,
-                        pages = arrangement.topDrawer,
-                        context = drawers,
-                        initialPage = topPageId?.let(DrawerPage::fromId),
-                        onPageChange = { topPageId = it.id },
-                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().heightIn(max = maxDrawerHeight)
-                            .onSizeChanged { drawerHeightPx = it.height }
-                            .offset { IntOffset(0, drawerShift - drawerHeightPx) }
-                    )
-                }
             }
-            Box(
+            if (arrangement.monitorStrip) Box(
                 Modifier.fillMaxWidth().height(CaptureDimens.MonitorHeight)
                     .background(Color.Black)
             ) {
                 if (isVideo && videoControls.recording) VideoTimingMonitor(videoControls, showAudioMeter = false)
-                else if (!minimal || editing) monitor()
+                else if (!minimal) monitor()
             }
         }
     }
@@ -399,4 +476,18 @@ private fun Modifier.viewfinderFrame(videoBleed: Boolean, photoWidth: Dp): Modif
         .aspectRatio(9f / 16f)
 } else {
     this.width(photoWidth).aspectRatio(3f / 4f)
+}
+
+/** Where a tray row dropped to float over the viewfinder lands: an outline along the bottom, filled when the row is over it. */
+@Composable
+private fun ViewfinderDropZone(carrying: Boolean, active: Boolean, modifier: Modifier) {
+    val accent = CaptureColors.Accent
+    Box(
+        modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).height(72.dp)
+            .background(accent.copy(alpha = if (active) .28f else if (carrying) .10f else .05f), RoundedCornerShape(12.dp))
+            .border(1.5.dp, accent.copy(alpha = if (active) .9f else if (carrying) .45f else .22f), RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        CaptureText(if (carrying) "Drop to float over the viewfinder" else "Drag a row up here to float it", if (active) LabelColor else MutedLabelColor, overPreview = true)
+    }
 }

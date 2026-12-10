@@ -29,6 +29,7 @@ import com.rawr.camera.ui.CapturePreview
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.LocalCaptureHaptics
 import com.rawr.camera.ui.controls.RulerPanel
+import com.rawr.camera.ui.controls.DragGrip
 import com.rawr.camera.ui.drawers.MonitoringPalette
 import com.rawr.camera.ui.drawers.WhiteBalancePalette
 import com.rawr.camera.ui.verticalSwipes
@@ -47,6 +48,17 @@ internal fun CaptureViewfinder(
     slotFrame: DpSize? = null,
     quick: ViewfinderQuickState = ViewfinderQuickState(),
     showControls: Boolean = true,
+    /** The parameter buttons are in the tray: the preview shows none, but taps on it still close the focus selector. */
+    controlsInTray: Boolean = false,
+    /** The exposure sliders, when they lie over the bottom of the viewfinder (under the scrubbers, if those show). */
+    sliders: (@Composable () -> Unit)? = null,
+    /** The lens row, when it lies over the bottom of the viewfinder; [lensesFirst] puts it above the controls. */
+    lenses: (@Composable () -> Unit)? = null,
+    lensesFirst: Boolean = true,
+    /** Applied to the scrubbers, so a row dragged from here can be told apart from the image under it. */
+    scrubbersModifier: Modifier = Modifier,
+    /** Show the drag grip on the scrubbers (while customizing). */
+    grips: Boolean = false,
     onParamScrub: ((RulerPanel) -> Unit)? = null,
     onPullProgress: ((Float?) -> Unit)? = null,
     onPullDown: (() -> Unit)? = null,
@@ -71,7 +83,7 @@ internal fun CaptureViewfinder(
         // Focus selector swaps the bottom slot to focus controls instead of
         // overlaying them. Monitor/render/white-balance palettes remain modal.
         val focusOnly =
-            showControls && state.focus.selectorOpen && !state.monitorPanelOpen &&
+            (showControls || controlsInTray) && state.focus.selectorOpen && !state.monitorPanelOpen &&
                 !state.whiteBalancePanelOpen
         val modalOpen = state.monitorPanelOpen || state.whiteBalancePanelOpen
         val popupOpen = focusOnly || modalOpen
@@ -126,19 +138,28 @@ internal fun CaptureViewfinder(
             controlFrameModifier
                 .then(if (focusOnly) Modifier.zIndex(21f) else Modifier)
         ) {
-            if (showControls) ViewfinderBottomSlot(
-                state = state,
-                dispatch = dispatch,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(
-                        start = CaptureDimens.ViewfinderHorizontalPadding,
-                        end = CaptureDimens.ViewfinderHorizontalPadding,
-                        bottom = CaptureDimens.ViewfinderBottomPadding
-                    ),
-                onParamScrub = onParamScrub
-            )
+            if (showControls || sliders != null || lenses != null) Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = CaptureDimens.ViewfinderBottomPadding)
+            ) {
+                @Composable
+                fun LensRow() {
+                    if (lenses != null) Box(Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures(onTap = {}) }) { lenses() }
+                }
+                if (lensesFirst) LensRow()
+                if (showControls) Box(Modifier.fillMaxWidth().then(scrubbersModifier)) {
+                    ViewfinderBottomSlot(
+                        state = state,
+                        dispatch = dispatch,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = CaptureDimens.ViewfinderHorizontalPadding),
+                        onParamScrub = onParamScrub
+                    )
+                    if (grips) DragGrip(Modifier.align(Alignment.TopCenter).offset(y = (-9).dp))
+                }
+                if (sliders != null) Box(
+                    Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures(onTap = {}) }
+                ) { sliders() }
+                if (!lensesFirst) LensRow()
+            }
         }
 
         if (popupOpen) {

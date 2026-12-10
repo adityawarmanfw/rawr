@@ -1,17 +1,22 @@
 package com.rawr.camera.ui.drawers
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.ScrollState
+import com.rawr.camera.model.ControlSlot
 import androidx.compose.foundation.background
+import com.rawr.camera.ui.TrayFontScaleCap
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
+import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +29,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.dp
 import com.rawr.camera.architecture.*
 import com.rawr.camera.model.*
@@ -46,7 +53,7 @@ import com.rawr.camera.ui.PanelColor
 import com.rawr.camera.ui.SelectionColor
 import com.rawr.camera.ui.TileColor
 import com.rawr.camera.ui.TileShape
-import com.rawr.camera.ui.controls.ControlTrayHeight
+import com.rawr.camera.ui.controls.DrawerBaseHeight
 import com.rawr.camera.ui.controls.whiteBalanceChoices
 import com.rawr.camera.ui.verticalSwipe
 
@@ -77,7 +84,7 @@ internal fun PanelShell(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            titleContent()
+            Box(Modifier.weight(1f)) { titleContent() }
             CaptureButton(
                 tag = closeTag,
                 description = "Close ${title.lowercase()}",
@@ -108,15 +115,51 @@ internal class DrawerContext(
     val onOpenMonitoring: () -> Unit,
     val onOpenSettings: () -> Unit,
     val onOpenRenderer: () -> Unit,
-    val onCustomize: () -> Unit,
+    /** The slot picked in the Customize page, if any. */
+    val editSlot: ControlSlot?,
+    val onEditSlot: (ControlSlot?) -> Unit,
     val onClose: () -> Unit
 ) {
-    /** The Look page is locked while recording, so a drawer with nothing else in it has nothing to offer. */
-    fun usable(pages: List<DrawerPage>): Boolean = pages.any { it != DrawerPage.Look || !videoLocked }
+    /** Look and Customize are locked while recording, so a drawer with nothing else in it has nothing to offer. */
+    fun usable(pages: List<DrawerPage>): Boolean =
+        pages.any { (it != DrawerPage.Look && it != DrawerPage.Customize) || !videoLocked }
 }
 
 /** Height of the bottom drawer, and of the Look page wherever it sits: the shutter controls it covers. */
-internal val LookPageHeight = ControlTrayHeight
+internal val LookPageHeight = DrawerBaseHeight
+
+/** The tab strip of a drawer: one tab per page; [activePage] is the index of the page showing. */
+@Composable
+internal fun DrawerTabs(pages: List<DrawerPage>, activePage: Int, onPage: (Int) -> Unit) {
+    // Tabs are navigation chips: the tray's font cap applies, and a strip that still does not fit scrolls sideways.
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, TrayFontScaleCap))) {
+        val scroll = rememberScrollState()
+        // Keep the active tab in view, which matters for the last one (Customize) on a narrow screen.
+        LaunchedEffect(activePage, scroll.maxValue) {
+            if (activePage == pages.lastIndex) scroll.animateScrollTo(scroll.maxValue)
+            else if (activePage == 0) scroll.animateScrollTo(0)
+        }
+        Row(Modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            pages.forEachIndexed { index, page ->
+                val active = index == activePage
+                CaptureButton(
+                    tag = CaptureTestTags.panelItem("page_${page.id}"),
+                    description = "${page.label} page",
+                    active = active,
+                    role = Role.Tab,
+                    modifier = Modifier.height(48.dp).widthIn(min = 40.dp),
+                    onClick = { onPage(index) }
+                ) {
+                    CaptureText(
+                        page.label, if (active) LabelColor else MutedLabelColor,
+                        modifier = Modifier.padding(horizontal = 6.dp), size = 14, emphasized = active
+                    )
+                }
+            }
+        }
+    }
+}
 
 /**
  * One of the two capture drawers, holding the pages the user put in it. Several pages get tabs and swipe
@@ -130,7 +173,13 @@ internal fun CaptureDrawer(
     context: DrawerContext,
     initialPage: DrawerPage?,
     onPageChange: (DrawerPage) -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    /** How much taller than the other pages the Customize page may grow: it is a long list, and the tray below stays in view. */
+    customizeExtra: Dp = 0.dp,
+    /** The tallest the drawer may be while another page shows; the Customize page adds [customizeExtra] to it. */
+    maxHeight: Dp = Dp.Unspecified,
+    /** Told how far the drawer has swiped to the Customize page (0..1), so the screen under it can move in step. */
+    customizeProgress: androidx.compose.runtime.MutableFloatState? = null
 ) {
     if (pages == listOf(DrawerPage.Look)) {
         LookPage(context, embedded = false, modifier = modifier.then(if (edge == DrawerEdge.Top) Modifier.height(LookPageHeight) else Modifier))
@@ -141,49 +190,71 @@ internal fun CaptureDrawer(
     val scope = rememberCoroutineScope()
     LaunchedEffect(pager, pages) { snapshotFlow { pager.settledPage }.collect { pages.getOrNull(it)?.let(onPageChange) } }
     val title = if (edge == DrawerEdge.Top) "Top drawer" else "Bottom drawer"
+    val fixedHeight = edge == DrawerEdge.Bottom
+    // Swiping to Customize grows the drawer, swiping back shrinks it, in step with the finger.
+    val customizeAt = pages.indexOf(DrawerPage.Customize)
+    val grow = when {
+        fixedHeight || customizeAt < 0 -> 0f
+        pages.size == 1 -> 1f
+        else -> (pager.currentPage + pager.currentPageOffsetFraction - (customizeAt - 1)).coerceIn(0f, 1f)
+    }
+    if (customizeProgress != null) {
+        SideEffect { customizeProgress.floatValue = grow }
+        DisposableEffect(Unit) { onDispose { customizeProgress.floatValue = 0f } }
+    }
     PanelShell(
         title,
         if (edge == DrawerEdge.Top) CaptureTestTags.TOP_DRAWER else CaptureTestTags.BOTTOM_DRAWER,
-        context.onClose, modifier, edge = edge,
+        context.onClose,
+        if (maxHeight.isSpecified) modifier.heightIn(max = maxHeight + customizeExtra * grow) else modifier,
+        edge = edge,
         closeTag = CaptureTestTags.panelItem(if (edge == DrawerEdge.Top) "close_drawer" else "close_bottom_drawer"),
         titleContent = {
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                pages.forEachIndexed { index, page ->
-                    val active = pager.targetPage == index
-                    CaptureButton(
-                        tag = CaptureTestTags.panelItem("page_${page.id}"),
-                        description = "${page.label} page",
-                        active = active,
-                        role = Role.Tab,
-                        modifier = Modifier.height(48.dp).widthIn(min = 48.dp),
-                        onClick = { scope.launch { pager.animateScrollToPage(index) } }
-                    ) {
-                        CaptureText(
-                            page.label, if (active) LabelColor else MutedLabelColor,
-                            modifier = Modifier.padding(horizontal = 8.dp), size = 15, emphasized = active
-                        )
-                    }
+            DrawerTabs(
+                pages = pages,
+                activePage = pager.targetPage,
+                onPage = { index ->
+                    // Settled pages are reported when the scroll ends; a tab tap is known at once, which lets the
+                    // Customize page start editing as the drawer scrolls to it.
+                    pages.getOrNull(index)?.let(onPageChange)
+                    scope.launch { pager.animateScrollToPage(index) }
                 }
-            }
+            )
         }
     ) {
         var tallest by remember { mutableIntStateOf(0) }
         val density = LocalDensity.current
-        val fixedHeight = edge == DrawerEdge.Bottom
         HorizontalPager(
             pager,
             Modifier.fillMaxWidth().then(
                 when {
                     fixedHeight -> Modifier.weight(1f)
-                    tallest > 0 -> Modifier.weight(1f, fill = false).height(with(density) { tallest.toDp() })
+                    tallest > 0 -> Modifier.weight(1f, fill = false).height(with(density) { tallest.toDp() } + customizeExtra * grow)
                     else -> Modifier.weight(1f, fill = false)
                 }
             ),
+            // Keyed by page, so moving a page into this drawer does not slide the one being looked at out from under it.
+            key = { pages.getOrNull(it)?.id ?: it },
             beyondViewportPageCount = pages.lastIndex,
             verticalAlignment = Alignment.Top
         ) { index ->
             val page = pages[index]
-            if (page == DrawerPage.Look) {
+            if (page == DrawerPage.Customize) {
+                // The editor scrolls inside itself and fills the height the other pages set, so it never resizes the
+                // drawer; with nothing else to measure (the other pages moved away) it takes a fixed height.
+                Column(
+                    Modifier.fillMaxWidth().testTag(CaptureTestTags.EDIT_PANEL)
+                        .then(if (tallest > 0 || fixedHeight) Modifier.fillMaxHeight() else Modifier.height(280.dp + customizeExtra))
+                        .verticalScroll(remember(context.editSlot) { ScrollState(0) }),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CustomizeContent(
+                        context.state.captureMode, context.quick.arrangement, context.editSlot,
+                        onChange = { context.onQuickEvent(CaptureQuickEvent.SetArrangement(it)) },
+                        onDeselect = { context.onEditSlot(null) }
+                    )
+                }
+            } else if (page == DrawerPage.Look) {
                 // The Look editor scrolls inside itself, so it gets a fixed height instead of a scroll.
                 LookPage(
                     context, embedded = true,
@@ -210,13 +281,13 @@ private fun DrawerPageContent(page: DrawerPage, context: DrawerContext) {
         DrawerPage.Image -> QuickImagePage(context.quick, context.onQuickEvent, photo = state.captureMode == CaptureMode.Photo)
         DrawerPage.Tools -> QuickToolsPage(
             state, context.dispatch, context.videoLocked, context.onOpenMonitoring, context.onOpenSettings,
-            context.onOpenRenderer, context.onCustomize,
+            context.onOpenRenderer,
             minimal = context.quick.arrangement.minimal,
             onToggleMinimal = {
                 context.onQuickEvent(CaptureQuickEvent.SetArrangement(context.quick.arrangement.copy(minimal = !context.quick.arrangement.minimal)))
             }
         )
-        DrawerPage.Look -> Unit
+        DrawerPage.Look, DrawerPage.Customize -> Unit
     }
 }
 
@@ -399,7 +470,6 @@ private fun QuickToolsPage(
     onOpenMonitoring: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenRenderer: () -> Unit,
-    onCustomize: () -> Unit,
     minimal: Boolean,
     onToggleMinimal: () -> Unit
 ) {
@@ -426,13 +496,10 @@ private fun QuickToolsPage(
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         QuickTile(
-            "customize", "Customize controls", Modifier.weight(1f), detail = "Buttons and drawers",
-            enabled = !videoLocked, onClick = onCustomize
-        )
-        QuickTile(
             "minimal", "Minimal controls", Modifier.weight(1f), active = minimal,
             detail = if (minimal) "On" else "Off", onClick = onToggleMinimal
         )
+        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -449,7 +516,10 @@ internal fun SegmentedRow(
     enabled: Boolean,
     contained: Boolean = false,
     stacked: Boolean = false,
+    labelWidth: androidx.compose.ui.unit.Dp = 96.dp,
     optionEnabled: (Int) -> Boolean = { true },
+    /** What a screen reader says for each option, when the short text on screen is not enough. */
+    optionDescriptions: List<String>? = null,
     onSelect: (Int) -> Unit
 ) {
     val choices: @Composable (Modifier) -> Unit = { modifier ->
@@ -458,14 +528,14 @@ internal fun SegmentedRow(
                 val active = index == selected
                 CaptureButton(
                     tag = CaptureTestTags.panelItem("${id}_${option.lowercase().replace(Regex("[^a-z0-9]+"), "_")}"),
-                    description = "$label $option",
+                    description = optionDescriptions?.getOrNull(index) ?: "$label $option",
                     active = active,
                     role = Role.RadioButton,
                     enabled = enabled && optionEnabled(index),
                     modifier = Modifier.weight(1f).height(36.dp)
                         .background(if (active) SelectionColor else Color.Transparent, RoundedCornerShape(7.dp)),
                     onClick = { onSelect(index) }
-                ) { CaptureText(option, if (active) LabelColor else MutedLabelColor, emphasized = active) }
+                ) { CaptureText(option, if (active) LabelColor else MutedLabelColor, emphasized = active, fit = true) }
             }
         }
     }
@@ -473,13 +543,13 @@ internal fun SegmentedRow(
         .alpha(if (enabled) 1f else .4f)
     if (stacked) {
         Column(frame.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)) {
-            CaptureText(label, LabelColor, maxLines = 1, emphasized = true)
+            CaptureText(label, LabelColor, maxLines = 1, emphasized = true, fit = true)
             Spacer(Modifier.height(4.dp))
             choices(Modifier.fillMaxWidth())
         }
     } else {
         Row(frame.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            CaptureText(label, LabelColor, modifier = Modifier.width(96.dp), maxLines = 2, emphasized = true)
+            CaptureText(label, LabelColor, modifier = Modifier.width(labelWidth), maxLines = 2, emphasized = true, fit = true)
             choices(Modifier.weight(1f))
         }
     }

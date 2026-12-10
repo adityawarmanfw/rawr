@@ -62,6 +62,8 @@ object CaptureTestTags {
     const val LOOK_DRAWER = "capture_look_drawer"
     /** Every placeable element, wherever it sits. */
     fun element(element: CaptureElement): String = "capture_element_${element.id}"
+    /** A row of the tray: drag it up or down while customizing. */
+    fun trayRow(row: com.rawr.camera.model.TrayRow): String = "capture_tray_row_${row.id}"
     fun editSlot(slot: com.rawr.camera.model.ControlSlot): String = "capture_edit_slot_${slot.id}"
     fun choiceId(element: CaptureElement?): String = "choice_${element?.id ?: "empty"}"
     fun editChoice(element: CaptureElement?): String = panelItem(choiceId(element))
@@ -69,6 +71,7 @@ object CaptureTestTags {
     const val EDIT_PANEL = "capture_edit_panel"
     const val EDIT_DONE = "capture_edit_done"
     const val EDIT_RESET = "capture_edit_reset"
+    const val EDIT_UNDO = "capture_edit_undo"
     fun panelItem(id: String) = "capture_panel_$id"
     const val PARAM_ROW = "capture_param_row"
     const val PARAM_WB = "capture_param_wb"
