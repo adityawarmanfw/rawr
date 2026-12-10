@@ -749,12 +749,18 @@ struct NativeCameraController::Impl final : CameraEventSink {
             std::lock_guard<std::mutex> lock(mutex);
             if (!deviceSession.session() || !deviceSession.request() || requestId == 0) return false;
             manual = control.exposureMode == ExposureControlMode::Manual;
-            if (manual) {
+            // A merged flash burst runs at a fixed fast shutter and a high ISO instead of the camera's flash AE:
+            // that picks a slow shutter for a far scene (handshake blur), and the merge cleans the noise.
+            constexpr int64_t kFlashBurstShutterNs = 16'666'667;  // 1/60 s
+            constexpr int32_t kFlashBurstIsoCap = 12800;
+            if (manual || count > 1) {
                 const auto& caps = control.capabilities;
-                const int64_t shutter = std::clamp(control.requestedExposureTimeNs, caps.exposureTimeMinNs,
+                const int64_t wantShutter = manual ? control.requestedExposureTimeNs : kFlashBurstShutterNs;
+                const int64_t shutter = std::clamp(wantShutter, caps.exposureTimeMinNs,
                                                    std::max(caps.exposureTimeMinNs, caps.exposureTimeMaxNs));
                 const int32_t isoMin = std::max(1, caps.sensitivityMin);
-                const int32_t iso = std::clamp(control.requestedSensitivity, isoMin, std::max(isoMin, caps.sensitivityMax));
+                const int32_t wantIso = manual ? control.requestedSensitivity : std::min(kFlashBurstIsoCap, caps.sensitivityMax);
+                const int32_t iso = std::clamp(wantIso, isoMin, std::max(isoMin, caps.sensitivityMax));
                 const std::vector<CameraRequestPipeline::BracketExposure> exposures(count, {shutter, iso});
                 const bool sent = requests.captureBracket(deviceSession.session(), deviceSession.request(), control,
                     exposures, requestId, [](CameraRequest* r) {
@@ -765,7 +771,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
                     });
                 if (count > 1) flashBurstTag.store(requestId, std::memory_order_relaxed);
                 else if (sent) armFlashFrameLocked(requestId, shutter);
-                diag("CAMERA_FLASH_STILL manual=1 sent=" + std::to_string(sent ? 1 : 0) + " tag=" +
+                diag("CAMERA_FLASH_STILL manual=" + std::to_string(manual ? 1 : 0) + " sent=" + std::to_string(sent ? 1 : 0) + " tag=" +
                      std::to_string(requestId) + " shutterNs=" + std::to_string(shutter) + " iso=" + std::to_string(iso));
                 return sent;
             }
