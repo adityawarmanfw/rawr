@@ -124,6 +124,8 @@ class SessionEngine {
     uint32_t prepareExperimentalMultiframe(uint32_t maxFrames, bool rextureLongFrame);
     // 0 off, 1 auto, 2 on, 3 torch.
     void setFlashMode(int mode);
+    // The next still fires the flash (Auto / On on a lens with one, not on a full-size capture lens).
+    bool stillFlashWillFire();
     uint64_t startPreparedMultiframeCapture(rawrcam::encoding::dng::DngCaptureContext baseDng,
                                             rawrcam::encoding::dng::DngCaptureContext mergedDng,
                                             rawrcam::capture::JpegCaptureRequest mergedJpeg, bool dumpRzslRequested,

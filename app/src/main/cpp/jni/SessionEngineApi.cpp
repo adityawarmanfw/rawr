@@ -113,6 +113,14 @@ void setFlashMode(EngineHandle h, int mode) noexcept {
     } catch (...) {
     }
 }
+bool stillFlashWillFire(EngineHandle h) noexcept {
+    if (!h) return false;
+    try {
+        return engine(h)->stillFlashWillFire();
+    } catch (...) {
+        return false;
+    }
+}
 uint64_t startPreparedMultiframeCapture(EngineHandle h, rawrcam::encoding::dng::DngCaptureContext baseDng,
                                         rawrcam::encoding::dng::DngCaptureContext mergedDng,
                                         rawrcam::capture::JpegCaptureRequest mergedJpeg, bool dumpRzslRequested,

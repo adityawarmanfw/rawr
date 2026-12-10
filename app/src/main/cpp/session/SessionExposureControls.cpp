@@ -33,6 +33,10 @@ void SessionEngine::setExposureMode(int mode) {
 void SessionEngine::setFlashMode(int mode) {
     if (auto* controller = cameraControls_.controller()) controller->setFlashMode(mode);
 }
+bool SessionEngine::stillFlashWillFire() {
+    auto* controller = cameraControls_.controller();
+    return controller && !controller->hasFullSizeCapture() && controller->flashStillArmed();
+}
 void SessionEngine::setManualExposureTimeNs(int64_t value) {
     if (!cameraControls_.controller()) return;
     const auto exposureMode = cameraControls_.controller()->controlState().exposureMode;

@@ -671,14 +671,10 @@ class RawPreviewCoordinator(application: Application) : AutoCloseable {
     fun setExposureMode(mode: Int) = postNative { native.setExposureMode(nativeHandle, mode) }
 
     /** Flash: 0 off, 1 auto, 2 on, 3 torch. */
-    fun setFlashMode(mode: Int) {
-        stillFlash = mode == 1 || mode == 2
-        postNative { native.setFlashMode(nativeHandle, mode) }
-    }
+    fun setFlashMode(mode: Int) = postNative { native.setFlashMode(nativeHandle, mode) }
 
-    /** The next still fires the flash: one fresh frame, so merge sits it out. */
-    @Volatile var stillFlash: Boolean = false
-        private set
+    /** The next still fires the flash: one fresh frame, so merge sits it out. Asked of the camera at the shutter. */
+    val stillFlash: Boolean get() = native.stillFlashWillFire(nativeHandle)
 
     fun setManualExposureTimeNs(exposureTimeNs: Long) =
         postNative { native.setManualExposureTimeNs(nativeHandle, exposureTimeNs) }

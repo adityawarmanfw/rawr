@@ -480,7 +480,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
             peakingSensitivityId = p[Keys.peakingSensitivityId] ?: d.peakingSensitivityId,
             imageTone = legacyTone,
             selfTimer = enumOrDefault(p[Keys.selfTimer], d.selfTimer),
-            flashMode = enumOrDefault(p[Keys.flashMode], d.flashMode),
+            flashMode = enumOrDefault(p[Keys.flashMode], d.flashMode).let { if (it == FlashMode.Torch) FlashMode.Off else it },
             locationTagging = p[Keys.locationTagging] ?: d.locationTagging,
             oisEnabledPreference = p[Keys.ois] ?: d.oisEnabledPreference,
             antiFlicker = enumOrDefault(p[Keys.antiFlicker], d.antiFlicker),
@@ -695,7 +695,8 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         p[Keys.jpegQuality] = v.imageTone.jpegQuality
         p[Keys.jpegChromaSubsamplingId] = v.imageTone.jpegChromaSubsamplingId
         p[Keys.selfTimer] = v.selfTimer.name
-        p[Keys.flashMode] = v.flashMode.name
+        // Torch keeps the LED lit, so it is never saved: the next launch starts with the flash off.
+        p[Keys.flashMode] = (if (v.flashMode == FlashMode.Torch) FlashMode.Off else v.flashMode).name
         p[Keys.locationTagging] = v.locationTagging
         p[Keys.ois] = v.oisEnabledPreference
         p[Keys.antiFlicker] = v.antiFlicker.name
