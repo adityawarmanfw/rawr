@@ -108,7 +108,7 @@ class SessionEngine {
         return swapchainRenderer_.livePresentation();
     }
     void setSpotAeDisplay(bool active, float x, float y);
-    // WB sampler (Rawr 17U fork): measure the viewfinder area around (x, y)
+    // WB sampler: measure the viewfinder area around (x, y)
     // in the next metered frames and set Manual WB that neutralises it.
     void pickWhiteBalanceDisplay(float x, float y);
     void setColorMode(const std::string& mode);

@@ -50,7 +50,7 @@ struct SceneExposureStatsRecordInfo {
     float focusX0 = 0.0f, focusY0 = 0.0f, focusX1 = 0.0f, focusY1 = 0.0f;
     // WB sampler: when sampleX1 > sampleX0 and sampleY1 > sampleY0, the
     // unclipped input RGB inside this normalized rectangle is summed into
-    // wbSampleSum/wbSampleCount (1/255 resolution). Rawr 17U fork.
+    // wbSampleSum/wbSampleCount (1/255 resolution).
     float sampleX0 = 0.0f, sampleY0 = 0.0f, sampleX1 = 0.0f, sampleY1 = 0.0f;
 };
 

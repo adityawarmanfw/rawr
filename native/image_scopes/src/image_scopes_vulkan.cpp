@@ -200,7 +200,7 @@ struct SceneMeasurePush {
     std::uint32_t p0;
     float invCeilR, invCeilG, invCeilB;
     std::uint32_t focus;
-    std::uint32_t sample;  // WB sampler rectangle, packed like focus (Rawr 17U fork)
+    std::uint32_t sample;  // WB sampler rectangle, packed like focus
 };
 static_assert(sizeof(SceneMeasurePush) == 52);
 // Measure/reduce pipeline layouts: the scene meter's push block is the largest.

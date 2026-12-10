@@ -14,7 +14,7 @@
 // Every sample, spot or not, adds its quantised log2 luma to a whole-frame
 // sum (the spot's night look judges the scene). Samples inside the focus
 // rectangle (packed like the spot, nonzero) also fill focus luma bins.
-// WB sampler (Rawr 17U fork): unclipped samples inside the sample rectangle
+// WB sampler: unclipped samples inside the sample rectangle
 // add their RGB (x SAMPLE_SCALE) to three sums and a count.
 layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
 layout(binding = 0, rgba16f) uniform readonly image2D src;

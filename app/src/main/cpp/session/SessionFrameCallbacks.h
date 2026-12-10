@@ -81,7 +81,7 @@ class SessionFrameCallbacks final : public pipeline::FrameLifecyclePort,
     rawrcam::color::rawr_ae::Controller rawrAe_;
     std::uint64_t rawrAeCameraGeneration_ = 0;
     bool rawrAeEngaged() const;
-    // WB sampler: turns the measured sample into a Manual WB request. Rawr 17U fork.
+    // WB sampler: turns the measured sample into a Manual WB request.
     void updateWbPick(const image_scopes::SceneExposureStatsData* stats);
     void updateRawrAe(const image_scopes::SceneExposureStatsData* stats, float clipLuma,
                       const rawrcam::metadata::FrameMetadataSnapshot& metadata, std::uint64_t timestampNs);
