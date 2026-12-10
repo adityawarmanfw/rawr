@@ -91,8 +91,8 @@ uint64_t SessionEngine::requestRawStillCapture(rawrcam::encoding::dng::DngCaptur
     // its exposure.
     const auto flashWait = std::chrono::milliseconds(
         4500 + (flash ? camera->controlState().requestedExposureTimeNs / 1'000'000 : 0));
-    // Armed before the request exists, so no viewfinder frame can slip in between
-    // 565b087a: a long exposure took the first viewfinder frame after the press instead of its own).
+    // Armed before the request exists, so no viewfinder frame can slip in between (otherwise the photo
+    // would be the first viewfinder frame after the press instead of the flash / long exposure frame).
     if (flash) capture_.single().expectOptimizedFrameForNextRequest(flashWait);
     if (longExposure)
         capture_.single().expectOptimizedFrameForNextRequest(
