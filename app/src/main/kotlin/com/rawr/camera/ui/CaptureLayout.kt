@@ -39,6 +39,7 @@ import com.rawr.camera.architecture.SelectLens
 import com.rawr.camera.architecture.SetExposureMode
 import com.rawr.camera.architecture.ToggleMonitorPanel
 import com.rawr.camera.architecture.ToggleWhiteBalancePanel
+import com.rawr.camera.architecture.ToggleAspectPanel
 import com.rawr.camera.model.ViewfinderQuickState
 import com.rawr.camera.model.CaptureMode
 import com.rawr.camera.model.CaptureUiState
@@ -155,6 +156,11 @@ internal fun PhysicalCaptureLayout(
         dispatch(if (whiteBalance) ToggleWhiteBalancePanel else ToggleMonitorPanel)
     }
 
+    fun openAspectPanel() {
+        closeDrawers()
+        dispatch(ToggleAspectPanel)
+    }
+
     fun startEditing() {
         if (videoLocked) return
         editSlotId = null
@@ -171,7 +177,7 @@ internal fun PhysicalCaptureLayout(
         val pages = arrangement.pages(edge).filter { edge != DrawerEdge.Top || !videoLocked || it != DrawerPage.Customize }
         if (pages.isEmpty()) closeDrawers()
     }
-    BackHandler(panelVisible || lensPickerOpen || state.monitorPanelOpen || state.whiteBalancePanelOpen) {
+    BackHandler(panelVisible || lensPickerOpen || state.monitorPanelOpen || state.whiteBalancePanelOpen || state.aspectPanelOpen) {
         closeDrawers()
         dispatch(CloseTopBarPanels)
     }
@@ -215,6 +221,7 @@ internal fun PhysicalCaptureLayout(
         },
         onSelectRulers = { rulers = it },
         onOpenWhiteBalance = { openViewfinderPanel(whiteBalance = true) },
+        onOpenAspect = { openAspectPanel() },
         onOpenMonitoring = { openViewfinderPanel(whiteBalance = false) },
         onOpenMultiframeSettings = onOpenMultiframeSettings,
         onOpenFilmSimSettings = onOpenFilmSimSettings,

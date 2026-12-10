@@ -17,6 +17,8 @@ enum class CaptureElement(val id: String, val label: String, val photo: Boolean 
     FilmSim("film_sim", "Film simulation", video = false),
     VideoResolution("video_resolution", "Video resolution", photo = false),
     VideoFps("video_fps", "Frame rate", photo = false),
+    VideoAspect("video_aspect", "Video aspect ratio", photo = false),
+    PhotoAspect("photo_aspect", "Photo aspect ratio", video = false),
     AeMode("ae_mode", "Auto exposure"),
     Metering("metering", "Metering"),
     Highlights("highlights", "Highlights"),

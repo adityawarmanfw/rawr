@@ -34,6 +34,8 @@ data object ToggleMonitorPanel : PresentationCaptureAction
 
 data object ToggleWhiteBalancePanel : PresentationCaptureAction
 
+data object ToggleAspectPanel : PresentationCaptureAction
+
 data object CloseTopBarPanels : PresentationCaptureAction
 
 data class SetControlSurfaceStyle(val style: ControlSurfaceStyle) : PresentationCaptureAction

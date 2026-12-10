@@ -178,6 +178,8 @@ data class CaptureUiState(
     val autoWhiteBalanceTemperatureK: Int? = null,
     val autoWhiteBalanceTint: Int? = null,
     val whiteBalancePanelOpen: Boolean = false,
+    /** The aspect ratio palette (video or photo, by capture mode). */
+    val aspectPanelOpen: Boolean = false,
     /** Auto overlays armed by the user; each renders only while its interaction trigger fires. */
     val armedOverlays: Set<OverlayMode> = emptySet(),
     /** Manual exclusive FalseColor, independent of the auto trigger gates. */

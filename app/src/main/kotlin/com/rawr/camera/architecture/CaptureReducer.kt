@@ -46,6 +46,7 @@ object CaptureReducer {
             state.copy(
                 monitorPanelOpen = !state.monitorPanelOpen,
                 whiteBalancePanelOpen = false,
+                aspectPanelOpen = false,
                 focus = state.focus.copy(selectorOpen = false)
             )
         }
@@ -54,12 +55,22 @@ object CaptureReducer {
             state.copy(
                 whiteBalancePanelOpen = !state.whiteBalancePanelOpen,
                 monitorPanelOpen = false,
+                aspectPanelOpen = false,
+                focus = state.focus.copy(selectorOpen = false)
+            )
+        }
+
+        ToggleAspectPanel -> {
+            state.copy(
+                aspectPanelOpen = !state.aspectPanelOpen,
+                monitorPanelOpen = false,
+                whiteBalancePanelOpen = false,
                 focus = state.focus.copy(selectorOpen = false)
             )
         }
 
         CloseTopBarPanels -> {
-            state.copy(monitorPanelOpen = false, whiteBalancePanelOpen = false)
+            state.copy(monitorPanelOpen = false, whiteBalancePanelOpen = false, aspectPanelOpen = false)
         }
 
         is SetControlSurfaceStyle -> {
@@ -195,7 +206,8 @@ object CaptureReducer {
             state.copy(
                 focus = state.focus.copy(selectorOpen = true),
                 monitorPanelOpen = false,
-                whiteBalancePanelOpen = false
+                whiteBalancePanelOpen = false,
+                aspectPanelOpen = false
             )
         }
 

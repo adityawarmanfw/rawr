@@ -47,6 +47,7 @@ object CaptureTestTags {
     const val FACE_BOXES = "capture_face_boxes"
     const val SPOT_AE_TARGET = "capture_spot_ae_target"
     const val WB_PANEL = "capture_wb_panel"
+    const val ASPECT_PANEL = "capture_aspect_panel"
     const val MONITOR_PANEL = "capture_monitor_panel"
     const val EXPOSURE_MONITOR = "capture_exposure_monitor"
     const val LENS_RAIL = "capture_lens_rail"
