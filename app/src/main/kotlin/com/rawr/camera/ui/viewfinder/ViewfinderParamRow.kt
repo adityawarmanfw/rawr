@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import com.rawr.camera.ui.icons.outlined.Iso
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.testTag
 import com.rawr.camera.architecture.CaptureDispatch
 import com.rawr.camera.model.CaptureUiState
@@ -24,14 +25,15 @@ internal fun ViewfinderParamRow(
     state: CaptureUiState,
     dispatch: CaptureDispatch,
     modifier: Modifier = Modifier,
-    onScrub: ((RulerPanel) -> Unit)? = null
+    onScrub: ((RulerPanel) -> Unit)? = null,
+    height: Dp = CaptureDimens.ParamRowHeight
 ) {
     val weights = CaptureDimens.ParamColumnWeights
     val selectExposure: () -> Unit = { onScrub?.invoke(RulerPanel.Exposure) }
     Row(
         modifier
             .fillMaxWidth()
-            .height(CaptureDimens.ParamRowHeight)
+            .height(height)
             .padding(horizontal = CaptureDimens.ParamRowEdgeInset)
             .testTag(CaptureTestTags.PARAM_ROW),
         horizontalArrangement = Arrangement.spacedBy(CaptureDimens.ControlGap)

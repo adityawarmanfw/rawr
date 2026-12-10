@@ -44,10 +44,12 @@ fun CaptureScreen(
 ) {
     val haptics = rememberCaptureHaptics()
     val accent = Color(quick.arrangement.glow.argb)
+    CaptureScaleProvider {
     CompositionLocalProvider(
         LocalControlSurfaceStyle provides state.controlSurfaceStyle,
         LocalCaptureHaptics provides haptics,
-        LocalCaptureAccent provides accent
+        LocalCaptureAccent provides accent,
+        LocalGlowStyle provides quick.arrangement.glowStyle
     ) {
         CaptureStateHaptics(state)
         // Material parts of the screen (menus, switches) use the chosen accent too.
@@ -81,5 +83,6 @@ fun CaptureScreen(
             )
         }
         }
+    }
     }
 }

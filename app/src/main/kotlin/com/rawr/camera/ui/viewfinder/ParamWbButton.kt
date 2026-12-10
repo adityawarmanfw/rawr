@@ -1,5 +1,6 @@
 package com.rawr.camera.ui.viewfinder
 
+import com.rawr.camera.ui.withLiveReadouts
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import com.rawr.camera.ui.icons.Icons
@@ -36,6 +37,7 @@ internal fun ParamWbButton(
     modifier: Modifier = Modifier,
     onScrub: () -> Unit = {}
 ) {
+    val state = state.withLiveReadouts()
     val haptics = LocalCaptureHaptics.current
     val manualSupported = state.capabilities.manualWhiteBalanceSupported
     val locked = CaptureTransitions.isWhiteBalanceLocked(state)

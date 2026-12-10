@@ -15,6 +15,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -177,11 +179,16 @@ internal fun ToggleKey(
         contentAlignment = Alignment.Center
     ) {
         if (icon == null) {
+            // A longer label at a larger font shrinks a step at a time rather than ending in an ellipsis.
+            var fitScale by remember(label) { mutableFloatStateOf(1f) }
+            // The glow draws the label several times in one pass; each copy steps from the same scale, so it is one step.
+            val scale = fitScale
             GlowBox(active) { tint ->
                 Text(
                     label,
+                    onTextLayout = { if (it.hasVisualOverflow && scale > .55f) fitScale = minOf(fitScale, scale * .9f) },
                     color = tint ?: contentColor,
-                    style = CaptureLabelStyle.copy(fontSize = 11.sp, letterSpacing = .6.sp, fontFeatureSettings = null),
+                    style = CaptureLabelStyle.copy(fontSize = (11 * fitScale).sp, letterSpacing = .6.sp, fontFeatureSettings = null),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

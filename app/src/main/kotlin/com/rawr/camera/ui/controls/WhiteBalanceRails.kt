@@ -1,5 +1,6 @@
 package com.rawr.camera.ui.controls
 
+import com.rawr.camera.ui.withLiveReadouts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -41,6 +42,7 @@ internal fun whiteBalanceChoices(supported: Set<WhiteBalanceMode>): List<WhiteBa
 internal fun WhiteBalanceTemperatureRail(
     state: CaptureUiState, dispatch: CaptureDispatch, modifier: Modifier
 ) {
+    val state = state.withLiveReadouts()
     WbRail(
         title = "TEMP",
         current = "${state.whiteBalanceTemperatureK}K",
@@ -64,6 +66,7 @@ internal fun WhiteBalanceTemperatureRail(
 internal fun WhiteBalanceTintRail(
     state: CaptureUiState, dispatch: CaptureDispatch, modifier: Modifier
 ) {
+    val state = state.withLiveReadouts()
     WbRail(
         title = "TINT",
         current = formatTint(state.whiteBalanceTint),

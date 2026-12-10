@@ -298,6 +298,22 @@ internal fun FocusBottomControls(state: CaptureUiState, dispatch: CaptureDispatc
     }
 }
 
+/** The focus mode bar, with the MF rail beside it once MF is on, in one slider-row-high line. */
+@Composable
+internal fun FocusRowControls(state: CaptureUiState, dispatch: CaptureDispatch, modifier: Modifier = Modifier) {
+    val mf = state.focus.mode == FocusMode.Mf
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(CaptureDimens.ControlGap)) {
+        FocusModeSelector(
+            selected = state.focus.mode,
+            mfSupported = state.capabilities.manualFocus.supported,
+            orientation = state.orientation,
+            dispatch = dispatch,
+            modifier = Modifier.weight(if (mf) .45f else 1f).height(CaptureDimens.QuickRowHeight)
+        )
+        if (mf) MfExposureScrub(state, dispatch, Modifier.weight(.55f))
+    }
+}
+
 /**
  * Segmented focus-mode bar using the exact same material treatment as the
  * AMSI exposure-mode selector: single clipped bar, shared control surface,

@@ -1,5 +1,6 @@
 package com.rawr.camera.ui.controls
 
+import com.rawr.camera.ui.withLiveReadouts
 import com.rawr.camera.ui.controls.MfExposureScrub
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -32,6 +33,7 @@ internal fun MfExposureScrub(
     dispatch: CaptureDispatch,
     modifier: Modifier = Modifier
 ) {
+    val state = state.withLiveReadouts()
     val haptics = LocalCaptureHaptics.current
     val capability = state.capabilities.manualFocus
     // The rail stays interactive outside MF: touching it auto-enters MF

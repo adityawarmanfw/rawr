@@ -34,6 +34,7 @@ import com.rawr.camera.ui.CaptureDimens
 import com.rawr.camera.ui.CaptureLabelStyle
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.LocalCaptureHaptics
+import com.rawr.camera.ui.LocalGlowStyle
 import com.rawr.camera.ui.ViewfinderTextStyle
 import com.rawr.camera.ui.detentScrub
 
@@ -220,9 +221,10 @@ private fun DiscreteExposureCapability.steppedIndex(from: Int, direction: Int): 
 internal fun Modifier.captureRulerSurface(active: Boolean = false): Modifier {
     val glow by animateFloatAsState(if (active) 1f else 0f, tween(160), label = "ruler-glow-line")
     val color = CaptureColors.Accent
+    val style = LocalGlowStyle.current
     return drawWithContent {
         drawContent()
-        drawRulerGlowLine(glow, color)
+        drawRulerGlowLine(glow, color, style)
     }
 }
 

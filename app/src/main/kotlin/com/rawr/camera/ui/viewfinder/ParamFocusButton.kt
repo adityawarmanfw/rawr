@@ -1,5 +1,6 @@
 package com.rawr.camera.ui.viewfinder
 
+import com.rawr.camera.ui.withLiveReadouts
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
@@ -33,6 +34,7 @@ import com.rawr.camera.ui.ParamShell
  */
 @Composable
 internal fun ParamFocusButton(state: CaptureUiState, dispatch: CaptureDispatch, modifier: Modifier = Modifier) {
+    val state = state.withLiveReadouts()
     val haptics = LocalCaptureHaptics.current
     val capability = state.capabilities.manualFocus
     val ladder = FocusLadder.forCapability(capability)

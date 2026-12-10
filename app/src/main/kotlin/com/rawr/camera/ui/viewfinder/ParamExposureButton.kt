@@ -1,5 +1,6 @@
 package com.rawr.camera.ui.viewfinder
 
+import com.rawr.camera.ui.withLiveReadouts
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.size
@@ -48,6 +49,7 @@ internal fun ParamExposureButton(
     modifier: Modifier = Modifier,
     onScrub: () -> Unit = {}
 ) {
+    val state = state.withLiveReadouts()
     if (parameter == ExposureParameter.Ev && CaptureTransitions.evAdjustsRenderExposure(state)) {
         ParamRenderExposureButton(state, dispatch, modifier, onScrub)
         return
@@ -136,13 +138,15 @@ internal fun ParamExposureButton(
         }
     }
 
+    // EV is the user's own input in every mode but Manual, but only lights up once it is moved off zero.
+    val lit = locked && !isManualMeter && !(isEv && zeroEvId != null && requestedId == zeroEvId)
     ParamShell(
         icon = icon,
         title = title,
         valueText = valueText,
-        locked = locked && !isManualMeter,
+        locked = lit,
         testTag = testTag,
-        semanticsDescription = paramExposureDescription(title, valueText, locked, isManualMeter),
+        semanticsDescription = paramExposureDescription(title, valueText, lit, isManualMeter),
         modifier = modifier
             .then(
                 if (isEv && zeroEvId != null && zeroEvIndex != null && !isManualMeter) {

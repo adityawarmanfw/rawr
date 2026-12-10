@@ -61,7 +61,7 @@ internal fun CaptureTopBar(
                         },
                     contentPadding = PaddingValues(0.dp)
                 ) {
-                    Text("LOG", fontFamily = font, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    Text("LOG", fontFamily = font, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         color = if (state.videoLogEnabled) CaptureColors.Accent else CaptureColors.Muted,
                         modifier = Modifier.uprightInLandscape(state.orientation))
                 }
@@ -94,7 +94,7 @@ internal fun CaptureTopBar(
                         lineHeight = 13.sp,
                         color = CaptureColors.Accent,
                         fontFamily = font,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.uprightInLandscape(state.orientation)
                     )
@@ -124,7 +124,7 @@ internal fun CaptureTopBar(
                 Icon(
                     Icons.Outlined.Visibility,
                     contentDescription = null,
-                    modifier = Modifier.size(22.dp).uprightInLandscape(state.orientation)
+                    modifier = Modifier.size(24.dp).uprightInLandscape(state.orientation)
                 )
             }
         }
@@ -142,7 +142,7 @@ internal fun CaptureTopBar(
                 Icon(
                     Icons.Outlined.Settings,
                     contentDescription = null,
-                    modifier = Modifier.size(21.dp).uprightInLandscape(state.orientation)
+                    modifier = Modifier.size(23.dp).uprightInLandscape(state.orientation)
                 )
             }
         }
@@ -190,14 +190,14 @@ private fun SelfTimerTopBarChoice(
                 if (armed) Icons.Outlined.Timer else Icons.Outlined.TimerOff,
                 contentDescription = null,
                 tint = if (armed) CaptureColors.Accent else CaptureColors.Muted,
-                modifier = Modifier.size(20.dp).uprightInLandscape(state.orientation)
+                modifier = Modifier.size(22.dp).uprightInLandscape(state.orientation)
             )
             Text(
                 label,
                 color = if (armed) CaptureColors.Accent else CaptureColors.Muted,
                 fontFamily = font,
-                fontSize = 8.sp,
-                lineHeight = 8.sp,
+                fontSize = 9.sp,
+                lineHeight = 10.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 modifier = Modifier.uprightInLandscape(state.orientation)

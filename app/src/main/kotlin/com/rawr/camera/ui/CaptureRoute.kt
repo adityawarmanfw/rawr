@@ -43,10 +43,15 @@ fun CaptureRoute(
     onToggleVideoRecording: () -> Unit
 ) {
     val controlFlow = androidx.compose.runtime.remember(controller) {
-        controller.state.map { it.controlProjection() }.distinctUntilChanged()
+        controller.state.map { it.controlProjection().withoutLiveReadouts() }.distinctUntilChanged()
     }
-    val initialControls = androidx.compose.runtime.remember(controller) { controller.state.value.controlProjection() }
+    val initialControls = androidx.compose.runtime.remember(controller) { controller.state.value.controlProjection().withoutLiveReadouts() }
     val state by controlFlow.collectAsStateWithLifecycle(initialControls)
+    // Read only by the controls that show them, so a camera result does not recompose the screen.
+    val liveFlow = androidx.compose.runtime.remember(controller) {
+        controller.state.map { it.liveReadouts() }.distinctUntilChanged()
+    }
+    val live = liveFlow.collectAsStateWithLifecycle(controller.state.value.liveReadouts())
     val monitor: @Composable () -> Unit = androidx.compose.runtime.remember(controller) {
         {
             val monitorFlow = androidx.compose.runtime.remember(controller) {
@@ -100,6 +105,7 @@ fun CaptureRoute(
             deviceRotationDegrees = it
         }
     )
+    androidx.compose.runtime.CompositionLocalProvider(LocalLiveReadouts provides live) {
     CaptureScreen(
         state = state,
         dispatch = controller::dispatch,
@@ -121,4 +127,5 @@ fun CaptureRoute(
         videoControls = videoControls,
         onToggleVideoRecording = onToggleVideoRecording
     )
+    }
 }

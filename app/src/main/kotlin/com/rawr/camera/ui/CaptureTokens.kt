@@ -6,6 +6,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import com.rawr.camera.model.GlowColor
+import com.rawr.camera.model.GlowStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 
@@ -13,6 +14,7 @@ import androidx.compose.ui.unit.dp
  * The accent colour of the capture screen: what is on, selected, changed or glowing. The user picks it in
  * Customize ([GlowColor]); the capture screen provides it, and screens that don't get the default.
  */
+internal val LocalGlowStyle = staticCompositionLocalOf { GlowStyle.Soft }
 internal val LocalCaptureAccent = staticCompositionLocalOf { Color(GlowColor.Ember.argb) }
 
 internal object CaptureColors {
@@ -40,8 +42,8 @@ internal object CaptureColors {
 }
 
 internal object CaptureDimens {
-    val TopBarHeight = 48.dp
-    val MonitorHeight = 22.dp
+    val TopBarHeight = 44.dp
+    val MonitorHeight = 12.dp
     val QuickRowHeight = 38.dp
     val ExposureControlHeight = QuickRowHeight
     val ViewfinderHorizontalPadding = 12.dp
