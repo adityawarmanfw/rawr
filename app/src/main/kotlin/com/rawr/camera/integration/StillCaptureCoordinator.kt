@@ -169,9 +169,6 @@ class StillCaptureCoordinator(
             "clickElapsedMs=${(workerStartedNs - input.requestedAtNs) / 1e6} monoMs=${System.nanoTime() / 1e6}")
         val current = try { CaptureRecipe.freezeAssets(application, input.settings) }
             finally { input.releaseAssets() }
-        // Flash Auto / On with Multiframe: a strobe lights one frame only, and frames with and without flash
-        // can't merge. So the LED runs as a torch for the burst instead (every merged frame lit alike).
-        val torchForMerge = current.experimentalMultiframeEnabled && preview.stillFlash
         input.frozenAssetId = current.selectedUserLutProfileId
         val filmDescription =
             if (current.filmSimEnabled) current.filmSimLook.describeFilm() else null
@@ -183,22 +180,14 @@ class StillCaptureCoordinator(
         val multiframeFrames =
             if (current.experimentalMultiframeEnabled) {
                 val tuning = current.multiframeTuning
-                if (torchForMerge) {
-                    // The frame ring holds the last second or so: wait until it is all torch-lit and AE has adapted.
-                    preview.setFlashMode(TORCH_FLASH_MODE)
-                    Thread.sleep(TORCH_SETTLE_MS)
-                }
-                try {
-                    preview.prepareExperimentalMultiframe(
-                        tuning.maxFrames,
-                        current.multiframeRextureLongFrame && tuning.mergeAlgorithm == MultiframeMergeAlgorithm.Rexture
-                    ).also { frames ->
-                        check(frames >= 0) { "Full-resolution acquisition failed; no replacement capture was submitted" }
-                    }.coerceAtMost(30)
-                } finally {
-                    // Back to the user's flash mode (the viewfinder goes dark again) once the frames are taken.
-                    if (torchForMerge) preview.setFlashMode(current.flashMode.ordinal)
-                }
+                // With the flash on, native takes a burst of flash-lit frames instead of the ring's unlit ones
+                // (and returns 0 if that fails, which falls back to a single flash still below).
+                preview.prepareExperimentalMultiframe(
+                    tuning.maxFrames,
+                    current.multiframeRextureLongFrame && tuning.mergeAlgorithm == MultiframeMergeAlgorithm.Rexture
+                ).also { frames ->
+                    check(frames >= 0) { "Full-resolution acquisition failed; no replacement capture was submitted" }
+                }.coerceAtMost(30)
             } else {
                 0
             }
@@ -560,9 +549,5 @@ class StillCaptureCoordinator(
 
     private companion object {
         const val TAG = "RawrCamCapture"
-        /** Native flash mode 3: the LED lit continuously. */
-        const val TORCH_FLASH_MODE = 3
-        /** How long the torch runs before the frames are frozen: the ring's span plus AE adaptation. */
-        const val TORCH_SETTLE_MS = 1500L
     }
 }

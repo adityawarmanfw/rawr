@@ -138,9 +138,6 @@ class NativePreviewEngine {
     /** Flash: 0 off, 1 auto, 2 on, 3 torch. */
     external fun setFlashMode(handle: Long, mode: Int)
 
-    /** The next still fires the flash (Auto / On, on a lens with a flash, not full-size capture). */
-    external fun stillFlashWillFire(handle: Long): Boolean
-
     external fun startPreparedMultiframeCapture(
         handle: Long,
         baseDngOutputFd: Int,
