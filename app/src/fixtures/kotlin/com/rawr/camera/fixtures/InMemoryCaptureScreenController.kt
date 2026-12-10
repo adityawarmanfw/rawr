@@ -224,8 +224,6 @@ class InMemoryCaptureScreenController(
             TriggerCapture -> {
                 triggerCaptureOrSelfTimer()
             }
-
-            is com.rawr.camera.architecture.SetFlashMode -> Unit
         }
     }
 
