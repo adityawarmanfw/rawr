@@ -45,7 +45,7 @@ void main(){
         return;
     }
 
-    // Rawr 17U fork: the scope cards are translucent (premultiplied alpha, blended over the viewfinder), so
+    // the scope cards are translucent (premultiplied alpha, blended over the viewfinder), so
     // their letterbox is the card's own translucent black, not opaque bars.
     vec4 bars = pc.diagnosticMode >= 100u ? vec4(0,0,0,0.45) : vec4(0,0,0,1);
     vec2 q=uv;

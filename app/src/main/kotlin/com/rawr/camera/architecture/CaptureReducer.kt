@@ -167,7 +167,7 @@ object CaptureReducer {
         }
 
         ToggleWaveformMode -> {
-            // Rawr 17U fork: luma -> RGB -> parade -> luma
+            // luma -> RGB -> parade -> luma
             state.copy(
                 waveformMode =
                     when (state.waveformMode) {

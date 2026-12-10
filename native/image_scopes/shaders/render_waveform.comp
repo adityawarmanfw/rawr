@@ -5,7 +5,7 @@ w;
 layout(binding = 1, rgba8) uniform writeonly image2D dst;
 
 layout(push_constant) uniform PC {
-    uint mode;  // 0 luma, 1 RGB overlay, 2 RGB parade (Rawr 17U fork)
+    uint mode;  // 0 luma, 1 RGB overlay, 2 RGB parade
     float gain;
     float opacity;
     uint showGrid;
@@ -124,7 +124,7 @@ float renderPlane(uint plane, vec2 q) {
     return clamp(pc.gain * (1.0 - exp(-light * 1.05)), 0.0, 1.0);
 }
 
-// Rawr 17U fork: translucent card (premultiplied: rgb is the light added over the viewfinder, alpha how much
+// translucent card (premultiplied: rgb is the light added over the viewfinder, alpha how much
 // of the viewfinder it hides), dashed 0 / 50 / 100% lines, the top 2% of the scale (clipping) in the accent
 // red, and a parade mode (R, G, B side by side). Consumers that ignore alpha see the same trace as before.
 const float kCardAlpha = .45;

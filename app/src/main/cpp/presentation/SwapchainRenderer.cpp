@@ -308,7 +308,7 @@ void SwapchainRenderer::createPipeline() {
     multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
     VkPipelineColorBlendAttachmentState blendAttachment{};
     blendAttachment.colorWriteMask = 0xF;
-    // Rawr 17U fork: premultiplied-alpha blending, so the scope cards (drawn after the viewfinder) are
+    // premultiplied-alpha blending, so the scope cards (drawn after the viewfinder) are
     // translucent; every viewfinder fragment writes alpha 1 and so replaces what is under it, as before.
     blendAttachment.blendEnable = VK_TRUE;
     blendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;

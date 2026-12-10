@@ -119,7 +119,7 @@ private fun ScopeCard(
                 },
         shape = scopeShape,
         color = Color.Transparent,
-        // Rawr 17U fork: the native card is translucent and borderless, like the viewfinder's other overlays
+        // the native card is translucent and borderless, like the viewfinder's other overlays
         border = null
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -129,7 +129,7 @@ private fun ScopeCard(
                     .uprightInLandscape(orientation)
                     .padding(if (expanded) 10.dp else 7.dp)
             ) {
-                // Rawr 17U fork: just the mode, small, in the top-right corner (LUMA / RGB / PARADE / VECTOR)
+                // just the mode, small, in the top-right corner (LUMA / RGB / PARADE / VECTOR)
                 Text(
                     variantLabel ?: if (type == ScopeType.Vectorscope) "VECTOR" else type.name.uppercase(),
                     color = Color.White.copy(alpha = .5f),

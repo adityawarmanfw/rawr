@@ -238,7 +238,7 @@ void ImageScopesProcessor::record(VkCommandBuffer command, uint32_t frameSlot, V
             info.renderTarget = target;
             info.frameSlot = frameSlot;
             info.samplingMode = sampling;
-            // variant 1 RGB overlay, 2 RGB parade (Rawr 17U fork), else luma
+            // variant 1 RGB overlay, 2 RGB parade, else luma
             info.render.mode = state_.placements[i].variant == 1u   ? image_scopes::WaveformMode::RgbOverlay
                                : state_.placements[i].variant == 2u ? image_scopes::WaveformMode::RgbParade
                                                                     : image_scopes::WaveformMode::Luma;
