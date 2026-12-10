@@ -974,6 +974,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
         // Flash: the wanted mode rides every repeating request (kept across sessions; no flash, none).
         control.flashMode = deviceSession.cameraContext() && deviceSession.cameraContext()->hasFlashInfoAvailable &&
                 !deviceSession.cameraContext()->flashInfoAvailable ? 0 : flashModeWanted;
+        control.flashTorchLevel = deviceSession.cameraContext() ? deviceSession.cameraContext()->flashStrengthMaxLevel : 0;
         // AF triggers go out once, as a one-shot copy after the repeating
         // request (which keeps the new AF mode / region at IDLE).
         auto metering = meteringRequestLocked();
