@@ -274,7 +274,8 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
             ) else {
                 // The actions need a row of their own below the controls; a short drawer leaves them out.
                 val hasSubsections = quick.sections.any { it.subsections.size > 1 }
-                val controlsHeight = SectionTabHeight + (if (hasSubsections) SubsectionTabHeight + 6.dp else 0.dp) + CellHeight + 12.dp
+                // The rows of LookParamsBlock with the 6 dp gaps between them.
+                val controlsHeight = SectionTabHeight + (if (hasSubsections) SubsectionTabHeight + 6.dp else 0.dp) + 6.dp + CellHeight
                 val showActions = source.enabled && maxHeight >= controlsHeight + LookActionsHeight + 6.dp
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     LookParamsBlock(
@@ -540,7 +541,7 @@ internal fun CompactCellText(label: String, value: String, valueColor: Color, mo
 @Composable
 private fun LookActions(source: LookSource, onCompare: (Boolean) -> Unit, anyChanged: Boolean) {
     val haptics = LocalCaptureHaptics.current
-    Row(Modifier.fillMaxWidth().height(LookActionsHeight), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(LookActionsHeight), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         LookAction("look_undo", "Undo", "Undo the last look change", UndoIcon, source.canUndo, source.undo)
         LookAction("look_redo", "Redo", "Redo the look change", RedoIcon, source.canRedo, source.redo)
         Spacer(Modifier.weight(1f))
@@ -564,8 +565,8 @@ private fun LookActions(source: LookSource, onCompare: (Boolean) -> Unit, anyCha
                     })
                 }
                 .semantics { contentDescription = "Hold to see the look without your changes" }
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             val ink = if (held) Color.Black else LabelColor
             Canvas(Modifier.size(15.dp)) {
@@ -580,7 +581,7 @@ private fun LookActions(source: LookSource, onCompare: (Boolean) -> Unit, anyCha
             description = "Reset all to the look's defaults",
             modifier = Modifier.height(36.dp).background(TileColor, RoundedCornerShape(18.dp)),
             onClick = source.resetAll
-        ) { CaptureText("Reset all", CaptureColors.Accent, modifier = Modifier.padding(horizontal = 14.dp)) }
+        ) { CaptureText("Reset", CaptureColors.Accent, modifier = Modifier.padding(horizontal = 12.dp)) }
     }
 }
 
@@ -591,7 +592,7 @@ private fun LookAction(id: String, label: String, description: String, icon: Ima
         modifier = Modifier.height(36.dp).alpha(if (enabled) 1f else .35f).background(TileColor, RoundedCornerShape(18.dp)),
         onClick = onClick
     ) {
-        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(icon, null, Modifier.size(16.dp), tint = LabelColor)
             CaptureText(label, LabelColor)
         }
