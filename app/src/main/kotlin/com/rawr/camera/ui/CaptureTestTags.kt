@@ -64,7 +64,9 @@ object CaptureTestTags {
     const val BOTTOM_DRAWER_OPEN = "capture_bottom_drawer_open"
     const val TOP_DRAWER = "capture_top_drawer"
     const val BOTTOM_DRAWER = "capture_bottom_drawer"
+    const val BOTTOM_DRAWER_HANDLE = "capture_bottom_drawer_handle"
     const val LOOK_DRAWER = "capture_look_drawer"
+    const val LOOK_STRIP = "capture_look_strip"
     /** Every placeable element, wherever it sits. */
     fun element(element: CaptureElement): String = "capture_element_${element.id}"
     /** A row of the tray: drag it up or down while customizing. */
