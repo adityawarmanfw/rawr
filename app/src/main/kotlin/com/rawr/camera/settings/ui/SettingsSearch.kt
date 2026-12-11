@@ -1,6 +1,14 @@
 package com.rawr.camera.settings.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -106,16 +114,18 @@ internal fun SettingsSearchField(query: String, onQueryChange: (String) -> Unit)
 internal fun SettingsSearchResults(query: String, dispatch: SettingsDispatch) {
     val highlight = LocalSettingsHighlight.current
     val results = searchSettings(query)
-    Column {
-        Text(
-            if (results.isEmpty()) "No results".uppercase() else "${results.size} ${if (results.size == 1) "Result" else "Results"}".uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = SettingsRowHorizontalPadding, bottom = 4.dp)
-        )
+    // Best match last: it sits next to the search field, and the list starts scrolled to the bottom.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxWidth().widthIn(max = SettingsContentWidth).align(Alignment.TopCenter)
+                .verticalScroll(rememberScrollState(), reverseScrolling = true)
+                .heightIn(min = maxHeight)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.Bottom
+        ) {
         if (results.isNotEmpty()) {
             SettingsGroup {
-                results.forEachIndexed { index, entry ->
+                results.withIndex().reversed().forEach { (index, entry) ->
                     SettingsRow(
                         title = entry.title,
                         value = entry.path.ifEmpty { "Settings" },
@@ -125,9 +135,16 @@ internal fun SettingsSearchResults(query: String, dispatch: SettingsDispatch) {
                             dispatch.invoke(OpenSection(entry.section))
                         }
                     )
-                    if (index != results.lastIndex) SettingDivider()
+                    if (index != 0) SettingDivider()
                 }
             }
+        }
+        Text(
+            if (results.isEmpty()) "No results".uppercase() else "${results.size} ${if (results.size == 1) "Result" else "Results"}".uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = SettingsRowHorizontalPadding, top = 8.dp)
+        )
         }
     }
 }

@@ -203,22 +203,30 @@ private fun SettingsHome(dispatch: SettingsDispatch, searchQuery: String, onSear
             SettingsHomeEntry(SettingsSection.Debug, Icons.Rounded.BugReport),
             SettingsHomeEntry(SettingsSection.About, Icons.Rounded.Info)
         )
-    SettingsPageContainer(testTag = SettingsTestTags.SCREEN_HOME) {
-        SettingsSearchField(searchQuery, onSearchQueryChange)
-        if (searchQuery.isNotBlank()) {
-            SettingsSearchResults(searchQuery, dispatch)
-            return@SettingsPageContainer
-        }
-        SettingsGroup {
-            entries.forEachIndexed { index, entry ->
-                SettingsRow(
-                    title = entry.section.title,
-                    leadingIcon = entry.icon,
-                    testTag = SettingsTestTags.homeEntry(entry.section.name),
-                    onClick = { dispatch.invoke(OpenSection(entry.section)) }
-                )
-                if (index != entries.lastIndex) SettingDivider()
+    // The search field sits at the bottom, above the keyboard, where the thumb is; the results grow upward from it.
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            if (searchQuery.isNotBlank()) {
+                SettingsSearchResults(searchQuery, dispatch)
+            } else {
+                SettingsPageContainer(testTag = SettingsTestTags.SCREEN_HOME) {
+                    SettingsGroup {
+                        entries.forEachIndexed { index, entry ->
+                            SettingsRow(
+                                title = entry.section.title,
+                                leadingIcon = entry.icon,
+                                testTag = SettingsTestTags.homeEntry(entry.section.name),
+                                onClick = { dispatch.invoke(OpenSection(entry.section)) }
+                            )
+                            if (index != entries.lastIndex) SettingDivider()
+                        }
+                    }
+                }
             }
+        }
+        Box(Modifier.fillMaxWidth().widthIn(max = SettingsContentWidth).align(Alignment.CenterHorizontally)
+            .padding(horizontal = 16.dp, vertical = 8.dp)) {
+            SettingsSearchField(searchQuery, onSearchQueryChange)
         }
     }
 }
