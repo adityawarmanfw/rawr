@@ -622,9 +622,9 @@ internal fun AspectPalette(
     class Choice(val id: String, val label: String, val group: String, val apply: () -> Unit)
     val choices =
         if (video) com.rawr.camera.video.VideoAspect.entries.map { a ->
-            Choice(a.id, a.label, a.group) { dispatch(com.rawr.camera.architecture.SetVideoAspect(a)) }
+            Choice(a.id, a.shortLabel, a.group) { dispatch(com.rawr.camera.architecture.SetVideoAspect(a)) }
         } else com.rawr.camera.model.PhotoAspect.entries.map { a ->
-            Choice(a.id, a.label, a.group) { dispatch(com.rawr.camera.architecture.SetPhotoAspect(a)) }
+            Choice(a.id, a.shortLabel, a.group) { dispatch(com.rawr.camera.architecture.SetPhotoAspect(a)) }
         }
     val groups = if (video) com.rawr.camera.video.VideoAspect.groups else com.rawr.camera.model.PhotoAspect.groups
     val selected = if (video) state.videoAspect.id else state.photoAspect.id
@@ -637,7 +637,7 @@ internal fun AspectPalette(
                 val items = choices.filter { it.group == group }
                 if (items.isEmpty()) continue
                 CaptureText(group, MutedLabelColor, size = 11, modifier = Modifier.padding(start = 2.dp, top = 2.dp))
-                for (row in items.chunked(2)) {
+                for (row in items.chunked(3)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         row.forEach { choice ->
                             QuickTile("aspect_${choice.id}", choice.label, Modifier.weight(1f), active = choice.id == selected) {
@@ -645,7 +645,7 @@ internal fun AspectPalette(
                                 onClose()
                             }
                         }
-                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }

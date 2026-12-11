@@ -79,7 +79,6 @@ internal class ElementContext(
     val onToggleViewfinderControls: () -> Unit,
     val onSelectRulers: (RulerPanel) -> Unit,
     val onOpenWhiteBalance: () -> Unit,
-    val onOpenAspect: () -> Unit,
     val onOpenMonitoring: () -> Unit,
     val onOpenMultiframeSettings: () -> Unit,
     val onOpenFilmSimSettings: () -> Unit,
@@ -91,7 +90,7 @@ internal class ElementContext(
     /** The same context for something laid over the image: labels get their shadow and lighter tint. */
     fun overImage(): ElementContext = if (overPreview) this else ElementContext(
         state, dispatch, quick, onQuickEvent, videoLocked, true, showViewfinderControls, onToggleViewfinderControls,
-        onSelectRulers, onOpenWhiteBalance, onOpenAspect, onOpenMonitoring, onOpenMultiframeSettings, onOpenFilmSimSettings, onOpenDrawer
+        onSelectRulers, onOpenWhiteBalance, onOpenMonitoring, onOpenMultiframeSettings, onOpenFilmSimSettings, onOpenDrawer
     )
 
     /** Hold on an element whose details live on a drawer page opens that page, wherever the user put it. */
@@ -257,30 +256,6 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
             CaptureText(
                 "${state.videoFps} FPS", if (context.videoLocked) context.mutedLabel else LabelColor,
                 state.orientation, size = 11, overPreview = context.overPreview
-            )
-        }
-        CaptureElement.VideoAspect -> CaptureButton(
-            tag = tag,
-            description = "Video aspect ratio ${state.videoAspect.label}",
-            enabled = !context.videoLocked,
-            modifier = modifier,
-            onClick = context.onOpenAspect
-        ) {
-            CaptureText(
-                state.videoAspect.shortLabel, if (context.videoLocked) context.mutedLabel else LabelColor, state.orientation,
-                size = 11, overPreview = context.overPreview,
-                glow = if (state.videoAspect == com.rawr.camera.video.VideoAspect.Native) null else CaptureColors.Accent
-            )
-        }
-        CaptureElement.PhotoAspect -> CaptureButton(
-            tag = tag,
-            description = "Photo aspect ratio ${state.photoAspect.label}, applied to the JPEG only",
-            modifier = modifier,
-            onClick = context.onOpenAspect
-        ) {
-            CaptureText(
-                state.photoAspect.shortLabel, LabelColor, state.orientation, size = 11, overPreview = context.overPreview,
-                glow = if (state.photoAspect == com.rawr.camera.model.PhotoAspect.Native) null else CaptureColors.Accent
             )
         }
         CaptureElement.AeMode -> SettingElement(
