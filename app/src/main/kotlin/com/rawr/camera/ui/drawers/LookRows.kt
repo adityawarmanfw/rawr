@@ -3,6 +3,8 @@ package com.rawr.camera.ui.drawers
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -101,15 +103,22 @@ internal fun LookChoicesRow(
     overPreview: Boolean,
     tagPrefix: String,
     height: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Right-aligned, so the looks sit by the thumb (the strip). */
+    toTheRight: Boolean = false,
+    size: Int = 12
 ) {
     val state = rememberLazyListState()
     val selected = source.choices.indexOfFirst { it.selected }
     LaunchedEffect(source.choices.size) { if (selected > 0) state.scrollToItem(selected) }
     val changed = source.quick?.params?.values?.any { !it.isDefault } == true
-    LazyRow(modifier, state = state, verticalAlignment = Alignment.CenterVertically) {
+    LazyRow(
+        modifier, state = state, verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (toTheRight) Arrangement.spacedBy(0.dp, Alignment.End) else Arrangement.Start
+    ) {
         items(source.choices.withIndex().toList(), key = { it.index }) { (index, choice) ->
             LookTab(
+                size = size,
                 tag = CaptureTestTags.panelItem("${tagPrefix}pick_$index"),
                 description = "Look ${choice.label}",
                 label = choice.label.replace('_', ' '),
@@ -143,7 +152,9 @@ internal fun LookParamsBlock(
     bottomUp: Boolean,
     cellWidth: Dp,
     tabHeight: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** The strip's look: two-line cells without a card, tabs in small type, every row parked by the right thumb. */
+    compact: Boolean = false
 ) {
     val quick = source.quick ?: return
     val sections = quick.sections
@@ -155,9 +166,15 @@ internal fun LookParamsBlock(
     var drillKey by remember(section.key, subsection?.key) { mutableStateOf<String?>(null) }
     val drill = drillKey?.let { quick.discretes[it] }
 
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+    // Parked: a row starts with its first items by the thumb (right) and a peek of the next; swipe left for more.
+    val parked = if (compact) (maxWidth - (cellWidth * 2.5f + CellGap)).coerceAtLeast(0.dp) else 0.dp
+    val rowPadding = PaddingValues(start = parked)
+    val cellHeight = if (compact) CompactCellHeight else CellHeight
+
     @Composable
     fun SectionTabs() {
-        LazyRow(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        LazyRow(Modifier.fillMaxWidth(), contentPadding = rowPadding, verticalAlignment = Alignment.CenterVertically) {
             items(sections, key = { it.key }) { candidate ->
                 LookTab(
                     tag = CaptureTestTags.panelItem("${tagPrefix}section_${candidate.key}"),
@@ -166,6 +183,7 @@ internal fun LookParamsBlock(
                     active = candidate.key == section.key,
                     overPreview = overPreview,
                     height = tabHeight,
+                    size = if (compact) 10 else 12,
                     changed = candidate.items.any { item ->
                         item is FilmStripItem.Numeric && quick.params[item.key]?.isDefault == false
                     },
@@ -177,7 +195,7 @@ internal fun LookParamsBlock(
 
     @Composable
     fun SubsectionTabs() {
-        if (section.subsections.size > 1) LazyRow(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (section.subsections.size > 1) LazyRow(Modifier.fillMaxWidth(), contentPadding = rowPadding, verticalAlignment = Alignment.CenterVertically) {
             items(section.subsections, key = { it.key }) { candidate ->
                 LookTab(
                     tag = CaptureTestTags.panelItem("${tagPrefix}subsection_${candidate.key}"),
@@ -186,7 +204,7 @@ internal fun LookParamsBlock(
                     active = candidate.key == subsection?.key,
                     overPreview = overPreview,
                     height = tabHeight - 4.dp,
-                    size = 11,
+                    size = if (compact) 9 else 11,
                     onClick = { subsectionKey = candidate.key }
                 )
             }
@@ -198,7 +216,7 @@ internal fun LookParamsBlock(
         if (drill != null) {
             // An option list (a stock, a curve) is too long to step through one tap at a time: it takes the row.
             LazyRow(
-                Modifier.fillMaxWidth().height(CellHeight),
+                Modifier.fillMaxWidth().height(cellHeight), contentPadding = rowPadding,
                 horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically
             ) {
                 item(key = "back") {
@@ -208,7 +226,7 @@ internal fun LookParamsBlock(
                         label = "‹ ${drill.shortLabel}",
                         active = false,
                         overPreview = overPreview,
-                        height = CellHeight,
+                        height = cellHeight,
                         role = Role.Button,
                         onClick = { drillKey = null }
                     )
@@ -220,7 +238,7 @@ internal fun LookParamsBlock(
                         label = drill.options[index],
                         active = index == drill.selectedIndex,
                         overPreview = overPreview,
-                        height = CellHeight,
+                        height = cellHeight,
                         role = Role.RadioButton,
                         onClick = { source.scrubDiscrete(drill.key, index) }
                     )
@@ -229,22 +247,22 @@ internal fun LookParamsBlock(
         } else {
             // A sideways swipe anywhere on this row scrolls it: the scrub cells take up/down drags only. The wide gaps
             // are more to grab, so nobody has to aim a swipe.
-            LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CellGap)) {
+            LazyRow(Modifier.fillMaxWidth(), contentPadding = rowPadding, horizontalArrangement = Arrangement.spacedBy(CellGap)) {
                 items(subsection?.items.orEmpty(), key = ::lookItemKey) { item ->
                     val cell = Modifier.width(cellWidth)
                     when (item) {
-                        is FilmStripItem.Numeric -> quick.params[item.key]?.let { LookScrubCell(it, source, cell, overPreview) }
+                        is FilmStripItem.Numeric -> quick.params[item.key]?.let { LookScrubCell(it, source, cell, overPreview, compact) }
                         is FilmStripItem.Discrete -> quick.discretes[item.key]?.let {
-                            LookChoiceCell(it, source, cell, overPreview, onOpen = { drillKey = item.key })
+                            LookChoiceCell(it, source, cell, overPreview, onOpen = { drillKey = item.key }, compact = compact)
                         }
-                        is FilmStripItem.Flag -> quick.flags[item.key]?.let { LookToggleCell(it, source, cell, overPreview) }
+                        is FilmStripItem.Flag -> quick.flags[item.key]?.let { LookToggleCell(it, source, cell, overPreview, compact) }
                     }
                 }
             }
         }
     }
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (bottomUp) {
             Controls()
             SubsectionTabs()
@@ -254,5 +272,6 @@ internal fun LookParamsBlock(
             SubsectionTabs()
             Controls()
         }
+    }
     }
 }

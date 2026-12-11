@@ -50,7 +50,7 @@ internal fun LookStrip(context: DrawerContext, modifier: Modifier = Modifier) {
 }
 
 /** The strip's first row; the open one adds the look's rows under it. */
-internal val LookStripHeight = 40.dp
+internal val LookStripHeight = 30.dp
 private val StripRowHeight = LookStripHeight
 
 /**
@@ -72,14 +72,17 @@ internal fun LookStrip(source: LookSource, modifier: Modifier = Modifier) {
         // then the controls on top.
         if (open && quick != null) LookParamsBlock(
             source, overPreview = true, tagPrefix = "look_strip_", bottomUp = true,
-            cellWidth = 96.dp, tabHeight = 34.dp, modifier = Modifier.padding(horizontal = 6.dp)
+            cellWidth = 68.dp, tabHeight = 28.dp, compact = true, modifier = Modifier.padding(horizontal = 6.dp)
         )
         Row(Modifier.fillMaxWidth().height(StripRowHeight), verticalAlignment = Alignment.CenterVertically) {
-            LookChoicesRow(source, overPreview = true, tagPrefix = "look_strip_", height = StripRowHeight, modifier = Modifier.weight(1f))
+            LookChoicesRow(
+                source, overPreview = true, tagPrefix = "look_strip_", height = StripRowHeight, modifier = Modifier.weight(1f),
+                toTheRight = true, size = 11
+            )
             StripButton(
                 "look_strip_params", if (open) "Close look parameters" else "Look parameters", enabled = quick != null,
                 onClick = { open = !open }
-            ) { CaptureText(if (open) "PARAMS ⌄" else "PARAMS ›", if (quick != null) LabelColor else PreviewLabelMuted, size = 12, overPreview = true) }
+            ) { CaptureText(if (open) "PARAMS ⌄" else "PARAMS ›", if (quick != null) LabelColor else PreviewLabelMuted, size = 10, overPreview = true) }
         }
     }
 }

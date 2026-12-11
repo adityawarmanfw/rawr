@@ -118,4 +118,26 @@ class LookRowsTest {
         assertTrue(y("look_section_film") < y("look_subsection_stock"))
         assertTrue(y("look_subsection_stock") < y("look_param_push"))
     }
+
+    @Test fun theStripIsCompactAndParkedByTheRightThumb() {
+        compose.setContent {
+            CaptureTheme {
+                Box(Modifier.fillMaxWidth().height(300.dp)) {
+                    LookParamsBlock(
+                        source(), overPreview = true, tagPrefix = "look_strip_", bottomUp = true,
+                        cellWidth = 68.dp, tabHeight = 28.dp, compact = true
+                    )
+                }
+            }
+        }
+        val cell = tag("look_param_push").fetchSemanticsNode()
+        assertEquals(36f, cell.boundsInRoot.height / compose.density.density, 1f)
+        // The first cell starts in the right half, with the next one peeking in at the edge.
+        assertTrue(cell.positionInRoot.x > 384f / 2, "first cell at ${cell.positionInRoot.x}")
+        assertTrue(tag("look_strip_section_film").fetchSemanticsNode().positionInRoot.x > 384f / 2)
+        // Rows read as text: 28 + 24 + 36 dp, well under the card version.
+        val top = cell.boundsInRoot.top
+        val bottom = tag("look_strip_section_film").fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue((bottom - top) / compose.density.density <= 100f, "block is ${(bottom - top) / compose.density.density} dp tall")
+    }
 }
