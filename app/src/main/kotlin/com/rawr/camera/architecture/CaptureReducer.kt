@@ -25,10 +25,15 @@ object CaptureReducer {
                 videoAspect = action.videoAspect,
                 photoAspect = action.photoAspect,
                 selfTimer = action.selfTimer,
+                flashMode = action.flashMode,
                 // A restored preference never resumes a mid-flight countdown.
                 selfTimerRemainingMs = null
             )
         }
+
+        is SetFlashMode -> state.copy(flashMode = action.mode)
+
+        is SetVideoTorch -> state.copy(videoTorch = action.on)
 
         is SetOrientation -> {
             state.copy(orientation = action.value)
@@ -46,7 +51,7 @@ object CaptureReducer {
             state.copy(
                 monitorPanelOpen = !state.monitorPanelOpen,
                 whiteBalancePanelOpen = false,
-                aspectPanelOpen = false,
+                aspectPanelOpen = false, flashPanelOpen = false,
                 focus = state.focus.copy(selectorOpen = false)
             )
         }
@@ -55,6 +60,16 @@ object CaptureReducer {
             state.copy(
                 whiteBalancePanelOpen = !state.whiteBalancePanelOpen,
                 monitorPanelOpen = false,
+                aspectPanelOpen = false, flashPanelOpen = false,
+                focus = state.focus.copy(selectorOpen = false)
+            )
+        }
+
+        ToggleFlashPanel -> {
+            state.copy(
+                flashPanelOpen = !state.flashPanelOpen,
+                monitorPanelOpen = false,
+                whiteBalancePanelOpen = false,
                 aspectPanelOpen = false,
                 focus = state.focus.copy(selectorOpen = false)
             )
@@ -63,6 +78,7 @@ object CaptureReducer {
         ToggleAspectPanel -> {
             state.copy(
                 aspectPanelOpen = !state.aspectPanelOpen,
+                flashPanelOpen = false,
                 monitorPanelOpen = false,
                 whiteBalancePanelOpen = false,
                 focus = state.focus.copy(selectorOpen = false)
@@ -79,7 +95,7 @@ object CaptureReducer {
         }
 
         CloseTopBarPanels -> {
-            state.copy(monitorPanelOpen = false, whiteBalancePanelOpen = false, aspectPanelOpen = false)
+            state.copy(monitorPanelOpen = false, whiteBalancePanelOpen = false, aspectPanelOpen = false, flashPanelOpen = false)
         }
 
         is SetControlSurfaceStyle -> {
@@ -205,7 +221,7 @@ object CaptureReducer {
                 focus = state.focus.copy(selectorOpen = true),
                 monitorPanelOpen = false,
                 whiteBalancePanelOpen = false,
-                aspectPanelOpen = false
+                aspectPanelOpen = false, flashPanelOpen = false
             )
         }
 

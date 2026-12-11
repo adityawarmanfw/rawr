@@ -68,12 +68,28 @@ CameraControlApplyResult applyCameraControlState(CameraRequest* request, const C
     const uint8_t controlMode = ACAMERA_CONTROL_MODE_AUTO;
     (void)request->setU8(ACAMERA_CONTROL_MODE, 1, &controlMode);
 
-    const bool rawrAe = state.exposureMode != ExposureControlMode::Manual && state.rawrAeActive &&
+    // Flash auto / on (not M): the camera's AE runs its flash mode, so it meters the flash (pre-flash) and fires
+    // it on the still; rawr AE steps aside for it.
+    // The flash AE mode stays on the repeating request while Auto / On is set; the camera needs it settled
+    // there to fire the flash (and the AF assist).
+    const bool aeFlash = state.exposureMode != ExposureControlMode::Manual && (state.flashMode == 1 || state.flashMode == 2);
+    const bool rawrAe = state.exposureMode != ExposureControlMode::Manual && state.rawrAeActive && !aeFlash &&
                         state.rawrAeExposureTimeNs > 0 && state.rawrAeSensitivity > 0;
     // rawr AE is AE OFF with the app-solved pair: the same sensor ownership as M.
     const bool manual = state.exposureMode == ExposureControlMode::Manual || rawrAe;
-    const uint8_t ae = manual ? ACAMERA_CONTROL_AE_MODE_OFF : ACAMERA_CONTROL_AE_MODE_ON;
+    const uint8_t ae = manual ? ACAMERA_CONTROL_AE_MODE_OFF
+                       : aeFlash && state.flashMode == 1 ? ACAMERA_CONTROL_AE_MODE_ON_AUTO_FLASH
+                       : aeFlash && state.flashMode == 2 ? ACAMERA_CONTROL_AE_MODE_ON_ALWAYS_FLASH
+                                                         : ACAMERA_CONTROL_AE_MODE_ON;
     (void)request->setU8(ACAMERA_CONTROL_AE_MODE, 1, &ae);
+    // Torch (video) or off; the still's single flash is set on the still request itself.
+    const uint8_t flash = state.flashMode == 3 ? ACAMERA_FLASH_MODE_TORCH : ACAMERA_FLASH_MODE_OFF;
+    (void)request->setU8(ACAMERA_FLASH_MODE, 1, &flash);
+    // The torch at its brightest (a merged flash burst wants all the light it can get).
+    if (state.flashMode == 3 && state.flashTorchLevel > 1) {
+        const int32_t level = state.flashTorchLevel;
+        (void)request->setI32(ACAMERA_FLASH_STRENGTH_LEVEL, 1, &level);
+    }
 
     // AE priority is a distinct Camera2 mode (API 36). Explicitly write OFF for
     // ordinary Auto/Manual requests because this ACaptureRequest object is reused.

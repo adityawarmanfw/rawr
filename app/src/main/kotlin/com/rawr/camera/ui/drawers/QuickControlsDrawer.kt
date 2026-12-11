@@ -301,7 +301,9 @@ internal fun CaptureDrawer(
 private fun DrawerPageContent(page: DrawerPage, context: DrawerContext) {
     val state = context.state
     when (page) {
-        DrawerPage.Exposure -> QuickExposurePage(state, context.quick, context.onQuickEvent, context.onSelectExposureMode)
+        DrawerPage.Exposure -> QuickExposurePage(
+            state, context.dispatch, context.quick, context.onQuickEvent, context.onSelectExposureMode
+        )
         DrawerPage.Image -> QuickImagePage(context.quick, context.onQuickEvent, photo = state.captureMode == CaptureMode.Photo)
         DrawerPage.Tools -> QuickToolsPage(
             state, context.dispatch, context.videoLocked, context.onOpenMonitoring, context.onOpenSettings,
@@ -355,6 +357,7 @@ private fun PageDots(count: Int, current: Int) {
 @Composable
 private fun QuickExposurePage(
     state: CaptureUiState,
+    dispatch: CaptureDispatch,
     quick: ViewfinderQuickState,
     onQuickEvent: (CaptureQuickEvent) -> Unit,
     onSelectExposureMode: (ExposureMode) -> Unit
@@ -375,6 +378,18 @@ private fun QuickExposurePage(
     SegmentedRow(
         "anti_flicker", "Anti-flicker", AntiFlicker.entries.map { it.label }, quick.antiFlicker.ordinal, !quick.locked
     ) { onQuickEvent(CaptureQuickEvent.SetAntiFlicker(AntiFlicker.entries[it])) }
+    // Photo: the flash for stills (auto and on fire it for one fresh frame, torch keeps the LED lit so merge keeps
+    // working). Video: the torch. A lens without a flash ignores both.
+    if (state.captureMode == CaptureMode.Video) {
+        SegmentedRow(
+            "torch", "Torch", listOf("Off", "On"), if (state.videoTorch) 1 else 0, true
+        ) { dispatch(SetVideoTorch(it == 1)) }
+    } else {
+        val flashModes = com.rawr.camera.settings.model.FlashMode.entries
+        SegmentedRow(
+            "flash", "Flash", flashModes.map { it.label }, state.flashMode.ordinal, true
+        ) { dispatch(SetFlashMode(flashModes[it])) }
+    }
 }
 
 @Composable
@@ -609,6 +624,42 @@ internal fun WhiteBalancePalette(
                         }
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/** Flash for stills (Off / Auto / On / Torch) or the torch in video; a choice applies and closes the palette. */
+@Composable
+internal fun FlashPalette(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    onClose: () -> Unit,
+    modifier: Modifier
+) {
+    val video = state.captureMode == CaptureMode.Video
+    PanelShell(if (video) "Torch" else "Flash", CaptureTestTags.FLASH_PANEL, onClose, modifier) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (video) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    QuickTile("torch_off", "Off", Modifier.weight(1f), active = !state.videoTorch) {
+                        dispatch(com.rawr.camera.architecture.SetVideoTorch(false)); onClose()
+                    }
+                    QuickTile("torch_on", "On", Modifier.weight(1f), active = state.videoTorch) {
+                        dispatch(com.rawr.camera.architecture.SetVideoTorch(true)); onClose()
+                    }
+                }
+            } else {
+                val modes = com.rawr.camera.settings.model.FlashMode.entries
+                for (row in modes.chunked(2)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        row.forEach { mode ->
+                            QuickTile("flash_${mode.name.lowercase()}", mode.label, Modifier.weight(1f), active = state.flashMode == mode) {
+                                dispatch(com.rawr.camera.architecture.SetFlashMode(mode)); onClose()
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -25,6 +25,7 @@ import com.rawr.camera.architecture.PickWhiteBalanceAt
 import com.rawr.camera.architecture.ToggleMonitorPanel
 import com.rawr.camera.architecture.ToggleWhiteBalancePanel
 import com.rawr.camera.architecture.ToggleAspectPanel
+import com.rawr.camera.architecture.ToggleFlashPanel
 import com.rawr.camera.model.*
 import com.rawr.camera.ui.CaptureDimens
 import com.rawr.camera.ui.CapturePreview
@@ -35,6 +36,7 @@ import com.rawr.camera.ui.controls.DragGrip
 import com.rawr.camera.ui.drawers.MonitoringPalette
 import com.rawr.camera.ui.drawers.WhiteBalancePalette
 import com.rawr.camera.ui.drawers.AspectPalette
+import com.rawr.camera.ui.drawers.FlashPalette
 import com.rawr.camera.ui.verticalSwipes
 
 @Composable
@@ -87,8 +89,8 @@ internal fun CaptureViewfinder(
         // overlaying them. Monitor/render/white-balance palettes remain modal.
         val focusOnly =
             (showControls || controlsInTray) && state.focus.selectorOpen && !state.monitorPanelOpen &&
-                !state.whiteBalancePanelOpen && !state.aspectPanelOpen
-        val modalOpen = state.monitorPanelOpen || state.whiteBalancePanelOpen || state.aspectPanelOpen
+                !state.whiteBalancePanelOpen && !state.aspectPanelOpen && !state.flashPanelOpen
+        val modalOpen = state.monitorPanelOpen || state.whiteBalancePanelOpen || state.aspectPanelOpen || state.flashPanelOpen
         val popupOpen = focusOnly || modalOpen
         Box(
             Modifier
@@ -188,7 +190,8 @@ internal fun CaptureViewfinder(
                         state.focus.selectorOpen,
                         state.monitorPanelOpen,
                         state.whiteBalancePanelOpen,
-                        state.aspectPanelOpen
+                        state.aspectPanelOpen,
+                        state.flashPanelOpen
                     ) {
                         detectTapGestures(
                             onTap = {
@@ -196,6 +199,7 @@ internal fun CaptureViewfinder(
                                 if (state.monitorPanelOpen) dispatch(ToggleMonitorPanel)
                                 if (state.whiteBalancePanelOpen) dispatch(ToggleWhiteBalancePanel)
                                 if (state.aspectPanelOpen) dispatch(ToggleAspectPanel)
+                                if (state.flashPanelOpen) dispatch(ToggleFlashPanel)
                             }
                         )
                     }
@@ -209,6 +213,8 @@ internal fun CaptureViewfinder(
                     .padding(horizontal = 10.dp, vertical = 10.dp).widthIn(max = 380.dp).fillMaxWidth()
                 if (state.monitorPanelOpen) {
                     MonitoringPalette(state, dispatch, { dispatch(ToggleMonitorPanel) }, paletteModifier)
+                } else if (state.flashPanelOpen) {
+                    FlashPalette(state, dispatch, { dispatch(ToggleFlashPanel) }, paletteModifier)
                 } else if (state.aspectPanelOpen) {
                     AspectPalette(state, dispatch, { dispatch(ToggleAspectPanel) }, paletteModifier)
                 } else {

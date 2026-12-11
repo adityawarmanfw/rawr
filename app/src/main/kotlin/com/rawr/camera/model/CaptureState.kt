@@ -179,10 +179,12 @@ data class CaptureUiState(
     val autoWhiteBalanceTemperatureK: Int? = null,
     val autoWhiteBalanceTint: Int? = null,
     val whiteBalancePanelOpen: Boolean = false,
-    /** WB sampler armed: the next viewfinder tap neutralises that area (Manual WB). */
-    val whiteBalancePickArmed: Boolean = false,
     /** The aspect ratio palette (video or photo, by capture mode). */
     val aspectPanelOpen: Boolean = false,
+    /** The flash palette (photo: Off / Auto / On / Torch; video: the torch). */
+    val flashPanelOpen: Boolean = false,
+    /** WB sampler armed: the next viewfinder tap neutralises that area (Manual WB). */
+    val whiteBalancePickArmed: Boolean = false,
     /** Auto overlays armed by the user; each renders only while its interaction trigger fires. */
     val armedOverlays: Set<OverlayMode> = emptySet(),
     /** Manual exclusive FalseColor, independent of the auto trigger gates. */
@@ -204,6 +206,10 @@ data class CaptureUiState(
     /** Self-timer delay; Off means immediate shutter. Persisted via settings. */
     val selfTimer: com.rawr.camera.settings.model.SelfTimer =
         com.rawr.camera.settings.model.SelfTimer.Off,
+    /** Flash for stills; persisted via settings. */
+    val flashMode: com.rawr.camera.settings.model.FlashMode = com.rawr.camera.settings.model.FlashMode.Off,
+    /** Torch while in video mode; off at each launch. */
+    val videoTorch: Boolean = false,
     /** Remaining countdown in ms while a self-timer run is active; null when idle. */
     val selfTimerRemainingMs: Long? = null,
     /** Monotonic run id; ticks from a stale run are ignored. */

@@ -610,6 +610,7 @@ data class SettingsValues(
     val peakingSensitivityId: String,
     val imageTone: ImageToneState,
     val selfTimer: SelfTimer = SelfTimer.Off,
+    val flashMode: FlashMode = FlashMode.Off,
     val locationTagging: Boolean = false,
     val oisEnabledPreference: Boolean = true,
     /** User lens configuration in capture-screen order; null = this device's built-in lenses. */

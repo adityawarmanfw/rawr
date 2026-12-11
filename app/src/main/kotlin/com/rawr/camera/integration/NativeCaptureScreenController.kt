@@ -282,7 +282,7 @@ class NativeCaptureScreenController(
 
     private fun PresentationCaptureAction.isDurableCapturePreference(): Boolean = when (this) {
         CycleOutputFormat, is SetWaveformMode -> true
-        is ToggleOverlayArmed, is ToggleFalseColor, is ToggleScope -> true
+        is ToggleOverlayArmed, is ToggleFalseColor, is ToggleScope, is SetFlashMode -> true
         ToggleFilmSim, ToggleMultiframe -> true
         is SetCaptureGrid -> true
         is SetCaptureMode, CycleVideoResolution, CycleVideoFps, ToggleVideoLog, is SetVideoAspect, is SetPhotoAspect -> true

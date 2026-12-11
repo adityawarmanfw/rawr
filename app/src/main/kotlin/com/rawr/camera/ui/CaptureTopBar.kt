@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import com.rawr.camera.ui.icons.Icons
 import com.rawr.camera.ui.icons.outlined.AspectRatio
+import com.rawr.camera.ui.icons.outlined.FlashOn
 import com.rawr.camera.ui.icons.outlined.Settings
 import com.rawr.camera.ui.icons.outlined.Timer
 import com.rawr.camera.ui.icons.outlined.TimerOff
@@ -43,6 +44,7 @@ internal fun CaptureTopBar(
     onOpenSettings: () -> Unit,
     videoLocked: Boolean = false,
     onOpenMonitoring: () -> Unit,
+    onOpenFlash: () -> Unit,
     onOpenAspect: () -> Unit,
     controlsEnabled: Boolean = true
 ) {
@@ -111,6 +113,7 @@ internal fun CaptureTopBar(
         TopBarSlot {
             SelfTimerTopBarChoice(state, dispatch, enabled = controlsEnabled, font = font)
         }
+        TopBarSlot { FlashTopBarButton(state, onOpenFlash, controlsEnabled, font) }
         TopBarSlot { AspectTopBarButton(state, onOpenAspect, controlsEnabled && !videoLocked, font) }
         TopBarSlot {
             IconToggleButton(
@@ -203,6 +206,46 @@ private fun SelfTimerTopBarChoice(
             Text(
                 tr(label),
                 color = if (armed) CaptureColors.Accent else CaptureColors.Muted,
+                fontFamily = font,
+                fontSize = 9.sp,
+                lineHeight = 10.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier.uprightInLandscape(state.orientation)
+            )
+        }
+    }
+}
+
+/** Flash for stills (Off / Auto / On / Torch) or the video torch; opens the flash palette. */
+@Composable
+private fun FlashTopBarButton(
+    state: CaptureUiState,
+    onOpen: () -> Unit,
+    enabled: Boolean,
+    font: androidx.compose.ui.text.font.FontFamily?
+) {
+    val haptics = LocalCaptureHaptics.current
+    val video = state.captureMode == CaptureMode.Video
+    val label = if (video) (if (state.videoTorch) "TORCH" else "OFF") else state.flashMode.label.uppercase()
+    val lit = if (video) state.videoTorch else state.flashMode != com.rawr.camera.settings.model.FlashMode.Off
+    TextButton(
+        onClick = { haptics.selection(); onOpen() },
+        enabled = enabled,
+        modifier = Modifier.size(48.dp).testTag(CaptureTestTags.TOPBAR_FLASH)
+            .semantics { contentDescription = if (video) "Torch $label" else "Flash $label. Tap to choose." },
+        contentPadding = PaddingValues(0.dp)
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                Icons.Outlined.FlashOn,
+                contentDescription = null,
+                tint = if (lit) CaptureColors.Accent else CaptureColors.Muted,
+                modifier = Modifier.size(22.dp).uprightInLandscape(state.orientation)
+            )
+            Text(
+                tr(label),
+                color = if (lit) CaptureColors.Accent else CaptureColors.Muted,
                 fontFamily = font,
                 fontSize = 9.sp,
                 lineHeight = 10.sp,
