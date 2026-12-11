@@ -3,6 +3,8 @@ package com.rawr.camera.ui.drawers
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -25,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** A deep look (film: sections, subsections, controls, option lists) as stacked rows, like the old strip. */
 @RunWith(RobolectricTestRunner::class)
@@ -69,7 +72,7 @@ class LookRowsTest {
             CaptureTheme {
                 // About the room the bottom drawer's page has: tabs and cells must all fit without scrolling.
                 Box(Modifier.fillMaxWidth().height(160.dp)) {
-                    LookParamsBlock(source(), overPreview = false, tagPrefix = "look_", navFirst = true, cellWidth = 112.dp, tabHeight = 30.dp)
+                    LookParamsBlock(source(), overPreview = false, tagPrefix = "look_", bottomUp = false, cellWidth = 112.dp, tabHeight = 30.dp)
                 }
             }
         }
@@ -95,5 +98,24 @@ class LookRowsTest {
         tag("look_section_grain").performClick()
         tag("look_param_amount").assertIsDisplayed()
         tag("look_subsection_stock").assertDoesNotExist()
+    }
+
+    @Test fun theStripGrowsUpwardFromItsLooksRowAndTheDrawerReadsTopDown() {
+        var bottomUp by androidx.compose.runtime.mutableStateOf(true)
+        compose.setContent {
+            CaptureTheme {
+                Box(Modifier.fillMaxWidth().height(300.dp)) {
+                    LookParamsBlock(source(), overPreview = false, tagPrefix = "look_", bottomUp = bottomUp, cellWidth = 112.dp, tabHeight = 30.dp)
+                }
+            }
+        }
+        fun y(id: String) = tag(id).fetchSemanticsNode().boundsInRoot.top
+        // Sections nearest the thumb, then subsections, the controls on top.
+        assertTrue(y("look_param_push") < y("look_subsection_stock"))
+        assertTrue(y("look_subsection_stock") < y("look_section_film"))
+        bottomUp = false
+        compose.waitForIdle()
+        assertTrue(y("look_section_film") < y("look_subsection_stock"))
+        assertTrue(y("look_subsection_stock") < y("look_param_push"))
     }
 }

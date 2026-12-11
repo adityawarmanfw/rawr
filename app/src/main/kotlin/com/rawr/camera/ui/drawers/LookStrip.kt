@@ -68,6 +68,12 @@ internal fun LookStrip(source: LookSource, modifier: Modifier = Modifier) {
         // Plain taps on the strip must not fall through to tap-to-focus.
         modifier.fillMaxWidth().testTag(CaptureTestTags.LOOK_STRIP).pointerInput(Unit) { detectTapGestures(onTap = {}) }
     ) {
+        // The levels grow upward from the looks row, which stays where it is: sections above it, then subsections,
+        // then the controls on top.
+        if (open && quick != null) LookParamsBlock(
+            source, overPreview = true, tagPrefix = "look_strip_", bottomUp = true,
+            cellWidth = 96.dp, tabHeight = 34.dp, modifier = Modifier.padding(horizontal = 6.dp)
+        )
         Row(Modifier.fillMaxWidth().height(StripRowHeight), verticalAlignment = Alignment.CenterVertically) {
             LookChoicesRow(source, overPreview = true, tagPrefix = "look_strip_", height = StripRowHeight, modifier = Modifier.weight(1f))
             StripButton(
@@ -75,10 +81,6 @@ internal fun LookStrip(source: LookSource, modifier: Modifier = Modifier) {
                 onClick = { open = !open }
             ) { CaptureText(if (open) "PARAMS ⌄" else "PARAMS ›", if (quick != null) LabelColor else PreviewLabelMuted, size = 12, overPreview = true) }
         }
-        if (open && quick != null) LookParamsBlock(
-            source, overPreview = true, tagPrefix = "look_strip_", navFirst = false,
-            cellWidth = 96.dp, tabHeight = 34.dp, modifier = Modifier.padding(horizontal = 6.dp)
-        )
     }
 }
 

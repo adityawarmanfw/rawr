@@ -131,15 +131,16 @@ internal fun lookItemKey(item: FilmStripItem): String = when (item) {
 }
 
 /**
- * The open look's sections, subsections and controls as stacked rows. [navFirst] puts the tabs above the controls
- * (the drawer); otherwise the controls sit above the tabs, which end up nearest the thumb (the strip).
+ * The open look's sections, subsections and controls as stacked rows. The drawer reads top down: sections, then
+ * subsections, then controls. With [bottomUp] (the strip) the levels grow upward from the bottom instead, as the old
+ * strip did: sections nearest the thumb, subsections above them, the controls on top.
  */
 @Composable
 internal fun LookParamsBlock(
     source: LookSource,
     overPreview: Boolean,
     tagPrefix: String,
-    navFirst: Boolean,
+    bottomUp: Boolean,
     cellWidth: Dp,
     tabHeight: Dp,
     modifier: Modifier = Modifier
@@ -155,7 +156,7 @@ internal fun LookParamsBlock(
     val drill = drillKey?.let { quick.discretes[it] }
 
     @Composable
-    fun Tabs() {
+    fun SectionTabs() {
         LazyRow(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             items(sections, key = { it.key }) { candidate ->
                 LookTab(
@@ -172,6 +173,10 @@ internal fun LookParamsBlock(
                 )
             }
         }
+    }
+
+    @Composable
+    fun SubsectionTabs() {
         if (section.subsections.size > 1) LazyRow(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             items(section.subsections, key = { it.key }) { candidate ->
                 LookTab(
@@ -240,12 +245,14 @@ internal fun LookParamsBlock(
     }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (navFirst) {
-            Tabs()
+        if (bottomUp) {
             Controls()
+            SubsectionTabs()
+            SectionTabs()
         } else {
+            SectionTabs()
+            SubsectionTabs()
             Controls()
-            Tabs()
         }
     }
 }

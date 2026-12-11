@@ -260,7 +260,7 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                 source.message ?: "This look has no adjustable controls.", MutedLabelColor,
                 modifier = Modifier.padding(start = 2.dp, top = 6.dp), maxLines = 2
             ) else LookParamsBlock(
-                source, overPreview = false, tagPrefix = "look_", navFirst = true,
+                source, overPreview = false, tagPrefix = "look_", bottomUp = false,
                 cellWidth = 112.dp, tabHeight = 30.dp
             )
         }
