@@ -3,6 +3,8 @@ package com.rawr.camera.ui.drawers
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import com.rawr.camera.ui.icons.Icons
+import com.rawr.camera.ui.icons.outlined.ChevronLeft
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -247,15 +252,12 @@ internal fun LookParamsBlock(
                 horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically
             ) {
                 item(key = "back") {
-                    LookTab(
-                        tag = CaptureTestTags.panelItem("${tagPrefix}option_back"),
-                        description = "Back to the controls",
-                        label = "‹ ${drill.shortLabel}",
-                        active = false,
-                        overPreview = overPreview,
-                        height = cellHeight,
-                        role = Role.Button,
-                        onClick = { drillKey = null }
+                    LookBackButton(tagPrefix, drill.shortLabel, overPreview, cellHeight) { drillKey = null }
+                }
+                item(key = "name") {
+                    CaptureText(
+                        drill.shortLabel, if (overPreview) PreviewLabelMuted else LookTabText, size = if (compact) 9 else 11,
+                        overPreview = overPreview, modifier = Modifier.padding(horizontal = 10.dp)
                     )
                 }
                 items(drill.options.size, key = { "o$it" }) { index ->
@@ -304,15 +306,41 @@ internal fun LookParamsBlock(
     }
 }
 
-/** Undo and redo for the look's controls; a button only shows while it has something to do. */
+/** Undo and redo for the strip: just the icons, each shown only while it has something to do. */
 @Composable
-internal fun UndoRedoButtons(source: LookSource, tagPrefix: String, overPreview: Boolean, height: Dp = 36.dp) {
+internal fun UndoRedoButtons(source: LookSource, tagPrefix: String, height: Dp) {
     if (source.canUndo) CaptureButton(
         tag = CaptureTestTags.panelItem("${tagPrefix}undo"), description = "Undo the last look change",
-        modifier = Modifier.height(height).width(height), onClick = source.undo
-    ) { CaptureText("↶", LabelColor, size = 17, overPreview = overPreview, modifier = Modifier.align(Alignment.Center)) }
+        modifier = Modifier.height(height).width(36.dp), onClick = source.undo
+    ) { StripIcon(UndoIcon) }
     if (source.canRedo) CaptureButton(
         tag = CaptureTestTags.panelItem("${tagPrefix}redo"), description = "Redo the look change",
-        modifier = Modifier.height(height).width(height), onClick = source.redo
-    ) { CaptureText("↷", LabelColor, size = 17, overPreview = overPreview, modifier = Modifier.align(Alignment.Center)) }
+        modifier = Modifier.height(height).width(36.dp), onClick = source.redo
+    ) { StripIcon(RedoIcon) }
+}
+
+@Composable
+private fun BoxScope.StripIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    // A shadow under the icon keeps it readable over the picture, like the strip's text.
+    Icon(icon, null, Modifier.align(Alignment.Center).offset(1.dp, 1.dp).size(18.dp), tint = androidx.compose.ui.graphics.Color.Black.copy(alpha = .6f))
+    Icon(icon, null, Modifier.align(Alignment.Center).size(18.dp), tint = LabelColor)
+}
+
+/** A plain, boxed Back: a chevron and the word, so leaving an option list is never a guess. */
+@Composable
+private fun LookBackButton(tagPrefix: String, label: String, overPreview: Boolean, height: Dp, onClick: () -> Unit) {
+    CaptureButton(
+        tag = CaptureTestTags.panelItem("${tagPrefix}option_back"),
+        description = "Back to the controls",
+        role = Role.Button,
+        modifier = Modifier.height(height - 8.dp).background(
+            if (overPreview) androidx.compose.ui.graphics.Color.Black.copy(alpha = .45f) else SelectionColor, RoundedCornerShape(18.dp)
+        ),
+        onClick = onClick
+    ) {
+        Row(Modifier.padding(start = 6.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.ChevronLeft, null, Modifier.size(20.dp), tint = LabelColor)
+            CaptureText("Back", LabelColor, size = 12, emphasized = true, overPreview = overPreview)
+        }
+    }
 }

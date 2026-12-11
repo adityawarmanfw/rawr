@@ -70,6 +70,8 @@ import androidx.compose.foundation.border
 import com.rawr.camera.ui.drawers.CaptureDrawer
 import com.rawr.camera.ui.drawers.DrawerContext
 import com.rawr.camera.ui.drawers.BottomDrawerHeight
+import com.rawr.camera.ui.drawers.BottomDrawerMinHeight
+import com.rawr.camera.ui.drawers.DrawerResize
 import com.rawr.camera.ui.drawers.LookHistory
 import com.rawr.camera.ui.drawers.LookPageHeight
 import com.rawr.camera.ui.drawers.LookStrip
@@ -280,8 +282,29 @@ internal fun PhysicalCaptureLayout(
         val viewfinderWidth = minOf(maxWidth, viewfinderMaxHeight * .75f)
         val photoFrame = DpSize(viewfinderWidth, viewfinderWidth * 4f / 3f)
         // A little taller than the bottom drawer; longer pages scroll inside it.
-        // The bottom drawer's extra height gives way on a short screen, never below the controls it covers.
-        val bottomDrawerHeight = BottomDrawerHeight.coerceAtMost(maxOf(LookPageHeight, maxHeight - CaptureDimens.TopBarHeight - 100.dp))
+        // The bottom drawer: its default height gives way on a short screen, never below the controls it covers, and
+        // the user can drag it between that and most of the screen. A drag shows live; letting go keeps it.
+        val bottomDrawerMax = maxOf(BottomDrawerMinHeight, (maxHeight - CaptureDimens.TopBarHeight - 100.dp).coerceAtMost(560.dp))
+        val bottomDrawerDefault = BottomDrawerHeight.coerceAtMost(bottomDrawerMax)
+        var bottomDrawerDp by remember(arrangement.bottomDrawerHeight) {
+            mutableFloatStateOf(arrangement.bottomDrawerHeight.takeIf { it > 0 }?.toFloat() ?: BottomDrawerHeight.value)
+        }
+        val bottomDrawerHeight = bottomDrawerDp.dp.coerceIn(BottomDrawerMinHeight, bottomDrawerMax)
+        val keepBottomDrawerHeight = { dp: Int ->
+            if (dp != arrangement.bottomDrawerHeight) onQuickEvent(CaptureQuickEvent.SetArrangement(arrangement.copy(bottomDrawerHeight = dp)))
+        }
+        val bottomDrawerResize = DrawerResize(
+            // Reads the state itself, not a height captured when this was composed: drag events outrun recomposition.
+            onDrag = { dy -> bottomDrawerDp = (bottomDrawerDp - dy.value).coerceIn(BottomDrawerMinHeight.value, bottomDrawerMax.value) },
+            onEnd = {
+                val kept = bottomDrawerDp.coerceIn(BottomDrawerMinHeight.value, bottomDrawerMax.value).roundToInt()
+                keepBottomDrawerHeight(if (kept == bottomDrawerDefault.value.roundToInt()) 0 else kept)
+            },
+            onReset = {
+                bottomDrawerDp = BottomDrawerHeight.value
+                keepBottomDrawerHeight(0)
+            }
+        )
         val maxDrawerHeight = (maxHeight - CaptureDimens.TopBarHeight - 100.dp).coerceIn(140.dp, DrawerBaseHeight + 100.dp)
         // The Customize page may reach down the viewfinder, but never over the rows floating along its bottom (the
         // scrubbers, the sliders, the lens row): it stops a little above the tallest stack of them, so each change shows.
@@ -463,7 +486,8 @@ internal fun PhysicalCaptureLayout(
                                 context = drawers,
                                 initialPage = bottomPageId?.let(DrawerPage::fromId),
                                 onPageChange = { bottomPageId = it.id },
-                                modifier = Modifier.fillMaxWidth().height(bottomDrawerHeight)
+                                modifier = Modifier.fillMaxWidth().height(bottomDrawerHeight),
+                                resize = bottomDrawerResize
                             )
                         }
                     }

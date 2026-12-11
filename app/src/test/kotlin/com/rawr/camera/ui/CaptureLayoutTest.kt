@@ -513,7 +513,9 @@ class CaptureLayoutTest {
         compose.mainClock.advanceTimeBy(400)
         compose.waitForIdle()
         fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.panelItem(id))
-        item("look_undo").assertDoesNotExist()
+        // Always there, dimmed until it has something to do.
+        item("look_undo").assertIsNotEnabled()
+        item("look_redo").assertIsNotEnabled()
         item("look_section_colour").performClick()
         compose.waitForIdle()
         item("look_param_contrast").performSemanticsAction(SemanticsActions.SetProgress) { it(30f) }
@@ -526,7 +528,7 @@ class CaptureLayoutTest {
         item("look_undo").performClick()
         compose.waitForIdle()
         assertEquals(0, controller.state.value.contrast)
-        item("look_undo").assertDoesNotExist()
+        item("look_undo").assertIsNotEnabled()
         item("look_redo").performClick()
         compose.waitForIdle()
         assertEquals(30, controller.state.value.contrast)
@@ -537,6 +539,30 @@ class CaptureLayoutTest {
         item("look_undo").performClick()
         compose.waitForIdle()
         assertEquals(30, controller.state.value.contrast)
+    }
+
+    @Test fun theBottomDrawerHeightIsDraggedFromItsHandleAndKept() {
+        quickState = quickState.copy(
+            arrangement = ControlArrangement.Default.copy(bottomDrawer = listOf(DrawerPage.Look, DrawerPage.Exposure, DrawerPage.Image))
+        )
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        fun height() = compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER).fetchSemanticsNode().boundsInRoot.height / compose.density.density
+        assertEquals(BottomDrawerHeight.value, height(), 1f)
+        compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER_HANDLE).performTouchInput { swipeUp(startY = centerY, endY = centerY - 80f, durationMillis = 300) }
+        compose.waitForIdle()
+        assertTrue(height() > BottomDrawerHeight.value + 40f, "height ${height()}")
+        assertTrue(quickState.arrangement.bottomDrawerHeight > BottomDrawerHeight.value.toInt() + 40)
+        // Dragged down it stops at the height of the controls it covers, and a double tap puts the default back.
+        compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER_HANDLE).performTouchInput { swipeDown(startY = centerY, endY = centerY + 600f, durationMillis = 300) }
+        compose.waitForIdle()
+        assertEquals(DrawerBaseHeight.value, height(), 1f)
+        compose.onNodeWithTag(CaptureTestTags.BOTTOM_DRAWER_HANDLE).performTouchInput { doubleClick() }
+        compose.waitForIdle()
+        assertEquals(BottomDrawerHeight.value, height(), 1f)
+        assertEquals(0, quickState.arrangement.bottomDrawerHeight)
     }
 
     @Test fun holdingBeforeComparesAndReleasingRestores() {

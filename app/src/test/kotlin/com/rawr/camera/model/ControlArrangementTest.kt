@@ -68,6 +68,12 @@ class ControlArrangementTest {
         assertEquals(false, ControlArrangement.decode("""{"top":["tools"],"bottom":[]}""").lookStrip)
     }
 
+    @Test fun theBottomDrawerHeightSurvivesEncodingAndDefaultsToNone() {
+        assertEquals(0, ControlArrangement.Default.bottomDrawerHeight)
+        assertEquals(380, ControlArrangement.decode(ControlArrangement.Default.copy(bottomDrawerHeight = 380).encode()).bottomDrawerHeight)
+        assertEquals(0, ControlArrangement.decode("""{"top":["tools"],"bottom":[]}""").bottomDrawerHeight)
+    }
+
     @Test fun decodeDropsUnknownAndMisplacedEntries() {
         val json = """{"photo":{"shutter_left_top":"video_fps","shutter_left_bottom":"nope","camera_row_end":"grid",
             "camera_row_start":"grid","bogus_slot":"focus"},"top":["tools","tools","x"],"bottom":["tools","look"]}"""

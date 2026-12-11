@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -253,56 +254,12 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                     .padding(horizontal = 12.dp)
             )
     ) {
-        // Header: every look side by side (the active one lifted), Reset all while anything is off its default, close.
+        // Header: every look side by side, the active one lifted; the drawer on its own also has a close button.
         Row(
             Modifier.fillMaxWidth().height(if (embedded) 40.dp else 48.dp).then(if (embedded) Modifier else Modifier.verticalSwipe(down = true, onSwipe = onClose)),
             verticalAlignment = Alignment.CenterVertically
         ) {
             LookChoicesRow(source, overPreview = false, tagPrefix = "look_", height = 34.dp, modifier = Modifier.weight(1f))
-            if (source.enabled && (source.canUndo || source.canRedo)) {
-                UndoRedoButtons(source, "look_", overPreview = false)
-            }
-            if (source.enabled && changedParams.isNotEmpty()) {
-                // Hold to see the preview with this look's defaults; release to get your edits back.
-                var held by remember { mutableStateOf(false) }
-                val haptics = LocalCaptureHaptics.current
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    Modifier.size(36.dp)
-                        .graphicsLayer { val scale = if (held) 1.12f else 1f; scaleX = scale; scaleY = scale }
-                        .background(if (held) CaptureColors.Accent else TileColor, CircleShape)
-                        .testTag(CaptureTestTags.panelItem("look_compare"))
-                        .pointerInput(Unit) {
-                            detectTapGestures(onPress = {
-                                held = true
-                                haptics.selection()
-                                onCompare(true)
-                                try { tryAwaitRelease() } finally {
-                                    held = false
-                                    haptics.selection()
-                                    onCompare(false)
-                                }
-                            })
-                        }
-                        .semantics { contentDescription = "Hold to see the look without your changes" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Before/after glyph: a circle with its left half filled.
-                    val ink = if (held) Color.Black else LabelColor
-                    Canvas(Modifier.size(18.dp)) {
-                        val stroke = 1.6.dp.toPx()
-                        drawCircle(ink, radius = size.minDimension / 2f - stroke / 2f, style = Stroke(stroke))
-                        drawArc(ink, startAngle = 90f, sweepAngle = 180f, useCenter = true)
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                CaptureButton(
-                    tag = CaptureTestTags.panelItem("look_reset_all"),
-                    description = "Reset all to the look's defaults",
-                    modifier = Modifier.height(36.dp),
-                    onClick = source.resetAll
-                ) { CaptureText("Reset all", CaptureColors.Accent, modifier = Modifier.padding(horizontal = 12.dp)) }
-            }
             if (!embedded) CaptureButton(
                 tag = CaptureTestTags.panelItem("close_look"),
                 description = "Close look controls",
@@ -310,19 +267,32 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                 onClick = onClose
             ) { Icon(Icons.Outlined.Close, null, Modifier.size(19.dp), tint = LabelColor) }
         }
-        Box(Modifier.fillMaxWidth().weight(1f)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             if (quick == null || quick.sections.isEmpty()) CaptureText(
                 source.message ?: "This look has no adjustable controls.", MutedLabelColor,
                 modifier = Modifier.padding(start = 2.dp, top = 6.dp), maxLines = 2
-            ) else LookParamsBlock(
-                source, overPreview = false, tagPrefix = "look_", bottomUp = false,
-                cellWidth = 112.dp, tabHeight = 38.dp
-            )
+            ) else {
+                // The actions need a row of their own below the controls; a short drawer leaves them out.
+                val hasSubsections = quick.sections.any { it.subsections.size > 1 }
+                val controlsHeight = SectionTabHeight + (if (hasSubsections) SubsectionTabHeight + 6.dp else 0.dp) + CellHeight + 12.dp
+                val showActions = source.enabled && maxHeight >= controlsHeight + LookActionsHeight + 6.dp
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LookParamsBlock(
+                        source, overPreview = false, tagPrefix = "look_", bottomUp = false,
+                        cellWidth = 112.dp, tabHeight = SectionTabHeight
+                    )
+                    if (showActions) LookActions(source, onCompare, changedParams.isNotEmpty())
+                }
+            }
         }
     }
 }
 
+
 internal val CellHeight = 52.dp
+private val SectionTabHeight = 34.dp
+private val SubsectionTabHeight = 28.dp
+private val LookActionsHeight = 40.dp
 
 /** The strip's cells: two centred lines of text, no card. */
 internal val CompactCellHeight = 36.dp
@@ -560,5 +530,70 @@ internal fun CompactCellText(label: String, value: String, valueColor: Color, mo
     Column(modifier.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         CaptureText(value, valueColor, size = 11, emphasized = true, maxLines = 1, overPreview = true)
         CaptureText(label, com.rawr.camera.ui.controls.PreviewLabelMuted, size = 9, maxLines = 1, overPreview = true)
+    }
+}
+
+/**
+ * Undo, redo, the before/after hold and Reset all, in a row of their own under the controls, each with its icon and
+ * name so none has to be guessed. What cannot be used right now is dimmed.
+ */
+@Composable
+private fun LookActions(source: LookSource, onCompare: (Boolean) -> Unit, anyChanged: Boolean) {
+    val haptics = LocalCaptureHaptics.current
+    Row(Modifier.fillMaxWidth().height(LookActionsHeight), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        LookAction("look_undo", "Undo", "Undo the last look change", UndoIcon, source.canUndo, source.undo)
+        LookAction("look_redo", "Redo", "Redo the look change", RedoIcon, source.canRedo, source.redo)
+        Spacer(Modifier.weight(1f))
+        // Hold to see the preview with this look's defaults; release to get your edits back.
+        var held by remember { mutableStateOf(false) }
+        if (anyChanged) Row(
+            Modifier.height(36.dp)
+                .graphicsLayer { val scale = if (held) 1.06f else 1f; scaleX = scale; scaleY = scale }
+                .background(if (held) CaptureColors.Accent else TileColor, RoundedCornerShape(18.dp))
+                .testTag(CaptureTestTags.panelItem("look_compare"))
+                .pointerInput(Unit) {
+                    detectTapGestures(onPress = {
+                        held = true
+                        haptics.selection()
+                        onCompare(true)
+                        try { tryAwaitRelease() } finally {
+                            held = false
+                            haptics.selection()
+                            onCompare(false)
+                        }
+                    })
+                }
+                .semantics { contentDescription = "Hold to see the look without your changes" }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            val ink = if (held) Color.Black else LabelColor
+            Canvas(Modifier.size(15.dp)) {
+                val stroke = 1.5.dp.toPx()
+                drawCircle(ink, radius = size.minDimension / 2f - stroke / 2f, style = Stroke(stroke))
+                drawArc(ink, startAngle = 90f, sweepAngle = 180f, useCenter = true)
+            }
+            CaptureText("Before", ink)
+        }
+        if (anyChanged) CaptureButton(
+            tag = CaptureTestTags.panelItem("look_reset_all"),
+            description = "Reset all to the look's defaults",
+            modifier = Modifier.height(36.dp).background(TileColor, RoundedCornerShape(18.dp)),
+            onClick = source.resetAll
+        ) { CaptureText("Reset all", CaptureColors.Accent, modifier = Modifier.padding(horizontal = 14.dp)) }
+    }
+}
+
+@Composable
+private fun LookAction(id: String, label: String, description: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+    CaptureButton(
+        tag = CaptureTestTags.panelItem(id), description = description, enabled = enabled,
+        modifier = Modifier.height(36.dp).alpha(if (enabled) 1f else .35f).background(TileColor, RoundedCornerShape(18.dp)),
+        onClick = onClick
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(icon, null, Modifier.size(16.dp), tint = LabelColor)
+            CaptureText(label, LabelColor)
+        }
     }
 }

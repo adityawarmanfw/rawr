@@ -80,7 +80,7 @@ internal fun LookStrip(source: LookSource, modifier: Modifier = Modifier) {
                 source, overPreview = true, tagPrefix = "look_strip_", height = StripRowHeight, modifier = Modifier.weight(1f),
                 toTheRight = true, size = 11
             )
-            if (quick != null) UndoRedoButtons(source, "look_strip_", overPreview = true, height = StripRowHeight)
+            if (quick != null) UndoRedoButtons(source, "look_strip_", StripRowHeight)
             StripButton(
                 "look_strip_params", if (open) "Close look parameters" else "Look parameters", enabled = quick != null,
                 onClick = { open = !open }
