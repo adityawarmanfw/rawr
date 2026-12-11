@@ -61,7 +61,7 @@ class LookRowsTest {
                 FilmSimQuickSection("grain", "Grain", listOf(FilmSimQuickSubsection("grain", "Grain", listOf(FilmStripItem.Numeric("amount")))))
             ),
             params = listOf("push", "toe", "amount").associateWith(::param),
-            discretes = mapOf("stock" to FilmSimQuickDiscrete("stock", "STOCK", ('A'..'N').map { "Stock $it" }, stock))
+            discretes = mapOf("stock" to FilmSimQuickDiscrete("stock", "STOCK", ('A'..'N').map { "Kodak Portra 400 Natural Grade Scan Variant Number $it" }, stock))
         ),
         message = null, enabled = true,
         scrub = { _, _ -> }, reset = {}, scrubDiscrete = { _, index -> stock = index }, setFlag = { _, _ -> }, finished = {}
@@ -152,17 +152,53 @@ class LookRowsTest {
             }
         }
         tag("look_choice_stock").performClick()
-        val before = tag("look_option_back").fetchSemanticsNode().positionInRoot.x
-        // Fourteen options are wider than the phone, so the row scrolls.
-        val optionBefore = tag("look_option_stock_3").fetchSemanticsNode().positionInRoot.x
-        tag("look_option_stock_3").performTouchInput { swipeLeft(startX = centerX, endX = centerX - 200f, durationMillis = 150) }
+        compose.waitForIdle()
+        val back = tag("look_option_back").fetchSemanticsNode().positionInRoot.x
+        // Fourteen long options are far wider than the phone, so the row scrolls.
+        val optionBefore = tag("look_option_stock_0").fetchSemanticsNode().positionInRoot.x
+        tag("look_option_stock_0").performTouchInput { swipeLeft(startX = centerX, endX = centerX - 40f, durationMillis = 150) }
         compose.waitForIdle()
         tag("look_option_back").assertIsDisplayed()
-        val optionAfter = tag("look_option_stock_3").fetchSemanticsNode().positionInRoot.x
-        assertTrue(optionAfter < optionBefore - 50f, "the options did not scroll: $optionBefore -> $optionAfter")
-        assertEquals(before, tag("look_option_back").fetchSemanticsNode().positionInRoot.x, 0.5f)
+        val optionAfter = tag("look_option_stock_0").fetchSemanticsNode().positionInRoot.x
+        assertTrue(optionAfter < optionBefore - 15f, "the options did not scroll: $optionBefore -> $optionAfter")
+        assertEquals(back, tag("look_option_back").fetchSemanticsNode().positionInRoot.x, 0.5f)
         tag("look_option_back").performClick()
         tag("look_param_push").assertIsDisplayed()
+    }
+
+    @Test fun anOptionListOpensWithTheCurrentOptionFirst() {
+        stock = 5
+        compose.setContent {
+            CaptureTheme {
+                Box(Modifier.fillMaxWidth().height(200.dp)) {
+                    LookParamsBlock(source(), overPreview = false, tagPrefix = "look_", bottomUp = false, cellWidth = 112.dp, tabHeight = 34.dp)
+                }
+            }
+        }
+        tag("look_choice_stock").performClick()
+        compose.waitForIdle()
+        // Stock F (index 5) is the first option in view, right after Back.
+        val back = tag("look_option_back").fetchSemanticsNode().boundsInRoot
+        val current = tag("look_option_stock_5").fetchSemanticsNode().positionInRoot.x
+        assertTrue(current < back.right + 24f, "current option at $current, Back ends at ${back.right}")
+    }
+
+    @Test fun overThePictureBackIsBareTextAtTheRightThumb() {
+        compose.setContent {
+            CaptureTheme {
+                Box(Modifier.fillMaxWidth().height(200.dp)) {
+                    LookParamsBlock(
+                        source(), overPreview = true, tagPrefix = "look_strip_", bottomUp = true,
+                        cellWidth = 68.dp, tabHeight = 28.dp, compact = true
+                    )
+                }
+            }
+        }
+        tag("look_choice_stock").performClick()
+        compose.waitForIdle()
+        val back = tag("look_strip_option_back").fetchSemanticsNode().boundsInRoot
+        assertTrue(back.left > 384f / 2, "Back at ${back.left}")
+        assertTrue(back.right <= 384f + 1f)
     }
 
     @Test fun theDefaultBottomDrawerHoldsTheLookPageWithItsActions() {

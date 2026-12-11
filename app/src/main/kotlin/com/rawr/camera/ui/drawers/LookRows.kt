@@ -140,7 +140,13 @@ internal fun LookChoicesRow(
 ) {
     val state = rememberLazyListState()
     val selected = source.choices.indexOfFirst { it.selected }
-    LaunchedEffect(source.choices.size) { if (selected > 0) state.scrollToItem(selected) }
+    // The active look is the first one in view: there at once, and brought back to the front when it changes.
+    var placed by remember { mutableStateOf(false) }
+    LaunchedEffect(selected, source.choices.size) {
+        if (selected < 0) return@LaunchedEffect
+        if (placed) state.animateScrollToItem(selected) else state.scrollToItem(selected)
+        placed = true
+    }
     val changed = source.quick?.params?.values?.any { !it.isDefault } == true
     LazyRow(
         modifier, state = state, verticalAlignment = Alignment.CenterVertically,
@@ -246,13 +252,15 @@ internal fun LookParamsBlock(
     @Composable
     fun Controls() {
         if (drill != null) {
-            // An option list (a stock, a curve) is too long to step through one tap at a time: it takes the row. Back
-            // stays put at the left while the options scroll, like the old strip's, so leaving is always one tap.
+            // An option list (a stock, a curve) is too long to step through one tap at a time: it takes the row, opening
+            // with the current option first. Back stays put (left in the drawer, by the right thumb over the picture)
+            // while the options scroll, so leaving is always one tap.
+            val options = rememberLazyListState()
+            LaunchedEffect(drill.key) { options.scrollToItem(drill.selectedIndex + 1) }
             Row(Modifier.fillMaxWidth().height(cellHeight), verticalAlignment = Alignment.CenterVertically) {
-                LookBackButton(tagPrefix, drill.shortLabel, overPreview, cellHeight) { drillKey = null }
+                if (!compact) LookBackButton(tagPrefix, overPreview, cellHeight) { drillKey = null }
                 LazyRow(
-                    Modifier.weight(1f).height(cellHeight),
-                    // Over the picture the options sit by the right thumb; in the drawer they start after Back.
+                    Modifier.weight(1f).height(cellHeight), state = options,
                     horizontalArrangement = if (compact) Arrangement.spacedBy(2.dp, Alignment.End) else Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -275,6 +283,7 @@ internal fun LookParamsBlock(
                         )
                     }
                 }
+                if (compact) LookBackButton(tagPrefix, overPreview, cellHeight) { drillKey = null }
             }
         } else {
             // A sideways swipe anywhere on this row scrolls it: the scrub cells take up/down drags only. The wide gaps
@@ -329,21 +338,23 @@ private fun BoxScope.StripIcon(icon: androidx.compose.ui.graphics.vector.ImageVe
     Icon(icon, null, Modifier.align(Alignment.Center).size(18.dp), tint = LabelColor)
 }
 
-/** A plain, boxed Back: a chevron and the word, so leaving an option list is never a guess. */
+/**
+ * Back from an option list: a chevron and the word. In the drawer it is a boxed pill; over the picture it is bare,
+ * shadowed text like the rest of the strip.
+ */
 @Composable
-private fun LookBackButton(tagPrefix: String, label: String, overPreview: Boolean, height: Dp, onClick: () -> Unit) {
+private fun LookBackButton(tagPrefix: String, overPreview: Boolean, height: Dp, onClick: () -> Unit) {
     CaptureButton(
         tag = CaptureTestTags.panelItem("${tagPrefix}option_back"),
         description = "Back to the controls",
         role = Role.Button,
-        modifier = Modifier.height(height - 8.dp).background(
-            if (overPreview) androidx.compose.ui.graphics.Color.Black.copy(alpha = .45f) else SelectionColor, RoundedCornerShape(18.dp)
-        ),
+        modifier = if (overPreview) Modifier.height(height) else Modifier.height(height - 8.dp).background(SelectionColor, RoundedCornerShape(18.dp)),
         onClick = onClick
     ) {
-        Row(Modifier.padding(start = 6.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (overPreview) CaptureText("‹ Back", LabelColor, size = 11, emphasized = true, overPreview = true, modifier = Modifier.padding(horizontal = 10.dp).align(Alignment.Center))
+        else Row(Modifier.padding(start = 6.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.ChevronLeft, null, Modifier.size(20.dp), tint = LabelColor)
-            CaptureText("Back", LabelColor, size = 12, emphasized = true, overPreview = overPreview)
+            CaptureText("Back", LabelColor, size = 12, emphasized = true)
         }
     }
 }
