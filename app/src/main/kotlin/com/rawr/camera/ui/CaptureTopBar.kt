@@ -245,7 +245,7 @@ private fun AspectTopBarButton(
                 modifier = Modifier.size(22.dp).uprightInLandscape(state.orientation)
             )
             Text(
-                label.uppercase(),
+                tr(label.uppercase()),
                 color = if (cropped) CaptureColors.Accent else CaptureColors.Muted,
                 fontFamily = font,
                 fontSize = 9.sp,
