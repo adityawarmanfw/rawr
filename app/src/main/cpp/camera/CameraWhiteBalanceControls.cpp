@@ -103,6 +103,47 @@ bool requestWhiteBalanceMode(CameraControlState& state, WhiteBalanceControlMode 
     return true;
 }
 
+bool requestWhiteBalancePick(CameraControlState& state, float ratioR, float ratioB) {
+    if (!state.capabilities.manualGainsSupported) return false;
+    if (!(ratioR > 0.0f) || !(ratioB > 0.0f) || !std::isfinite(ratioR) || !std::isfinite(ratioB)) return false;
+    int32_t baseTemp = state.requestedWhiteBalanceTemperatureK;
+    int32_t baseTint = state.requestedWhiteBalanceTint;
+    if (state.whiteBalanceMode != WhiteBalanceControlMode::ManualTempTint) {
+        const auto estimate = captureEntry(state);
+        if (!estimate) return false;
+        baseTemp = estimate->temperatureK;
+        baseTint = estimate->tint;
+    }
+    // Keep some of the light's warmth: when the picked area is warm (the pick
+    // would cool the picture), correct only kWarmPickStrength of the way (50%), in
+    // log space, as stock cameras leave tungsten slightly warm. A fully
+    // neutral warm-lit scene looked too cold on one phone. A second pick moves
+    // closer to neutral. Cool or green/magenta-only corrections stay full.
+    constexpr float kWarmPickStrength = 0.5f;
+    ratioR = std::clamp(ratioR, 0.33f, 3.0f);
+    ratioB = std::clamp(ratioB, 0.33f, 3.0f);
+    if (ratioR < 1.0f && ratioB > 1.0f) {
+        ratioR = std::pow(ratioR, kWarmPickStrength);
+        ratioB = std::pow(ratioB, kWarmPickStrength);
+    }
+    // Manual renders entry x forward(new) / forward(entry): asking forward(new)
+    // = forward(current) x ratio moves the rendered gains by the ratio.
+    const auto fwd = whiteBalanceGainsForTempTint(baseTemp, baseTint);
+    float r = fwd[0] * ratioR;
+    float g = fwd[1];
+    float b = fwd[3] * ratioB;
+    const float lowest = std::min({r, g, b});
+    if (!(lowest > 0.0f)) return false;
+    r /= lowest;
+    g /= lowest;
+    b /= lowest;
+    const auto tt = whiteBalanceTempTintForGains(r, g, b);
+    state.requestedWhiteBalanceTemperatureK = tt[0];
+    state.requestedWhiteBalanceTint = tt[1];
+    state.whiteBalanceMode = WhiteBalanceControlMode::ManualTempTint;
+    return true;
+}
+
 bool requestWhiteBalanceTempTint(CameraControlState& state, int32_t temperatureK, int32_t tint, int32_t editedAxes,
                                  int64_t requestId) {
     state.whiteBalanceRequestId = std::max(state.whiteBalanceRequestId, requestId);
