@@ -544,13 +544,13 @@ internal fun CompactCellText(label: String, value: String, valueColor: Color, mo
 }
 
 /**
- * Undo, redo, the before/after hold and Reset all, in a row of their own under the controls, each with its icon and
- * name so none has to be guessed. What cannot be used right now is dimmed.
+ * Undo, redo, the before/after hold and Reset, in a row of their own under the controls: plain icon-and-name buttons
+ * with no fill, the same text-and-accent style as the tabs above. What cannot be used right now is faint.
  */
 @Composable
 private fun LookActions(source: LookSource, onCompare: (Boolean) -> Unit, anyChanged: Boolean) {
     val haptics = LocalCaptureHaptics.current
-    Row(Modifier.fillMaxWidth().height(LookActionsHeight), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(LookActionsHeight), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
         LookAction("look_undo", "Undo", "Undo the last look change", UndoIcon, source.canUndo, source.undo)
         LookAction("look_redo", "Redo", "Redo the look change", RedoIcon, source.canRedo, source.redo)
         Spacer(Modifier.weight(1f))
@@ -558,8 +558,6 @@ private fun LookActions(source: LookSource, onCompare: (Boolean) -> Unit, anyCha
         var held by remember { mutableStateOf(false) }
         if (anyChanged) Row(
             Modifier.height(36.dp)
-                .graphicsLayer { val scale = if (held) 1.06f else 1f; scaleX = scale; scaleY = scale }
-                .background(if (held) CaptureColors.Accent else TileColor, RoundedCornerShape(18.dp))
                 .testTag(CaptureTestTags.panelItem("look_compare"))
                 .pointerInput(Unit) {
                     detectTapGestures(onPress = {
@@ -574,10 +572,10 @@ private fun LookActions(source: LookSource, onCompare: (Boolean) -> Unit, anyCha
                     })
                 }
                 .semantics { contentDescription = "Hold to see the look without your changes" }
-                .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            val ink = if (held) Color.Black else LabelColor
+            val ink = if (held) CaptureColors.Accent else LabelColor
             Canvas(Modifier.size(15.dp)) {
                 val stroke = 1.5.dp.toPx()
                 drawCircle(ink, radius = size.minDimension / 2f - stroke / 2f, style = Stroke(stroke))
@@ -588,7 +586,7 @@ private fun LookActions(source: LookSource, onCompare: (Boolean) -> Unit, anyCha
         if (anyChanged) CaptureButton(
             tag = CaptureTestTags.panelItem("look_reset_all"),
             description = "Reset all to the look's defaults",
-            modifier = Modifier.height(36.dp).background(TileColor, RoundedCornerShape(18.dp)),
+            modifier = Modifier.height(36.dp),
             onClick = source.resetAll
         ) { CaptureText("Reset", CaptureColors.Accent, modifier = Modifier.padding(horizontal = 12.dp)) }
     }
@@ -598,10 +596,10 @@ private fun LookActions(source: LookSource, onCompare: (Boolean) -> Unit, anyCha
 private fun LookAction(id: String, label: String, description: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
     CaptureButton(
         tag = CaptureTestTags.panelItem(id), description = description, enabled = enabled,
-        modifier = Modifier.height(36.dp).alpha(if (enabled) 1f else .35f).background(TileColor, RoundedCornerShape(18.dp)),
+        modifier = Modifier.height(36.dp).alpha(if (enabled) 1f else .35f),
         onClick = onClick
     ) {
-        Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(icon, null, Modifier.size(16.dp), tint = LabelColor)
             CaptureText(label, LabelColor)
         }

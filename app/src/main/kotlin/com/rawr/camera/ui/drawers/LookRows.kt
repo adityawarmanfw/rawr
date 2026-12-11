@@ -90,8 +90,8 @@ internal fun LookTab(
     size: Int = 12,
     changed: Boolean = false,
     role: Role = Role.Tab,
-    /** The active tab is marked by a short accent bar under it instead of a pill: calmer for the inner levels. */
-    underline: Boolean = false,
+    /** The active tab is marked by a short accent bar under it, not a filled pill; over the picture it is the accent colour. */
+    underline: Boolean = !overPreview,
     onClick: () -> Unit
 ) {
     CaptureButton(
@@ -339,8 +339,8 @@ private fun BoxScope.StripIcon(icon: androidx.compose.ui.graphics.vector.ImageVe
 }
 
 /**
- * Back from an option list: a chevron and the word. In the drawer it is a boxed pill; over the picture it is bare,
- * shadowed text like the rest of the strip.
+ * Back from an option list: a chevron and the word, no fill. Over the picture it is shadowed text like the rest of
+ * the strip.
  */
 @Composable
 private fun LookBackButton(tagPrefix: String, overPreview: Boolean, height: Dp, onClick: () -> Unit) {
@@ -348,13 +348,13 @@ private fun LookBackButton(tagPrefix: String, overPreview: Boolean, height: Dp, 
         tag = CaptureTestTags.panelItem("${tagPrefix}option_back"),
         description = "Back to the controls",
         role = Role.Button,
-        modifier = if (overPreview) Modifier.height(height) else Modifier.height(height - 8.dp).background(SelectionColor, RoundedCornerShape(18.dp)),
+        modifier = Modifier.height(height),
         onClick = onClick
     ) {
         if (overPreview) CaptureText("‹ Back", LabelColor, size = 11, emphasized = true, overPreview = true, modifier = Modifier.padding(horizontal = 10.dp).align(Alignment.Center))
-        else Row(Modifier.padding(start = 6.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        else Row(Modifier.padding(start = 2.dp, end = 12.dp).align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.ChevronLeft, null, Modifier.size(20.dp), tint = LabelColor)
-            CaptureText("Back", LabelColor, size = 12, emphasized = true)
+            CaptureText("Back", LabelColor, size = 13, emphasized = true)
         }
     }
 }
