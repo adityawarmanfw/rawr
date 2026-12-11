@@ -230,20 +230,21 @@ bool JpegCaptureWriter::start(std::uint64_t requestId, const void* rgba8, std::s
     joinWorker();
     const auto* pixels = static_cast<const unsigned char*>(rgba8);
     std::vector<unsigned char> aspectPixels;
-    if (context.aspectNum && context.aspectDen) {
-        const auto crop = aspectCrop(width, height, context.aspectNum, context.aspectDen);
-        if (crop.width != width || crop.height != height) {
-            aspectPixels = cropPlanes(pixels, width, height, 1, crop);
-            __android_log_print(ANDROID_LOG_INFO, "RawrCamNative",
-                                "JPEG_ASPECT_CROP requestId=%llu aspect=%u:%u %ux%u -> %ux%u",
-                                (unsigned long long)requestId, context.aspectNum, context.aspectDen, width, height,
-                                crop.width, crop.height);
-            pixels = aspectPixels.data();
-            width = crop.width;
-            height = crop.height;
-        }
-    }
+    // The crop copies the image (hundreds of MB at 200 MP): an allocation failure must release the writer.
     try {
+        if (context.aspectNum && context.aspectDen) {
+            const auto crop = aspectCrop(width, height, context.aspectNum, context.aspectDen);
+            if (crop.width != width || crop.height != height) {
+                aspectPixels = cropPlanes(pixels, width, height, 1, crop);
+                __android_log_print(ANDROID_LOG_INFO, "RawrCamNative",
+                                    "JPEG_ASPECT_CROP requestId=%llu aspect=%u:%u %ux%u -> %ux%u",
+                                    (unsigned long long)requestId, context.aspectNum, context.aspectDen, width, height,
+                                    crop.width, crop.height);
+                pixels = aspectPixels.data();
+                width = crop.width;
+                height = crop.height;
+            }
+        }
         worker_ = std::thread([this, requestId, pixels, width, height, aspectPixels = std::move(aspectPixels),
                                context = std::move(context)]() mutable {
             // Background priority: file encoding must never preempt camera or
@@ -410,25 +411,26 @@ bool JpegCaptureWriter::startUltraHdr(std::uint64_t requestId, const void* rgba8
         context.fittedGainMap ? context.fittedGainMap->captureColor : mapBytes == mapRequired * 2u;
     const int mapQuality = hasCaptureColor ? 95 : std::clamp(context.ultraHdr.gainmapQuality, 1, 100);
     std::vector<unsigned char> aspectPixels, aspectMap;
-    if (context.aspectNum && context.aspectDen) {
-        const auto crop = aspectCrop(width, height, context.aspectNum, context.aspectDen);
-        if (crop.width != width || crop.height != height) {
-            const auto mapCrop = scaledCrop(crop, width, height, mapWidth, mapHeight);
-            aspectPixels = cropPlanes(pixels, width, height, 1, crop);
-            aspectMap = cropPlanes(mapPixels, mapWidth, mapHeight, hasCaptureColor ? 2u : 1u, mapCrop);
-            __android_log_print(ANDROID_LOG_INFO, "RawrCamNative",
-                                "JPEG_ASPECT_CROP requestId=%llu aspect=%u:%u %ux%u -> %ux%u map %ux%u -> %ux%u",
-                                (unsigned long long)requestId, context.aspectNum, context.aspectDen, width, height,
-                                crop.width, crop.height, mapWidth, mapHeight, mapCrop.width, mapCrop.height);
-            pixels = aspectPixels.data();
-            width = crop.width;
-            height = crop.height;
-            mapPixels = aspectMap.data();
-            mapWidth = mapCrop.width;
-            mapHeight = mapCrop.height;
-        }
-    }
+    // The crop copies the image (hundreds of MB at 200 MP): an allocation failure must release the writer.
     try {
+        if (context.aspectNum && context.aspectDen) {
+            const auto crop = aspectCrop(width, height, context.aspectNum, context.aspectDen);
+            if (crop.width != width || crop.height != height) {
+                const auto mapCrop = scaledCrop(crop, width, height, mapWidth, mapHeight);
+                aspectPixels = cropPlanes(pixels, width, height, 1, crop);
+                aspectMap = cropPlanes(mapPixels, mapWidth, mapHeight, hasCaptureColor ? 2u : 1u, mapCrop);
+                __android_log_print(ANDROID_LOG_INFO, "RawrCamNative",
+                                    "JPEG_ASPECT_CROP requestId=%llu aspect=%u:%u %ux%u -> %ux%u map %ux%u -> %ux%u",
+                                    (unsigned long long)requestId, context.aspectNum, context.aspectDen, width, height,
+                                    crop.width, crop.height, mapWidth, mapHeight, mapCrop.width, mapCrop.height);
+                pixels = aspectPixels.data();
+                width = crop.width;
+                height = crop.height;
+                mapPixels = aspectMap.data();
+                mapWidth = mapCrop.width;
+                mapHeight = mapCrop.height;
+            }
+        }
         worker_ = std::thread([this, requestId, pixels, width, height, mapPixels, mapWidth, mapHeight, mapQuality,
                                hasCaptureColor, aspectPixels = std::move(aspectPixels),
                                aspectMap = std::move(aspectMap), context = std::move(context)]() mutable {

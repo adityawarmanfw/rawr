@@ -29,16 +29,14 @@ enum class VideoAspect(
 
 /**
  * What the recorder frames: a base size (0x0 = the image area, Open Gate), an
- * aspect crop in sensor orientation, and an optional 2x reduction.
+ * aspect crop in sensor orientation.
  */
-data class VideoCropRequest(val width: Int, val height: Int, val num: Int, val den: Int, val halve: Boolean) {
+data class VideoCropRequest(val width: Int, val height: Int, val num: Int, val den: Int) {
     /** Recording size for the active RAW; keptWidth/Height = RAW without padded edges. */
     fun resolve(keptWidth: Int, keptHeight: Int): VideoFrameSize {
-        var size = if (width <= 0 || height <= 0) VideoFrameSize(keptWidth and -2, keptHeight and -2)
+        val size = if (width <= 0 || height <= 0) VideoFrameSize(keptWidth and -2, keptHeight and -2)
         else VideoFrameSize(width, height)
-        size = aspectFit(size, num, den)
-        if (halve) size = VideoFrameSize((size.width / 2) and 15.inv(), (size.height / 2) and 15.inv())
-        return size
+        return aspectFit(size, num, den)
     }
 
     companion object {
@@ -71,9 +69,9 @@ fun videoCropRequest(mode: VideoResolutionMode, aspect: VideoAspect): VideoCropR
     val n = aspect.num
     val d = aspect.den
     return when (mode) {
-        VideoResolutionMode.HD1080 -> VideoCropRequest(1920, 1080, n, d, false)
-        VideoResolutionMode.UHD4K -> VideoCropRequest(3840, 2160, n, d, false)
+        VideoResolutionMode.HD1080 -> VideoCropRequest(1920, 1080, n, d)
+        VideoResolutionMode.UHD4K -> VideoCropRequest(3840, 2160, n, d)
         VideoResolutionMode.OPEN_GATE ->
-            if (aspect == VideoAspect.Native) null else VideoCropRequest(0, 0, n, d, false)
+            if (aspect == VideoAspect.Native) null else VideoCropRequest(0, 0, n, d)
     }
 }

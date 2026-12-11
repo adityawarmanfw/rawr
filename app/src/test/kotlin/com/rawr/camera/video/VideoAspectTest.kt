@@ -17,11 +17,4 @@ class VideoAspectTest {
         assertEquals(1920 to 1080, fit(1920, 1080, 16, 9))
         assertEquals(1920 to 1080, fit(1920, 1080, 0, 0))
     }
-
-    @Test
-    fun resolveHalvesAfterTheCrop() {
-        val size = VideoCropRequest(1920, 1080, 2, 1, true).resolve(4000, 3000)
-        assertEquals(960 / 2 and 15.inv(), size.height)
-        assertEquals(1920 / 2 and 15.inv(), size.width)
-    }
 }

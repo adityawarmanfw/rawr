@@ -322,10 +322,8 @@ bool SessionEngine::setVideoSurface(JNIEnv* env, jobject surfaceObj, uint32_t wi
     }
 }
 
-void SessionEngine::setVideoPreviewCropOut(uint32_t width, uint32_t height, uint32_t aspectNum, uint32_t aspectDen,
-                                           bool halve) {
+void SessionEngine::setVideoPreviewCropOut(uint32_t width, uint32_t height, uint32_t aspectNum, uint32_t aspectDen) {
     std::lock_guard<std::mutex> lock(mu_);
-    videoCropHalve_ = halve;
     videoCropBaseWidth_ = width;
     videoCropBaseHeight_ = height;
     videoAspectNum_ = aspectNum;
@@ -342,11 +340,6 @@ void SessionEngine::videoFrameLocked(uint32_t& width, uint32_t& height) const {
         height = (kept.valid() ? kept.height : rawH) & ~1u;
     }
     rawrcam::video::videoAspectFit(width, height, videoAspectNum_, videoAspectDen_);
-    // Same as Kotlin's VideoCropRequest.resolve: halved, each side a multiple of 16.
-    if (videoCropHalve_) {
-        width = (width / 2u) & ~15u;
-        height = (height / 2u) & ~15u;
-    }
 }
 
 void SessionEngine::applyVideoCropLocked() {
@@ -564,11 +557,10 @@ void SessionEngine::requestVideoPrewarm(uint32_t width, uint32_t height, uint32_
     {
         // The recording will use the aspect-cropped frame: prewarm exactly that.
         std::lock_guard<std::mutex> lock(mu_);
-        // Kotlin sends the base size; the crop request (set just before) knows the turned aspect and
-        // halving, which VideoSession applies when the prewarm runs (after any lens change).
+        // Kotlin sends the base size; the crop request (set just before) knows the turned aspect,
+        // which VideoSession applies when the prewarm runs (after any lens change).
         const bool aspect = videoAspectNum_ != 0 && videoAspectDen_ != 0;
-        videoSession_.setAspect(aspect ? videoAspectNum_ : 0u, aspect ? videoAspectDen_ : 0u,
-                                aspect && videoCropHalve_);
+        videoSession_.setAspect(aspect ? videoAspectNum_ : 0u, aspect ? videoAspectDen_ : 0u);
         if (aspect) {
             width = videoCropBaseWidth_;
             height = videoCropBaseHeight_;
