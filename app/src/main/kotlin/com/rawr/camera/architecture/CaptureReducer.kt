@@ -166,18 +166,7 @@ object CaptureReducer {
             state.toggleScope(action.scope)
         }
 
-        ToggleWaveformMode -> {
-            state.copy(
-                waveformMode =
-                    if (state.waveformMode ==
-                        WaveformMode.Luma
-                    ) {
-                        WaveformMode.RgbOverlay
-                    } else {
-                        WaveformMode.Luma
-                    }
-            )
-        }
+        is SetWaveformMode -> state.copy(waveformMode = action.mode)
 
         is ToggleScopeExpanded -> {
             if (action.scope in state.activeScopes) {

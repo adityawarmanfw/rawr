@@ -73,7 +73,7 @@ data class ToggleScope(val scope: ScopeType) : PresentationCaptureAction
 
 data class ToggleScopeExpanded(val scope: ScopeType) : PresentationCaptureAction
 
-data object ToggleWaveformMode : PresentationCaptureAction
+data class SetWaveformMode(val mode: WaveformMode) : PresentationCaptureAction
 
 data object OpenFocusSelector : PresentationCaptureAction
 
