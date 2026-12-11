@@ -36,8 +36,17 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Robolectric downloads its Android SDK jar from Maven Central when a test first needs it. A failed
+      # download fails every Robolectric test at once (125 of 609 once), so the jars are cached between runs,
+      # and a run that still cannot fetch them gets one more try.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: robolectric-
+
       - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest
+        run: ./gradlew :app:testDebugUnitTest || ./gradlew :app:testDebugUnitTest
 
       # The shared debug key is a repository secret, so every CI debug APK has the same signature and installs
       # as an update over the last one. Without the secrets (pull requests from forks get none) the build falls
