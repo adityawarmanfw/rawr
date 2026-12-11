@@ -185,7 +185,6 @@ internal fun rememberLookSource(
     return source
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose: () -> Unit, embedded: Boolean, modifier: Modifier) {
     // Never leave the preview on the compare view if the drawer goes away while it is held.
@@ -195,8 +194,6 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
     val sections = quick?.sections.orEmpty()
     var sectionKey by remember(sections.map { it.key }) { mutableStateOf(sections.firstOrNull()?.key) }
     val section = sections.firstOrNull { it.key == sectionKey } ?: sections.firstOrNull()
-    var subsectionKey by remember(section?.key) { mutableStateOf(section?.subsections?.firstOrNull()?.key) }
-    val subsection = section?.subsections?.firstOrNull { it.key == subsectionKey } ?: section?.subsections?.firstOrNull()
     val changedParams = quick?.params?.values?.filter { !it.isDefault }.orEmpty()
 
     Column(
@@ -275,16 +272,12 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when {
-                choosing -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val indexed = source.choices.withIndex().toList()
-                    val groups = indexed.groupBy { lookGroup(it.value.label) }
-                    groups.forEach { (group, members) ->
-                        if (groups.size > 1) CaptureText(group, MutedLabelColor, size = 10, modifier = Modifier.padding(start = 2.dp, top = 2.dp))
-                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            members.forEach { (index, choice) ->
-                                LookChip("look_pick_$index", choice.label, choice.selected, true) { choice.onSelect(); choosing = false }
-                            }
-                        }
+                // One row, no groups or scrolling pages: every look is a swipe away and one tap picks it.
+                choosing -> LazyRow(
+                    Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items(source.choices.withIndex().toList(), key = { it.index }) { (index, choice) ->
+                        LookChip("look_pick_$index", choice.label, choice.selected, true) { choice.onSelect(); choosing = false }
                     }
                 }
                 quick == null || section == null -> CaptureText(
@@ -318,47 +311,15 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                             }
                         }
                     }
-                    if (section.subsections.size > 1) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            items(section.subsections, key = { it.key }) { candidate ->
-                                val active = candidate.key == subsection?.key
-                                CaptureButton(
-                                    tag = CaptureTestTags.panelItem("look_subsection_${candidate.key}"),
-                                    description = candidate.label,
-                                    active = active,
-                                    role = Role.Tab,
-                                    modifier = Modifier.height(28.dp),
-                                    onClick = { subsectionKey = candidate.key }
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        CaptureText(
-                                            candidate.label, if (active) LabelColor else LookTabText,
-                                            size = 11, emphasized = active, modifier = Modifier.padding(horizontal = 8.dp)
-                                        )
-                                        Box(
-                                            Modifier.padding(top = 3.dp).size(width = 16.dp, height = 2.dp)
-                                                .background(if (active) CaptureColors.Accent else Color.Transparent, RoundedCornerShape(1.dp))
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        subsection?.items.orEmpty().chunked(3).forEach { row ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                row.forEach { item ->
-                                    val cell = Modifier.weight(1f)
-                                    when (item) {
-                                        is FilmStripItem.Numeric -> quick.params[item.key]?.let { LookScrubCell(it, source, cell) }
-                                            ?: Spacer(cell)
-                                        is FilmStripItem.Discrete -> quick.discretes[item.key]?.let { LookChoiceCell(it, source, cell) }
-                                            ?: Spacer(cell)
-                                        is FilmStripItem.Flag -> quick.flags[item.key]?.let { LookToggleCell(it, source, cell) }
-                                            ?: Spacer(cell)
-                                    }
-                                }
-                                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    // Every control of the section in one row, whatever its group: the drawer never nests or scrolls
+                    // vertically, so each cell keeps its full height however little room the drawer has.
+                    LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(section.subsections.flatMap { it.items }, key = ::lookItemKey) { item ->
+                            val cell = Modifier.width(LookCellWidth)
+                            when (item) {
+                                is FilmStripItem.Numeric -> quick.params[item.key]?.let { LookScrubCell(it, source, cell) }
+                                is FilmStripItem.Discrete -> quick.discretes[item.key]?.let { LookChoiceCell(it, source, cell) }
+                                is FilmStripItem.Flag -> quick.flags[item.key]?.let { LookToggleCell(it, source, cell) }
                             }
                         }
                     }
@@ -387,6 +348,13 @@ private fun LookChip(id: String, label: String, active: Boolean, enabled: Boolea
 }
 
 internal val CellHeight = 52.dp
+private val LookCellWidth = 112.dp
+
+internal fun lookItemKey(item: FilmStripItem): String = when (item) {
+    is FilmStripItem.Numeric -> "n:${item.key}"
+    is FilmStripItem.Discrete -> "d:${item.key}"
+    is FilmStripItem.Flag -> "f:${item.key}"
+}
 private val LookTabText = Color(0xFFB9BCBE)
 
 @Composable
@@ -572,13 +540,6 @@ private fun toneQuick(state: CaptureUiState, label: String): FilmSimQuickState {
         },
         params = params
     )
-}
-
-/** Looks grouped by what they are, for the chooser: built-in neutral and AgX looks, then the imported ones. */
-private fun lookGroup(label: String): String = when {
-    label.startsWith("AgX", ignoreCase = true) -> "AgX"
-    label.startsWith("RAWR", ignoreCase = true) || label.equals("sRGB", ignoreCase = true) -> "Neutral"
-    else -> "Custom"
 }
 
 /** AgX look edits: the RANGE exposure cell is render exposure, every other key an AgX control. */

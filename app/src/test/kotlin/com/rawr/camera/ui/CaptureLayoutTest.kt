@@ -431,6 +431,26 @@ class CaptureLayoutTest {
         assertTrue(controller.state.value.contrast < start)
     }
 
+    @Test fun theLookDrawerIsFlatSoEveryCellKeepsItsFullHeight() {
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.panelItem(id))
+        item("look_section_colour").performClick()
+        compose.waitForIdle()
+        val cell = item("look_param_contrast").fetchSemanticsNode().boundsInRoot
+        assertTrue(cell.height / compose.density.density >= 51.5f, "cell squeezed to ${cell.height / compose.density.density} dp")
+        // The chooser is one row of looks; picking one returns to the controls.
+        item("look_title").performClick()
+        compose.waitForIdle()
+        item("look_pick_0").assertIsDisplayed()
+        item("look_section_colour").assertDoesNotExist()
+        item("look_pick_0").performClick()
+        compose.waitForIdle()
+        item("look_section_colour").assertIsDisplayed()
+    }
+
     @Test fun holdingBeforeComparesAndReleasingRestores() {
         showCapture()
         compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }

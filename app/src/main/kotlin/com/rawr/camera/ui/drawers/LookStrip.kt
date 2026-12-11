@@ -120,7 +120,7 @@ internal fun LookStrip(source: LookSource, modifier: Modifier = Modifier) {
                     Modifier.fillMaxWidth().height(CellHeight).padding(horizontal = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(items, key = ::stripItemKey) { item ->
+                    items(items, key = ::lookItemKey) { item ->
                         val cell = Modifier.width(StripCellWidth)
                         when (item) {
                             is FilmStripItem.Numeric -> quick.params[item.key]?.let { LookScrubCell(it, source, cell, overPreview = true) }
@@ -152,12 +152,6 @@ internal fun LookStrip(source: LookSource, modifier: Modifier = Modifier) {
             }
         }
     }
-}
-
-private fun stripItemKey(item: FilmStripItem): String = when (item) {
-    is FilmStripItem.Numeric -> "n:${item.key}"
-    is FilmStripItem.Discrete -> "d:${item.key}"
-    is FilmStripItem.Flag -> "f:${item.key}"
 }
 
 /** A tap target of the strip: only its text shows. */
