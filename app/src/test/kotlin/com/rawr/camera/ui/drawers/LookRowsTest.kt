@@ -140,4 +140,9 @@ class LookRowsTest {
         val bottom = tag("look_strip_section_film").fetchSemanticsNode().boundsInRoot.bottom
         assertTrue((bottom - top) / compose.density.density <= 100f, "block is ${(bottom - top) / compose.density.density} dp tall")
     }
+
+    @Test fun theDefaultBottomDrawerHoldsTheLookPageWithItsActions() {
+        // Whatever the look's depth: looks, sections, subsections, controls and undo/redo/before/reset at once.
+        assertTrue(BottomDrawerHeight >= BottomDrawerChrome + LookPageFullContentHeight, "default $BottomDrawerHeight")
+    }
 }

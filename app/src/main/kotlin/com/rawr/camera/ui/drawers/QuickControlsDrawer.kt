@@ -139,11 +139,16 @@ private const val CustomizeBuildDelayMs = 300L
 /** Height of the bottom drawer, and of the Look page wherever it sits: the shutter controls it covers. */
 internal val LookPageHeight = DrawerBaseHeight
 
+/** The shell around a drawer's page: its padding, the handle, the tab row and the page dots. */
+internal val BottomDrawerChrome = 16.dp + 20.dp + 48.dp + 18.dp
+
 /**
- * The bottom drawer is taller than the controls it covers. Its content sits at the top, so the extra lifts every cell
- * off the screen's bottom edge, which leaves room below a cell for the thumb, and the scrolling pages show more rows.
+ * The bottom drawer is taller than the controls it covers: tall enough for the Look page's deepest look with its
+ * actions row (and a little more), which also lifts every cell off the screen's bottom edge and shows more rows of
+ * the scrolling pages.
  */
-internal val BottomDrawerHeight = LookPageHeight + 84.dp
+internal val BottomDrawerHeight = BottomDrawerChrome + LookPageFullContentHeight + 24.dp
+
 
 /** The user can drag the bottom drawer between the height of the controls it covers and most of the screen. */
 internal val BottomDrawerMinHeight = LookPageHeight

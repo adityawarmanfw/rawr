@@ -256,7 +256,7 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
     ) {
         // Header: every look side by side, the active one lifted; the drawer on its own also has a close button.
         Row(
-            Modifier.fillMaxWidth().height(if (embedded) 40.dp else 48.dp).then(if (embedded) Modifier else Modifier.verticalSwipe(down = true, onSwipe = onClose)),
+            Modifier.fillMaxWidth().height(if (embedded) LookHeaderHeight else 48.dp).then(if (embedded) Modifier else Modifier.verticalSwipe(down = true, onSwipe = onClose)),
             verticalAlignment = Alignment.CenterVertically
         ) {
             LookChoicesRow(source, overPreview = false, tagPrefix = "look_", height = 34.dp, modifier = Modifier.weight(1f))
@@ -275,8 +275,8 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                 // The actions need a row of their own below the controls; a short drawer leaves them out.
                 val hasSubsections = quick.sections.any { it.subsections.size > 1 }
                 // The rows of LookParamsBlock with the 6 dp gaps between them.
-                val controlsHeight = SectionTabHeight + (if (hasSubsections) SubsectionTabHeight + 6.dp else 0.dp) + 6.dp + CellHeight
-                val showActions = source.enabled && maxHeight >= controlsHeight + LookActionsHeight + 6.dp
+                val controlsHeight = SectionTabHeight + (if (hasSubsections) SubsectionTabHeight + LookRowGap else 0.dp) + LookRowGap + CellHeight
+                val showActions = source.enabled && maxHeight >= controlsHeight + LookRowGap + LookActionsHeight
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     LookParamsBlock(
                         source, overPreview = false, tagPrefix = "look_", bottomUp = false,
@@ -291,9 +291,18 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
 
 
 internal val CellHeight = 52.dp
-private val SectionTabHeight = 34.dp
-private val SubsectionTabHeight = 28.dp
-private val LookActionsHeight = 40.dp
+internal val SectionTabHeight = 34.dp
+internal val SubsectionTabHeight = 28.dp
+internal val LookActionsHeight = 40.dp
+internal val LookHeaderHeight = 40.dp
+internal val LookRowGap = 6.dp
+
+/**
+ * What the Look page needs in a drawer for everything to show at once, for the deepest look (sections, subsections,
+ * controls): the looks row, the three rows of the hierarchy, and the actions under them.
+ */
+internal val LookPageFullContentHeight =
+    LookHeaderHeight + SectionTabHeight + LookRowGap + SubsectionTabHeight + LookRowGap + CellHeight + LookRowGap + LookActionsHeight
 
 /** The strip's cells: two centred lines of text, no card. */
 internal val CompactCellHeight = 36.dp
