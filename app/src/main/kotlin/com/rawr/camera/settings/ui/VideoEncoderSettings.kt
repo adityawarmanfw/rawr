@@ -29,6 +29,13 @@ internal fun VideoEncoderSettings(state: SettingsUiState, dispatch: SettingsDisp
             description = "HEVC settings apply to the next recording. Some encoders ignore B-frame limits; the recording monitor shows the actual GOP."
         ) {
             SettingsRow(
+                "Aspect ratio",
+                value = encoder.aspect.label,
+                supportingText = "Pick it from the aspect button in the video top bar. A centred crop of 1080p, 4K or " +
+                    "Open Gate; with the phone upright the video and the crop are upright too."
+            )
+            SettingDivider()
+            SettingsRow(
                 "Bit depth"
             )
             if (state.values.videoLogEnabled) SettingsRow("10-bit", value = "Required by LOG")

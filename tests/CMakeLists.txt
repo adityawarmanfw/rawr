@@ -291,6 +291,8 @@ rawr_test(crop_window_fractions_test
   "${RAWR_ROOT}/tests/native/crop_window_fractions_test.cpp")
 rawr_test(video_crop_mirror_test
   "${RAWR_ROOT}/tests/native/video_crop_mirror_test.cpp")
+rawr_test(aspect_crop_test
+  "${RAWR_ROOT}/tests/native/aspect_crop_test.cpp")
 rawr_test(camera_workarounds_test
   "${RAWR_ROOT}/tests/native/camera_workarounds_test.cpp"
   "${APP}/camera/CameraRouting.cpp"

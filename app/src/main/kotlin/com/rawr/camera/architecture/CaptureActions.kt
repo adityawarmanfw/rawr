@@ -20,6 +20,8 @@ data class RestoreCapturePreferences(
         com.rawr.camera.video.VideoResolutionMode.HD1080,
     val videoFps: Int = 30,
     val videoLogEnabled: Boolean = false,
+    val videoAspect: com.rawr.camera.video.VideoAspect = com.rawr.camera.video.VideoAspect.Native,
+    val photoAspect: com.rawr.camera.model.PhotoAspect = com.rawr.camera.model.PhotoAspect.Native,
     val selfTimer: com.rawr.camera.settings.model.SelfTimer =
         com.rawr.camera.settings.model.SelfTimer.Off
 ) : PresentationCaptureAction
@@ -34,6 +36,7 @@ data object ToggleWhiteBalancePanel : PresentationCaptureAction
 
 /** Arms (or disarms) the WB sampler and closes the WB panel so the viewfinder takes the tap. */
 data object ToggleWhiteBalancePick : PresentationCaptureAction
+data object ToggleAspectPanel : PresentationCaptureAction
 
 data object CloseTopBarPanels : PresentationCaptureAction
 
@@ -48,6 +51,10 @@ data object CycleVideoResolution : PresentationCaptureAction
 data object CycleVideoFps : PresentationCaptureAction
 
 data object ToggleVideoLog : PresentationCaptureAction
+
+data class SetVideoAspect(val value: com.rawr.camera.video.VideoAspect) : PresentationCaptureAction
+
+data class SetPhotoAspect(val value: com.rawr.camera.model.PhotoAspect) : PresentationCaptureAction
 
 /** Cycles the self-timer Off → 3s → 5s → 10s → Off; cancels any active countdown. */
 data object CycleSelfTimer : PresentationCaptureAction

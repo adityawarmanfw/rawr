@@ -41,10 +41,14 @@ class RawPreviewCoordinator(application: Application) : AutoCloseable {
      * size, 0 clears). Fire-and-forget like the other setters; the frame
      * submit path and focus/face mapping pick it up for subsequent frames.
      */
-    fun setVideoPreviewCropOut(width: Int, height: Int) =
-        postNative { native.setVideoPreviewCrop(nativeHandle, width, height) }
+    /** [width]x[height] 0x0 with an aspect = Open Gate (the image area) cropped to that aspect. */
+    fun setVideoPreviewCropOut(width: Int, height: Int, aspectNum: Int = 0, aspectDen: Int = 0) =
+        postNative { native.setVideoPreviewCrop(nativeHandle, width, height, aspectNum, aspectDen) }
 
-    fun clearVideoPreviewCrop() = postNative { native.setVideoPreviewCrop(nativeHandle, 0, 0) }
+    /** Frozen into each capture at the shutter, so it is set at once rather than posted. */
+    fun setPhotoAspect(num: Int, den: Int) = native.setPhotoAspect(num, den)
+
+    fun clearVideoPreviewCrop() = postNative { native.setVideoPreviewCrop(nativeHandle, 0, 0, 0, 0) }
 
     /**
      * Keeps the recording pipeline for this size (0x0 = Open Gate) built so

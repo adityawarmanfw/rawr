@@ -22,6 +22,8 @@ object CaptureReducer {
                 videoResolution = action.videoResolution,
                 videoFps = action.videoFps.coerceVideoFps(),
                 videoLogEnabled = action.videoLogEnabled,
+                videoAspect = action.videoAspect,
+                photoAspect = action.photoAspect,
                 selfTimer = action.selfTimer,
                 // A restored preference never resumes a mid-flight countdown.
                 selfTimerRemainingMs = null
@@ -44,6 +46,7 @@ object CaptureReducer {
             state.copy(
                 monitorPanelOpen = !state.monitorPanelOpen,
                 whiteBalancePanelOpen = false,
+                aspectPanelOpen = false,
                 focus = state.focus.copy(selectorOpen = false)
             )
         }
@@ -52,6 +55,16 @@ object CaptureReducer {
             state.copy(
                 whiteBalancePanelOpen = !state.whiteBalancePanelOpen,
                 monitorPanelOpen = false,
+                aspectPanelOpen = false,
+                focus = state.focus.copy(selectorOpen = false)
+            )
+        }
+
+        ToggleAspectPanel -> {
+            state.copy(
+                aspectPanelOpen = !state.aspectPanelOpen,
+                monitorPanelOpen = false,
+                whiteBalancePanelOpen = false,
                 focus = state.focus.copy(selectorOpen = false)
             )
         }
@@ -66,7 +79,7 @@ object CaptureReducer {
         }
 
         CloseTopBarPanels -> {
-            state.copy(monitorPanelOpen = false, whiteBalancePanelOpen = false)
+            state.copy(monitorPanelOpen = false, whiteBalancePanelOpen = false, aspectPanelOpen = false)
         }
 
         is SetControlSurfaceStyle -> {
@@ -91,6 +104,8 @@ object CaptureReducer {
             state.copy(videoResolution = state.videoResolution.next())
         }
 
+        is SetPhotoAspect -> state.copy(photoAspect = action.value)
+        is SetVideoAspect -> if (state.captureMode == CaptureMode.Video) state.copy(videoAspect = action.value) else state
         ToggleVideoLog -> if (state.captureMode == CaptureMode.Video) state.copy(videoLogEnabled = !state.videoLogEnabled) else state
 
         CycleVideoFps -> {
@@ -189,7 +204,8 @@ object CaptureReducer {
             state.copy(
                 focus = state.focus.copy(selectorOpen = true),
                 monitorPanelOpen = false,
-                whiteBalancePanelOpen = false
+                whiteBalancePanelOpen = false,
+                aspectPanelOpen = false
             )
         }
 

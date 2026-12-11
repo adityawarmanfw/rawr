@@ -615,6 +615,49 @@ internal fun WhiteBalancePalette(
     }
 }
 
+/** The aspect ratios of the current capture mode, grouped; a choice applies and closes the palette. */
+@Composable
+internal fun AspectPalette(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    onClose: () -> Unit,
+    modifier: Modifier
+) {
+    val video = state.captureMode == CaptureMode.Video
+    class Choice(val id: String, val label: String, val group: String, val apply: () -> Unit)
+    val choices =
+        if (video) com.rawr.camera.video.VideoAspect.entries.map { a ->
+            Choice(a.id, a.shortLabel, a.group) { dispatch(com.rawr.camera.architecture.SetVideoAspect(a)) }
+        } else com.rawr.camera.model.PhotoAspect.entries.map { a ->
+            Choice(a.id, a.shortLabel, a.group) { dispatch(com.rawr.camera.architecture.SetPhotoAspect(a)) }
+        }
+    val groups = if (video) com.rawr.camera.video.VideoAspect.groups else com.rawr.camera.model.PhotoAspect.groups
+    val selected = if (video) state.videoAspect.id else state.photoAspect.id
+    PanelShell(if (video) "Video aspect ratio" else "Photo aspect ratio", CaptureTestTags.ASPECT_PANEL, onClose, modifier) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 262.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            for (group in groups) {
+                val items = choices.filter { it.group == group }
+                if (items.isEmpty()) continue
+                CaptureText(group, MutedLabelColor, size = 11, modifier = Modifier.padding(start = 2.dp, top = 2.dp))
+                for (row in items.chunked(3)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        row.forEach { choice ->
+                            QuickTile("aspect_${choice.id}", choice.label, Modifier.weight(1f), active = choice.id == selected) {
+                                choice.apply()
+                                onClose()
+                            }
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun MonitoringPalette(
     state: CaptureUiState,
