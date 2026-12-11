@@ -11,7 +11,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
@@ -78,7 +77,13 @@ internal class LookSource(
     val reset: (key: String) -> Unit,
     val scrubDiscrete: (key: String, index: Int) -> Unit,
     val setFlag: (key: String, enabled: Boolean) -> Unit,
-    val finished: (key: String) -> Unit
+    val finished: (key: String) -> Unit,
+    /** Everything off its default back to it, as one undoable step. */
+    val resetAll: () -> Unit = {},
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val undo: () -> Unit = {},
+    val redo: () -> Unit = {}
 )
 
 internal class LookChoice(val id: String, val label: String, val selected: Boolean, val onSelect: () -> Unit)
@@ -102,9 +107,10 @@ internal fun LookControls(
     onClose: () -> Unit,
     modifier: Modifier,
     /** Inside a drawer with other pages: the drawer owns the panel, the close button and the swipe. */
-    embedded: Boolean = false
+    embedded: Boolean = false,
+    history: LookHistory
 ) {
-    val source = rememberLookSource(state, dispatch, renderProfiles, onSelectRenderProfile, filmQuick, onFilmEvent, videoMode)
+    val source = rememberLookSource(state, dispatch, renderProfiles, onSelectRenderProfile, filmQuick, onFilmEvent, videoMode, history)
     LookDrawer(source, onCompare, onClose, embedded, modifier)
 }
 
@@ -117,7 +123,8 @@ internal fun rememberLookSource(
     onSelectRenderProfile: (RenderProfileSelection) -> Unit,
     filmQuick: FilmSimQuickState?,
     onFilmEvent: (CaptureFilmEvent) -> Unit,
-    videoMode: Boolean
+    videoMode: Boolean,
+    history: LookHistory
 ): LookSource {
     val sent = remember { mutableMapOf<String, Float>() }
     // Gesture handlers outlive recompositions, so the callbacks below read the live state, never a captured copy.
@@ -184,7 +191,51 @@ internal fun rememberLookSource(
             scrubDiscrete = { _, _ -> }, setFlag = { _, _ -> }, finished = { key -> sent.remove(key) }
         )
     }
-    return source
+    return withHistory(source, history)
+}
+
+/** Records the edits [raw] makes in [history] and offers undo and redo over them. */
+private fun withHistory(raw: LookSource, history: LookHistory): LookSource {
+    val scope = raw.title
+    val quick = raw.quick
+    fun apply(change: LookHistory.Change, forward: Boolean) {
+        when (change) {
+            is LookHistory.Numeric -> { raw.scrub(change.key, if (forward) change.after else change.before); raw.finished(change.key) }
+            is LookHistory.Discrete -> raw.scrubDiscrete(change.key, if (forward) change.after else change.before)
+            is LookHistory.Flag -> raw.setFlag(change.key, if (forward) change.after else change.before)
+        }
+    }
+    return LookSource(
+        title = raw.title, choices = raw.choices, quick = quick, message = raw.message, enabled = raw.enabled,
+        scrub = { key, value ->
+            history.scrub(scope, key, { quick?.params?.get(key)?.value ?: value }, value)
+            raw.scrub(key, value)
+        },
+        reset = { key ->
+            quick?.params?.get(key)?.takeUnless { it.isDefault }?.let {
+                history.record(scope, LookHistory.Numeric(key, it.value, it.defaultValue))
+            }
+            raw.reset(key)
+        },
+        scrubDiscrete = { key, index ->
+            quick?.discretes?.get(key)?.takeIf { it.selectedIndex != index }?.let {
+                history.record(scope, LookHistory.Discrete(key, it.selectedIndex, index))
+            }
+            raw.scrubDiscrete(key, index)
+        },
+        setFlag = { key, on ->
+            quick?.flags?.get(key)?.takeIf { it.enabled != on }?.let { history.record(scope, LookHistory.Flag(key, it.enabled, on)) }
+            raw.setFlag(key, on)
+        },
+        finished = { key -> history.finishScrub(key); raw.finished(key) },
+        resetAll = {
+            val changed = quick?.params?.values?.filter { !it.isDefault }.orEmpty()
+            history.record(scope, changed.map { LookHistory.Numeric(it.key, it.value, it.defaultValue) })
+            changed.forEach { raw.reset(it.key) }
+        },
+        canUndo = history.canUndo(scope), canRedo = history.canRedo(scope),
+        undo = { history.undo(::apply) }, redo = { history.redo(::apply) }
+    )
 }
 
 @Composable
@@ -208,6 +259,9 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
             verticalAlignment = Alignment.CenterVertically
         ) {
             LookChoicesRow(source, overPreview = false, tagPrefix = "look_", height = 34.dp, modifier = Modifier.weight(1f))
+            if (source.enabled && (source.canUndo || source.canRedo)) {
+                UndoRedoButtons(source, "look_", overPreview = false)
+            }
             if (source.enabled && changedParams.isNotEmpty()) {
                 // Hold to see the preview with this look's defaults; release to get your edits back.
                 var held by remember { mutableStateOf(false) }
@@ -246,7 +300,7 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                     tag = CaptureTestTags.panelItem("look_reset_all"),
                     description = "Reset all to the look's defaults",
                     modifier = Modifier.height(36.dp),
-                    onClick = { changedParams.forEach { source.reset(it.key) } }
+                    onClick = source.resetAll
                 ) { CaptureText("Reset all", CaptureColors.Accent, modifier = Modifier.padding(horizontal = 12.dp)) }
             }
             if (!embedded) CaptureButton(
@@ -262,7 +316,7 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                 modifier = Modifier.padding(start = 2.dp, top = 6.dp), maxLines = 2
             ) else LookParamsBlock(
                 source, overPreview = false, tagPrefix = "look_", bottomUp = false,
-                cellWidth = 112.dp, tabHeight = 30.dp
+                cellWidth = 112.dp, tabHeight = 38.dp
             )
         }
     }
@@ -362,11 +416,11 @@ internal fun ScrubCell(
                         latestScrub(next)
                     }
                 }
-                if (holdToScrub) detectDragGesturesAfterLongPress(
-                    onDragStart = { base = latestValue; travelled = 0f; armed = true; haptics.longPress() },
-                    onDrag = { change, amount -> scrub(change, amount.x) },
-                    onDragEnd = { armed = false; latestFinished() },
-                    onDragCancel = { armed = false; latestFinished() }
+                if (holdToScrub) detectHoldDrag(
+                    HoldToScrubMillis,
+                    onArm = { base = latestValue; travelled = 0f; armed = true; haptics.longPress() },
+                    onDrag = { change, dx -> scrub(change, dx) },
+                    onEnd = { armed = false; latestFinished() }
                 ) else detectHorizontalDragGestures(
                     onDragStart = { base = latestValue; travelled = 0f },
                     onHorizontalDrag = { change, delta -> scrub(change, delta) },

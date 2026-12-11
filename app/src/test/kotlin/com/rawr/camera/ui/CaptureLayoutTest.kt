@@ -429,7 +429,7 @@ class CaptureLayoutTest {
     /** Hold until the cell arms, then drag sideways and let go. */
     private fun androidx.compose.ui.test.TouchInjectionScope.holdAndDrag(dx: Float) {
         down(center)
-        advanceEventTime(700)
+        advanceEventTime(250)
         moveBy(Offset(dx / 2, 0f))
         moveBy(Offset(dx / 2, 0f))
         up()
@@ -505,6 +505,38 @@ class CaptureLayoutTest {
         item("page_exposure").performClick()
         compose.waitForIdle()
         item("mode_auto").assertIsDisplayed()
+    }
+
+    @Test fun undoAndRedoStepThroughTheLooksChanges() {
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.panelItem(id))
+        item("look_undo").assertDoesNotExist()
+        item("look_section_colour").performClick()
+        compose.waitForIdle()
+        item("look_param_contrast").performSemanticsAction(SemanticsActions.SetProgress) { it(30f) }
+        item("look_param_saturation").performSemanticsAction(SemanticsActions.SetProgress) { it(15f) }
+        compose.waitForIdle()
+        item("look_undo").performClick()
+        compose.waitForIdle()
+        assertEquals(0, controller.state.value.saturation)
+        assertEquals(30, controller.state.value.contrast)
+        item("look_undo").performClick()
+        compose.waitForIdle()
+        assertEquals(0, controller.state.value.contrast)
+        item("look_undo").assertDoesNotExist()
+        item("look_redo").performClick()
+        compose.waitForIdle()
+        assertEquals(30, controller.state.value.contrast)
+        // Reset all is one step.
+        item("look_reset_all").performClick()
+        compose.waitForIdle()
+        assertEquals(0, controller.state.value.contrast)
+        item("look_undo").performClick()
+        compose.waitForIdle()
+        assertEquals(30, controller.state.value.contrast)
     }
 
     @Test fun holdingBeforeComparesAndReleasingRestores() {

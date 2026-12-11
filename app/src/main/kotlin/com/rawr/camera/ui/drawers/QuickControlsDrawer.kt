@@ -119,7 +119,9 @@ internal class DrawerContext(
     /** The slot picked in the Customize page, if any. */
     val editSlot: ControlSlot?,
     val onEditSlot: (ControlSlot?) -> Unit,
-    val onClose: () -> Unit
+    val onClose: () -> Unit,
+    /** Undo and redo for the look's controls, kept while the drawer is closed. */
+    val lookHistory: LookHistory
 ) {
     /** Look and Customize are locked while recording, so a drawer with nothing else in it has nothing to offer. */
     fun usable(pages: List<DrawerPage>): Boolean =
@@ -336,7 +338,8 @@ private fun LookPage(context: DrawerContext, embedded: Boolean, modifier: Modifi
         onCompare = context.onCompareLook,
         onClose = context.onClose,
         embedded = embedded,
-        modifier = modifier
+        modifier = modifier,
+        history = context.lookHistory
     )
 }
 

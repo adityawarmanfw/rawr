@@ -70,6 +70,7 @@ import androidx.compose.foundation.border
 import com.rawr.camera.ui.drawers.CaptureDrawer
 import com.rawr.camera.ui.drawers.DrawerContext
 import com.rawr.camera.ui.drawers.BottomDrawerHeight
+import com.rawr.camera.ui.drawers.LookHistory
 import com.rawr.camera.ui.drawers.LookPageHeight
 import com.rawr.camera.ui.drawers.LookStrip
 import com.rawr.camera.ui.drawers.LookStripHeight
@@ -194,6 +195,7 @@ internal fun PhysicalCaptureLayout(
         dispatch(CloseTopBarPanels)
     }
 
+    val lookHistory = remember { LookHistory() }
     val drawers = DrawerContext(
         state = state,
         dispatch = dispatch,
@@ -214,7 +216,8 @@ internal fun PhysicalCaptureLayout(
         onOpenRenderer = { closeDrawers(); onOpenRenderer() },
         editSlot = editSlotId?.let(ControlSlot::fromId),
         onEditSlot = { editSlotId = it?.id },
-        onClose = { closeDrawers() }
+        onClose = { closeDrawers() },
+        lookHistory = lookHistory
     )
     val canOpenTop = drawers.usable(arrangement.pages(DrawerEdge.Top))
     val canOpenBottom = drawers.usable(arrangement.bottomDrawer)

@@ -85,6 +85,8 @@ internal fun LookTab(
     size: Int = 12,
     changed: Boolean = false,
     role: Role = Role.Tab,
+    /** The active tab is marked by a short accent bar under it instead of a pill: calmer for the inner levels. */
+    underline: Boolean = false,
     onClick: () -> Unit
 ) {
     CaptureButton(
@@ -93,22 +95,28 @@ internal fun LookTab(
         active = active,
         role = role,
         modifier = modifier.height(height).then(
-            if (active && !overPreview) Modifier.background(SelectionColor, RoundedCornerShape(8.dp)) else Modifier
+            if (active && !overPreview && !underline) Modifier.background(SelectionColor, RoundedCornerShape(8.dp)) else Modifier
         ),
         onClick = onClick
     ) {
-        Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            CaptureText(
-                label,
-                when {
-                    active && overPreview -> CaptureColors.Accent
-                    active -> LabelColor
-                    overPreview -> PreviewLabelMuted
-                    else -> LookTabText
-                },
-                size = size, emphasized = active, overPreview = overPreview
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                CaptureText(
+                    label,
+                    when {
+                        active && overPreview -> CaptureColors.Accent
+                        active -> LabelColor
+                        overPreview -> PreviewLabelMuted
+                        else -> LookTabText
+                    },
+                    size = size, emphasized = active, overPreview = overPreview
+                )
+                if (changed) Box(Modifier.padding(start = 6.dp).size(5.dp).background(CaptureColors.Accent, CircleShape))
+            }
+            if (underline) Box(
+                Modifier.padding(top = 3.dp).size(width = 18.dp, height = 2.dp)
+                    .background(if (active) CaptureColors.Accent else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(1.dp))
             )
-            if (changed) Box(Modifier.padding(start = 6.dp).size(5.dp).background(CaptureColors.Accent, CircleShape))
         }
     }
 }
@@ -200,7 +208,8 @@ internal fun LookParamsBlock(
                     active = candidate.key == section.key,
                     overPreview = overPreview,
                     height = tabHeight,
-                    size = if (compact) 10 else 12,
+                    size = if (compact) 10 else 13,
+                    underline = !compact,
                     changed = candidate.items.any { item ->
                         item is FilmStripItem.Numeric && quick.params[item.key]?.isDefault == false
                     },
@@ -222,6 +231,7 @@ internal fun LookParamsBlock(
                     overPreview = overPreview,
                     height = tabHeight - 6.dp,
                     size = if (compact) 9 else 11,
+                    underline = !compact,
                     onClick = { subsectionKey = candidate.key }
                 )
             }
@@ -279,7 +289,7 @@ internal fun LookParamsBlock(
         }
     }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp)) {
         if (bottomUp) {
             Controls()
             SubsectionTabs()
@@ -291,4 +301,17 @@ internal fun LookParamsBlock(
         }
     }
     }
+}
+
+/** Undo and redo for the look's controls; a button only shows while it has something to do. */
+@Composable
+internal fun UndoRedoButtons(source: LookSource, tagPrefix: String, overPreview: Boolean, height: Dp = 36.dp) {
+    if (source.canUndo) CaptureButton(
+        tag = CaptureTestTags.panelItem("${tagPrefix}undo"), description = "Undo the last look change",
+        modifier = Modifier.height(height).width(height), onClick = source.undo
+    ) { CaptureText("↶", LabelColor, size = 17, overPreview = overPreview, modifier = Modifier.align(Alignment.Center)) }
+    if (source.canRedo) CaptureButton(
+        tag = CaptureTestTags.panelItem("${tagPrefix}redo"), description = "Redo the look change",
+        modifier = Modifier.height(height).width(height), onClick = source.redo
+    ) { CaptureText("↷", LabelColor, size = 17, overPreview = overPreview, modifier = Modifier.align(Alignment.Center)) }
 }
