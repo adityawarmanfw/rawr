@@ -39,6 +39,7 @@ import com.rawr.camera.architecture.SelectLens
 import com.rawr.camera.architecture.SetExposureMode
 import com.rawr.camera.architecture.ToggleMonitorPanel
 import com.rawr.camera.architecture.ToggleWhiteBalancePanel
+import com.rawr.camera.architecture.ToggleAspectPanel
 import com.rawr.camera.model.ViewfinderQuickState
 import com.rawr.camera.model.CaptureMode
 import com.rawr.camera.model.CaptureUiState
@@ -110,7 +111,10 @@ internal fun PhysicalCaptureLayout(
     val isVideo = state.captureMode == CaptureMode.Video
     // Recording, or starting/stopping it, locks whatever would bounce the session.
     val videoLocked = isVideo && (videoControls.busy || videoControls.recording)
-    val videoBleed = isVideo && state.videoResolution != VideoResolutionMode.OPEN_GATE
+    // A wide crop (16:9 and beyond) leaves the 3:4 box mostly empty, so it takes the full-bleed box like 1080p/4K.
+    val wideCrop = if (isVideo) wideAspect(state.videoAspect.num, state.videoAspect.den)
+    else wideAspect(state.photoAspect.num, state.photoAspect.den)
+    val videoBleed = if (isVideo) state.videoResolution != VideoResolutionMode.OPEN_GATE || wideCrop else wideCrop
     val arrangement = quick.arrangement
     val lensGroups = remember(state.capabilities.lenses, arrangement.groupLenses) {
         physicalLensGroups(state.capabilities.lenses).let { if (arrangement.groupLenses) it else it.separated() }
@@ -155,6 +159,11 @@ internal fun PhysicalCaptureLayout(
         dispatch(if (whiteBalance) ToggleWhiteBalancePanel else ToggleMonitorPanel)
     }
 
+    fun openAspectPanel() {
+        closeDrawers()
+        dispatch(ToggleAspectPanel)
+    }
+
     fun startEditing() {
         if (videoLocked) return
         editSlotId = null
@@ -171,7 +180,7 @@ internal fun PhysicalCaptureLayout(
         val pages = arrangement.pages(edge).filter { edge != DrawerEdge.Top || !videoLocked || it != DrawerPage.Customize }
         if (pages.isEmpty()) closeDrawers()
     }
-    BackHandler(panelVisible || lensPickerOpen || state.monitorPanelOpen || state.whiteBalancePanelOpen) {
+    BackHandler(panelVisible || lensPickerOpen || state.monitorPanelOpen || state.whiteBalancePanelOpen || state.aspectPanelOpen) {
         closeDrawers()
         dispatch(CloseTopBarPanels)
     }
@@ -278,6 +287,7 @@ internal fun PhysicalCaptureLayout(
             else CaptureTopBar(
                 state, dispatch, onOpenSettings, videoLocked = videoLocked,
                 onOpenMonitoring = { openViewfinderPanel(whiteBalance = false) },
+                onOpenAspect = { openAspectPanel() },
                 controlsEnabled = !panelVisible && !editing
             )
             Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().background(Color.Black)) {
@@ -480,6 +490,9 @@ internal fun PhysicalCaptureLayout(
  * to the exact record rect, so the box fills with no bars and framing never
  * jumps at record start. No image work happens here — only box sizing.
  */
+/** True for a crop at least as wide as 16:9; 0:0 is the uncropped frame. */
+private fun wideAspect(num: Int, den: Int): Boolean = den > 0 && num * 9 >= den * 16
+
 private fun Modifier.viewfinderFrame(videoBleed: Boolean, photoWidth: Dp): Modifier = if (videoBleed) {
     this.fillMaxWidth()
         .wrapContentHeight(Alignment.Top, unbounded = true)

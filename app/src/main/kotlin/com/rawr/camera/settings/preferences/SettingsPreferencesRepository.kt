@@ -555,6 +555,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
             videoColorRenderProfile = enumOrDefault(p[Keys.videoColorRenderProfile], d.videoColorRenderProfile),
             videoUserLutProfileId = p[Keys.videoUserLutProfileId]?.takeIf { it.isNotEmpty() },
             videoLogEnabled = p[Keys.videoLogEnabled] ?: false,
+            photoAspectId = p[Keys.photoAspectId] ?: d.photoAspectId,
             videoLogProfile = enumOrDefault(p[Keys.videoLogProfile], VideoLogProfile.LogC3),
             selectedUserLutProfileId = p[Keys.selectedUserLutProfileId],
             userLutProfiles = LutProfileCodec.decode(p[Keys.userLutProfiles]),
@@ -641,7 +642,8 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
                 audioSource = p[Keys.videoAudioSource]?.let(VideoAudioSource::of) ?: d.videoEncoder.audioSource,
                 audioRoute = p[Keys.videoAudioRoute]?.let(VideoAudioRoute::of) ?: d.videoEncoder.audioRoute,
                 audioGainDb = p[Keys.videoAudioGainDb] ?: d.videoEncoder.audioGainDb,
-                audioLowCutHz = p[Keys.videoAudioLowCutHz] ?: d.videoEncoder.audioLowCutHz
+                audioLowCutHz = p[Keys.videoAudioLowCutHz] ?: d.videoEncoder.audioLowCutHz,
+                aspect = p[Keys.videoAspect]?.let(com.rawr.camera.video.VideoAspect::fromId) ?: d.videoEncoder.aspect
             ).sanitized(),
             photoLensShadingEnabled = p[Keys.photoLensShading] ?: p[Keys.lensShadingCorrection] ?: d.photoLensShadingEnabled,
             videoLensShadingEnabled = p[Keys.videoLensShading] ?: d.videoLensShadingEnabled,
@@ -728,6 +730,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         p[Keys.videoColorRenderProfile] = v.videoColorRenderProfile.name
         p[Keys.videoUserLutProfileId] = v.videoUserLutProfileId.orEmpty()
         p[Keys.videoLogEnabled] = v.videoLogEnabled
+        p[Keys.photoAspectId] = v.photoAspectId
         p[Keys.videoLogProfile] = v.videoLogProfile.name
         p[Keys.colorRenderProfile] = v.colorRenderProfile.name
         p[Keys.rec709ToneRenderExposure] = v.rec709Tone.renderExposure
@@ -872,6 +875,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         p[Keys.videoAudioRoute] = encoder.audioRoute.wireValue
         p[Keys.videoAudioGainDb] = encoder.audioGainDb
         p[Keys.videoAudioLowCutHz] = encoder.audioLowCutHz
+        p[Keys.videoAspect] = encoder.aspect.id
         p[Keys.photoLensShading] = v.photoLensShadingEnabled
         p[Keys.videoLensShading] = v.videoLensShadingEnabled
         p[Keys.distortionCorrection] = v.distortionCorrectionEnabled
@@ -1057,6 +1061,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         val videoColorRenderProfile = stringPreferencesKey("video_color_render_profile")
         val videoUserLutProfileId = stringPreferencesKey("video_user_lut_profile_id")
         val videoLogEnabled = booleanPreferencesKey("video_log_enabled")
+        val photoAspectId = stringPreferencesKey("photo_aspect_id")
         val videoLogProfile = stringPreferencesKey("video_log_profile")
         val colorRenderProfile = stringPreferencesKey("color_render_profile")
         val selectedUserLutProfileId = stringPreferencesKey("selected_user_lut_profile_id")
@@ -1157,6 +1162,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         val videoAudioRoute = intPreferencesKey("video_audio_route")
         val videoAudioGainDb = intPreferencesKey("video_audio_gain_db")
         val videoAudioLowCutHz = intPreferencesKey("video_audio_low_cut_hz")
+        val videoAspect = stringPreferencesKey("video_aspect")
         val photoLensShading = booleanPreferencesKey("photo_lens_shading")
         val videoLensShading = booleanPreferencesKey("video_lens_shading")
         val distortionCorrection = booleanPreferencesKey("distortion_correction")

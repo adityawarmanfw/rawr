@@ -143,6 +143,10 @@ data class CaptureUiState(
     /** Recording frame rate; only 24 and 30 are supported by the native recorder. */
     val videoFps: Int = 30,
     val videoLogEnabled: Boolean = false,
+    /** Cinema/panoramic crop of the recording, kept horizontal in the world. */
+    val videoAspect: com.rawr.camera.video.VideoAspect = com.rawr.camera.video.VideoAspect.Native,
+    /** Photo aspect ratio; crops the JPEG, never the DNG. */
+    val photoAspect: PhotoAspect = PhotoAspect.Native,
     val jpegEnabled: Boolean = true,
     val dngEnabled: Boolean = true,
     val grid: GridMode = GridMode.Off,
@@ -177,6 +181,8 @@ data class CaptureUiState(
     val whiteBalancePanelOpen: Boolean = false,
     /** WB sampler armed: the next viewfinder tap neutralises that area (Manual WB). */
     val whiteBalancePickArmed: Boolean = false,
+    /** The aspect ratio palette (video or photo, by capture mode). */
+    val aspectPanelOpen: Boolean = false,
     /** Auto overlays armed by the user; each renders only while its interaction trigger fires. */
     val armedOverlays: Set<OverlayMode> = emptySet(),
     /** Manual exclusive FalseColor, independent of the auto trigger gates. */
