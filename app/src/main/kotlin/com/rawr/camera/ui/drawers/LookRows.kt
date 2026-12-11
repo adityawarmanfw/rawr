@@ -276,7 +276,8 @@ internal fun LookParamsBlock(
             // are more to grab, so nobody has to aim a swipe.
             LazyRow(Modifier.fillMaxWidth(), contentPadding = rowPadding, horizontalArrangement = Arrangement.spacedBy(CellGap)) {
                 items(subsection?.items.orEmpty(), key = ::lookItemKey) { item ->
-                    val cell = Modifier.width(cellWidth)
+                    // Names (a film stock) are longer than numbers: the drawer's cell for one is wider.
+                    val cell = Modifier.width(if (item is FilmStripItem.Discrete && !compact) cellWidth * 1.6f else cellWidth)
                     when (item) {
                         is FilmStripItem.Numeric -> quick.params[item.key]?.let { LookScrubCell(it, source, cell, overPreview, compact) }
                         is FilmStripItem.Discrete -> quick.discretes[item.key]?.let {
