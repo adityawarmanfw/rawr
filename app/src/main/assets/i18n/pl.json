@@ -1932,5 +1932,9 @@
   "Flash": "Lampa błyskowa",
   "Torch": "Latarka",
   "Pick neutral": "Wybierz neutralny",
-  "Parade": "Parada"
+  "Parade": "Parada",
+  "Photo aspect ratio": "Proporcje zdjęcia",
+  "Video aspect ratio": "Proporcje wideo",
+  "Full frame": "Pełny kadr",
+  "Digital and IMAX": "Cyfrowy i IMAX"
 }

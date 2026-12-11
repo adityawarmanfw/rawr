@@ -1932,5 +1932,9 @@
   "Flash": "Flash",
   "Torch": "Torcia",
   "Pick neutral": "Scegli neutro",
-  "Parade": "Parade"
+  "Parade": "Parade",
+  "Photo aspect ratio": "Proporzioni della foto",
+  "Video aspect ratio": "Proporzioni del video",
+  "Full frame": "Fotogramma intero",
+  "Digital and IMAX": "Digitale e IMAX"
 }

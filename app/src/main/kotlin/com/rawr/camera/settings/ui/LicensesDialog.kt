@@ -76,7 +76,8 @@ internal fun LicensesDialog(onDismiss: () -> Unit) {
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = 16.dp)
                 ) {
-                    Text(text = tr(text), style = MaterialTheme.typography.bodySmall)
+                    // Legal text, shown as written: translating 80 KB per recomposition stalls the main thread.
+                    Text(text = text, style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = onDismiss) { Text(tr("Close")) }
                 }
             }

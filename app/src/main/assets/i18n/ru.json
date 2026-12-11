@@ -1932,5 +1932,9 @@
   "Flash": "Вспышка",
   "Torch": "Фонарик",
   "Pick neutral": "Выбрать нейтраль",
-  "Parade": "Парад"
+  "Parade": "Парад",
+  "Photo aspect ratio": "Соотношение сторон фото",
+  "Video aspect ratio": "Соотношение сторон видео",
+  "Full frame": "Весь кадр",
+  "Digital and IMAX": "Цифровой и IMAX"
 }

@@ -2302,5 +2302,9 @@
   "Flash": "Flaş",
   "Torch": "Fener",
   "Pick neutral": "Nötr seç",
-  "Parade": "Parade"
+  "Parade": "Parade",
+  "Photo aspect ratio": "Fotoğraf en-boy oranı",
+  "Video aspect ratio": "Video en-boy oranı",
+  "Full frame": "Tam kare",
+  "Digital and IMAX": "Dijital ve IMAX"
 }

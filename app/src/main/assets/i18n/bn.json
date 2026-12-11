@@ -2302,5 +2302,9 @@
   "Flash": "ফ্ল্যাশ",
   "Torch": "টর্চ",
   "Pick neutral": "নিরপেক্ষ বাছুন",
-  "Parade": "প্যারেড"
+  "Parade": "প্যারেড",
+  "Photo aspect ratio": "ছবির অনুপাত",
+  "Video aspect ratio": "ভিডিও অনুপাত",
+  "Full frame": "পূর্ণ ফ্রেম",
+  "Digital and IMAX": "ডিজিটাল ও IMAX"
 }

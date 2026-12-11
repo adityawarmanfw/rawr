@@ -1932,5 +1932,9 @@
   "Flash": "Спалах",
   "Torch": "Ліхтарик",
   "Pick neutral": "Обрати нейтраль",
-  "Parade": "Парад"
+  "Parade": "Парад",
+  "Photo aspect ratio": "Співвідношення сторін фото",
+  "Video aspect ratio": "Співвідношення сторін відео",
+  "Full frame": "Весь кадр",
+  "Digital and IMAX": "Цифровий та IMAX"
 }
