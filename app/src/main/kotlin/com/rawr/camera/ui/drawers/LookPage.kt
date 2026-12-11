@@ -66,7 +66,7 @@ import com.rawr.camera.ui.verticalSwipe
 import com.rawr.camera.ui.viewfinder.renderExposureLabel
 
 /** Where the drawer's controls come from: the film look, an AgX profile, or the plain tone-mapping profile. */
-private class LookSource(
+internal class LookSource(
     val title: String,
     val choices: List<LookChoice>,
     val quick: FilmSimQuickState?,
@@ -79,7 +79,7 @@ private class LookSource(
     val finished: (key: String) -> Unit
 )
 
-private class LookChoice(val id: String, val label: String, val selected: Boolean, val onSelect: () -> Unit)
+internal class LookChoice(val id: String, val label: String, val selected: Boolean, val onSelect: () -> Unit)
 
 /**
  * The Look page: the render look editor. By default it is the whole bottom drawer, opened by swiping up on the
@@ -102,6 +102,21 @@ internal fun LookControls(
     /** Inside a drawer with other pages: the drawer owns the panel, the close button and the swipe. */
     embedded: Boolean = false
 ) {
+    val source = rememberLookSource(state, dispatch, renderProfiles, onSelectRenderProfile, filmQuick, onFilmEvent, videoMode)
+    LookDrawer(source, onCompare, onClose, embedded, modifier)
+}
+
+/** The look being edited (film, AgX or the plain profile) and how to change it; shared by the Look page and the viewfinder strip. */
+@Composable
+internal fun rememberLookSource(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    renderProfiles: RenderProfileQuickState,
+    onSelectRenderProfile: (RenderProfileSelection) -> Unit,
+    filmQuick: FilmSimQuickState?,
+    onFilmEvent: (CaptureFilmEvent) -> Unit,
+    videoMode: Boolean
+): LookSource {
     val sent = remember { mutableMapOf<String, Float>() }
     // Gesture handlers outlive recompositions, so the callbacks below read the live state, never a captured copy.
     val live by rememberUpdatedState(state)
@@ -167,7 +182,7 @@ internal fun LookControls(
             scrubDiscrete = { _, _ -> }, setFlag = { _, _ -> }, finished = { key -> sent.remove(key) }
         )
     }
-    LookDrawer(source, onCompare, onClose, embedded, modifier)
+    return source
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -371,7 +386,7 @@ private fun LookChip(id: String, label: String, active: Boolean, enabled: Boolea
     }
 }
 
-private val CellHeight = 52.dp
+internal val CellHeight = 52.dp
 private val LookTabText = Color(0xFFB9BCBE)
 
 @Composable
@@ -381,14 +396,15 @@ internal fun Modifier.lookCell(modified: Boolean, enabled: Boolean, container: C
         .alpha(if (enabled) 1f else .4f)
 
 @Composable
-private fun LookScrubCell(param: FilmSimQuickParam, source: LookSource, modifier: Modifier) {
+internal fun LookScrubCell(param: FilmSimQuickParam, source: LookSource, modifier: Modifier, overPreview: Boolean = false) {
     ScrubCell(
         tag = CaptureTestTags.panelItem("look_param_${param.key}"),
         label = param.shortLabel, displayValue = param.displayValue, value = param.value,
         defaultValue = param.defaultValue, minimum = param.minimum, maximum = param.maximum, step = param.step,
         enabled = source.enabled,
         onScrub = { source.scrub(param.key, it) }, onReset = { source.reset(param.key) },
-        onFinished = { source.finished(param.key) }, modifier = modifier
+        onFinished = { source.finished(param.key) }, modifier = modifier,
+        container = if (overPreview) Color.Transparent else TileColor, overPreview = overPreview
     )
 }
 
@@ -411,7 +427,9 @@ internal fun ScrubCell(
     onReset: () -> Unit,
     onFinished: () -> Unit,
     modifier: Modifier,
-    container: Color = TileColor
+    container: Color = TileColor,
+    /** Drawn over the image: the text gets its shadow. */
+    overPreview: Boolean = false
 ) {
     val haptics = LocalCaptureHaptics.current
     val steps = (((maximum - minimum) / step).roundToInt() - 1).coerceAtLeast(0)
@@ -462,8 +480,8 @@ internal fun ScrubCell(
             }
     ) {
         Column(Modifier.align(Alignment.CenterStart).padding(start = 10.dp, end = 10.dp, bottom = 5.dp)) {
-            CaptureText(label, MutedLabelColor, size = 10, maxLines = 1)
-            CaptureText(displayValue, if (modified) CaptureColors.Accent else LabelColor, size = 15, emphasized = true)
+            CaptureText(label, MutedLabelColor, size = 10, maxLines = 1, overPreview = overPreview)
+            CaptureText(displayValue, if (modified) CaptureColors.Accent else LabelColor, size = 15, emphasized = true, overPreview = overPreview)
         }
         val accent = CaptureColors.Accent
         Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(6.dp).padding(horizontal = 10.dp)) {
@@ -481,10 +499,10 @@ internal fun ScrubCell(
 
 /** Tap flips it: the label and a small switch on one line, so it fits the same cell as the scrubs. */
 @Composable
-private fun LookToggleCell(flag: FilmSimQuickFlag, source: LookSource, modifier: Modifier) {
+internal fun LookToggleCell(flag: FilmSimQuickFlag, source: LookSource, modifier: Modifier, overPreview: Boolean = false) {
     val haptics = LocalCaptureHaptics.current
     Box(
-        modifier.lookCell(false, source.enabled).testTag(CaptureTestTags.panelItem("look_flag_${flag.key}"))
+        modifier.lookCell(false, source.enabled, if (overPreview) Color.Transparent else TileColor).testTag(CaptureTestTags.panelItem("look_flag_${flag.key}"))
             .captureClickable(shape = TileShape, enabled = source.enabled, role = Role.Switch) {
                 haptics.selection()
                 source.setFlag(flag.key, !flag.enabled)
@@ -493,8 +511,8 @@ private fun LookToggleCell(flag: FilmSimQuickFlag, source: LookSource, modifier:
     ) {
         Row(Modifier.align(Alignment.CenterStart).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                CaptureText(flag.shortLabel, MutedLabelColor, size = 10, maxLines = 1)
-                CaptureText(if (flag.enabled) "On" else "Off", if (flag.enabled) CaptureColors.Accent else LabelColor, size = 15, emphasized = true)
+                CaptureText(flag.shortLabel, MutedLabelColor, size = 10, maxLines = 1, overPreview = overPreview)
+                CaptureText(if (flag.enabled) "On" else "Off", if (flag.enabled) CaptureColors.Accent else LabelColor, size = 15, emphasized = true, overPreview = overPreview)
             }
             Box(Modifier.size(width = 30.dp, height = 18.dp).background(if (flag.enabled) CaptureColors.Accent else SelectionColor, RoundedCornerShape(9.dp))) {
                 Box(
@@ -508,12 +526,12 @@ private fun LookToggleCell(flag: FilmSimQuickFlag, source: LookSource, modifier:
 
 /** Tap moves to the next option, long-press to the previous one; the current option is the value. */
 @Composable
-private fun LookChoiceCell(discrete: FilmSimQuickDiscrete, source: LookSource, modifier: Modifier) {
+internal fun LookChoiceCell(discrete: FilmSimQuickDiscrete, source: LookSource, modifier: Modifier, overPreview: Boolean = false) {
     val haptics = LocalCaptureHaptics.current
     val count = discrete.options.size.coerceAtLeast(1)
     fun move(by: Int) = source.scrubDiscrete(discrete.key, (discrete.selectedIndex + by + count) % count)
     Box(
-        modifier.lookCell(false, source.enabled).testTag(CaptureTestTags.panelItem("look_choice_${discrete.key}"))
+        modifier.lookCell(false, source.enabled, if (overPreview) Color.Transparent else TileColor).testTag(CaptureTestTags.panelItem("look_choice_${discrete.key}"))
             .captureCombinedClickable(
                 shape = TileShape, enabled = source.enabled, role = Role.Button,
                 onClick = { haptics.selection(); move(1) },
@@ -523,8 +541,8 @@ private fun LookChoiceCell(discrete: FilmSimQuickDiscrete, source: LookSource, m
             .semantics { contentDescription = "${discrete.shortLabel}, ${discrete.displayValue}. Tap for next, long press for previous." }
     ) {
         Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 10.dp)) {
-            CaptureText(discrete.shortLabel, MutedLabelColor, size = 10, maxLines = 1)
-            CaptureText(discrete.displayValue, LabelColor, size = 14, emphasized = true, maxLines = 1)
+            CaptureText(discrete.shortLabel, MutedLabelColor, size = 10, maxLines = 1, overPreview = overPreview)
+            CaptureText(discrete.displayValue, LabelColor, size = 14, emphasized = true, maxLines = 1, overPreview = overPreview)
         }
     }
 }

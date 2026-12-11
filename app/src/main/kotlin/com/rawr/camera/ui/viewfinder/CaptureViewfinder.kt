@@ -57,6 +57,8 @@ internal fun CaptureViewfinder(
     controlsInTray: Boolean = false,
     /** The exposure sliders, when they lie over the bottom of the viewfinder (under the scrubbers, if those show). */
     sliders: (@Composable () -> Unit)? = null,
+    /** The look strip: the topmost row of what lies over the bottom of the viewfinder. */
+    lookStrip: (@Composable () -> Unit)? = null,
     /** The lens row, when it lies over the bottom of the viewfinder; [lensesFirst] puts it above the controls. */
     lenses: (@Composable () -> Unit)? = null,
     lensesFirst: Boolean = true,
@@ -154,13 +156,14 @@ internal fun CaptureViewfinder(
             controlFrameModifier
                 .then(if (focusOnly) Modifier.zIndex(21f) else Modifier)
         ) {
-            if (showControls || sliders != null || lenses != null) Column(
+            if (showControls || sliders != null || lenses != null || lookStrip != null) Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = CaptureDimens.ViewfinderBottomPadding)
             ) {
                 @Composable
                 fun LensRow() {
                     if (lenses != null) Box(Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures(onTap = {}) }) { lenses() }
                 }
+                if (lookStrip != null) Box(Modifier.fillMaxWidth()) { lookStrip() }
                 if (lensesFirst) LensRow()
                 if (showControls) Box(Modifier.fillMaxWidth().then(scrubbersModifier)) {
                     ViewfinderBottomSlot(

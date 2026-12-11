@@ -70,6 +70,8 @@ import androidx.compose.foundation.border
 import com.rawr.camera.ui.drawers.CaptureDrawer
 import com.rawr.camera.ui.drawers.DrawerContext
 import com.rawr.camera.ui.drawers.LookPageHeight
+import com.rawr.camera.ui.drawers.LookStrip
+import com.rawr.camera.ui.drawers.LookStripHeight
 import com.rawr.camera.ui.controls.controlTrayHeight
 import com.rawr.camera.ui.controls.DrawerBaseHeight
 import com.rawr.camera.ui.controls.RulerPanel
@@ -280,7 +282,8 @@ internal fun PhysicalCaptureLayout(
         val floating = CaptureDimens.ViewfinderBottomPadding + 12.dp +
             (if (arrangement.scrubbersOnViewfinder) CaptureDimens.ParamRowHeight else 0.dp) +
             (if (arrangement.slidersOnViewfinder) CaptureDimens.ExposureControlHeight else 0.dp) +
-            (if (arrangement.lensesOnViewfinder) CameraRowHeight else 0.dp)
+            (if (arrangement.lensesOnViewfinder) CameraRowHeight else 0.dp) +
+            (if (arrangement.lookStrip && !minimal) LookStripHeight else 0.dp)
         // The drop zone shows there while customizing, so the viewfinder visibly takes rows.
         val keepClear = maxOf(floating, DropZoneReserve)
         val customizeExtra by animateDpAsState(
@@ -322,6 +325,9 @@ internal fun PhysicalCaptureLayout(
                                     if (slotEditing != null) DragGrip(Modifier.align(Alignment.TopCenter).offset(y = (-9).dp))
                                 }
                             }
+                        } else null,
+                        lookStrip = if (arrangement.lookStrip && !minimal) {
+                            { LookStrip(drawers) }
                         } else null,
                         lenses = if (arrangement.lensesOnViewfinder) {
                             {

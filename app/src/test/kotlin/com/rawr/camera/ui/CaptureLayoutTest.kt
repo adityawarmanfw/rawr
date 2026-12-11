@@ -8,6 +8,9 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import com.rawr.camera.architecture.CaptureQuickEvent
 import com.rawr.camera.architecture.ToggleScope
 import com.rawr.camera.fixtures.CaptureFixtures
@@ -964,6 +967,36 @@ class CaptureLayoutTest {
         sinkRow(CaptureTestTags.LENS_RAIL)
         assertEquals(false, quickState.arrangement.lensesOnViewfinder)
         assertTrue(bounds(CaptureTestTags.LENS_RAIL).top >= bounds(CaptureTestTags.VIEWFINDER).bottom - 1f)
+    }
+
+    @Test fun theLookStripSitsAboveTheFloatingRowsAndOpensItsParams() {
+        quickState = quickState.copy(
+            arrangement = ControlArrangement.Default.copy(lookStrip = true, lensesOnViewfinder = true)
+        )
+        showCapture()
+        fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag(CaptureTestTags.LOOK_STRIP).assertIsDisplayed()
+        assertTrue(bounds(CaptureTestTags.LOOK_STRIP).bottom <= bounds(CaptureTestTags.LENS_RAIL).top + 1f)
+        compose.onNodeWithTag(CaptureTestTags.panelItem("look_strip_params")).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("look_strip_back")).assertIsDisplayed()
+        val cells = compose.onAllNodes(
+            SemanticsMatcher("is a look scrub cell") { node ->
+                node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(CaptureTestTags.panelItem("look_param_")) == true
+            },
+        ).fetchSemanticsNodes()
+        assertTrue(cells.isNotEmpty(), "no scrub cells after PARAMS")
+        compose.onNodeWithTag(CaptureTestTags.panelItem("look_strip_back")).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("look_strip_title")).assertIsDisplayed()
+    }
+
+    @Test fun theLookStripIsOffUnlessTheCustomizeSwitchIsOnAndMinimalHidesIt() {
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.LOOK_STRIP).assertDoesNotExist()
+        quickState = quickState.copy(arrangement = ControlArrangement.Default.copy(lookStrip = true, minimal = true))
+        compose.waitForIdle()
+        compose.onNodeWithTag(CaptureTestTags.LOOK_STRIP).assertDoesNotExist()
     }
 
     @Test fun theGalleryDrawerArrowsAndMonitorStripCanBeMovedOrHidden() {

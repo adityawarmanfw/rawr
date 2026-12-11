@@ -60,6 +60,14 @@ class ControlArrangementTest {
         assertEquals(emptyList(), ControlArrangement.decode(a.encode()).bottomDrawer)
     }
 
+    @Test fun theLookStripIsOffByDefaultAndSurvivesEncoding() {
+        assertEquals(false, ControlArrangement.Default.lookStrip)
+        val on = ControlArrangement.Default.copy(lookStrip = true)
+        assertEquals(true, ControlArrangement.decode(on.encode()).lookStrip)
+        // Saves from before the strip have no key.
+        assertEquals(false, ControlArrangement.decode("""{"top":["tools"],"bottom":[]}""").lookStrip)
+    }
+
     @Test fun decodeDropsUnknownAndMisplacedEntries() {
         val json = """{"photo":{"shutter_left_top":"video_fps","shutter_left_bottom":"nope","camera_row_end":"grid",
             "camera_row_start":"grid","bogus_slot":"focus"},"top":["tools","tools","x"],"bottom":["tools","look"]}"""
