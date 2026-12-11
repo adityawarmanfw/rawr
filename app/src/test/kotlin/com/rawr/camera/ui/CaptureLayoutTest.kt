@@ -465,7 +465,7 @@ class CaptureLayoutTest {
         // Light has four cells, which is wider than this screen. (positionInRoot: boundsInRoot is clipped.)
         val start = controller.state.value.renderExposureTenths
         val before = item("look_param_renderExposure").fetchSemanticsNode().positionInRoot.x
-        item("look_param_renderExposure").performTouchInput { swipeLeft() }
+        item("look_param_renderExposure").performTouchInput { swipeLeft(startX = centerX, endX = centerX - 60f) }
         compose.waitForIdle()
         assertEquals(start, controller.state.value.renderExposureTenths)
         val after = item("look_param_renderExposure").fetchSemanticsNode().positionInRoot.x

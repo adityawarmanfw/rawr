@@ -48,6 +48,9 @@ import com.rawr.camera.ui.controls.PreviewLabelMuted
  * the drawer has. Every row scrolls sideways on its own.
  */
 
+/** Space between the scrub cells; also a place to start a scroll. */
+private val CellGap = 18.dp
+
 private val LookTabText = androidx.compose.ui.graphics.Color(0xFFB9BCBE)
 
 /** A text-only tap target of the look rows; the active one is lifted (a pill in the drawer, accent over the picture). */
@@ -219,8 +222,9 @@ internal fun LookParamsBlock(
                 }
             }
         } else {
-            // A sideways swipe anywhere on this row scrolls it: the scrub cells take up/down drags only.
-            LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // A sideways swipe anywhere on this row scrolls it: the scrub cells take up/down drags only. The wide gaps
+            // are more to grab, so nobody has to aim a swipe.
+            LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CellGap)) {
                 items(subsection?.items.orEmpty(), key = ::lookItemKey) { item ->
                     val cell = Modifier.width(cellWidth)
                     when (item) {
