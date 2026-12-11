@@ -769,7 +769,8 @@ struct NativeCameraController::Impl final : CameraEventSink {
                      std::to_string(requestId) + " shutterNs=" + std::to_string(shutter) + " iso=" + std::to_string(iso));
                 return sent;
             }
-            // The camera's flash AE on the repeating request for this press only (restored after the still).
+            // The repeating request already runs the camera's flash AE; the flag keeps the tap's regions for the
+            // pre-flash and the still.
             control.flashSequence = true;
             submitRepeatingLocked();
             lastAeState.store(-2, std::memory_order_relaxed);
@@ -820,12 +821,15 @@ struct NativeCameraController::Impl final : CameraEventSink {
                                            stillIntent, "flash_burst")
             : requests.captureOneShot(deviceSession.session(), deviceSession.request(), control, requestId,
                                       stillIntent, "flash_still");
-        // Back to plain AE for the viewfinder once the still is queued (it carries its own flash AE mode).
+        // The still is queued (it carries its own flash AE mode); release the tap regions.
         control.flashSequence = false;
         submitRepeatingLocked();
-        if (sent && count == 1) armFlashFrameLocked(requestId, 0);
+        // Flash Auto with AE settled on CONVERGED (not FLASH_REQUIRED): the scene is bright enough, the flash will not
+        // fire, so the tagged frame is the photo; waiting for a lit frame would only delay it.
+        const bool flashSkipped = control.flashMode == 1 && state == ACAMERA_CONTROL_AE_STATE_CONVERGED;
+        if (sent && count == 1 && !flashSkipped) armFlashFrameLocked(requestId, 0);
         diag("CAMERA_FLASH_STILL manual=0 sent=" + std::to_string(sent ? 1 : 0) + " tag=" + std::to_string(requestId) +
-             " mode=" + std::to_string(int(control.flashMode)) + " aeState=" + std::to_string(state) +
+             " mode=" + std::to_string(int(control.flashMode)) + " aeState=" + std::to_string(state) + " flashSkipped=" + std::to_string(flashSkipped ? 1 : 0) +
              " sawPrecapture=" + std::to_string(sawPrecapture ? 1 : 0) + " waitedMs=" + std::to_string(waitedMs));
         return sent;
     }
