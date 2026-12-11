@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.rawr.camera.settings.architecture.OpenSection
 import com.rawr.camera.settings.architecture.SettingsDispatch
+import com.rawr.camera.i18n.tr
 import com.rawr.camera.settings.model.SettingsSection
 import com.rawr.camera.ui.icons.Icons
 import com.rawr.camera.ui.icons.rounded.Close
@@ -92,11 +93,11 @@ internal fun SettingsSearchField(query: String, onQueryChange: (String) -> Unit)
     OutlinedTextField(
         value = query,
         onValueChange = { onQueryChange(it.replace("\n", "")) },
-        placeholder = { Text("Search settings") },
+        placeholder = { Text(tr("Search settings")) },
         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
         trailingIcon = {
             if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Rounded.Close, contentDescription = "Clear search") }
+                IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Rounded.Close, contentDescription = tr("Clear search")) }
             }
         },
         singleLine = true,
@@ -128,7 +129,7 @@ internal fun SettingsSearchResults(query: String, dispatch: SettingsDispatch) {
                 results.withIndex().reversed().forEach { (index, entry) ->
                     SettingsRow(
                         title = entry.title,
-                        value = entry.path.ifEmpty { "Settings" },
+                        value = entry.path.ifEmpty { tr("Settings") },
                         testTag = SettingsTestTags.row("Search", "result_$index"),
                         onClick = {
                             highlight?.title = if (entry.isPage) null else entry.title
@@ -140,7 +141,7 @@ internal fun SettingsSearchResults(query: String, dispatch: SettingsDispatch) {
             }
         }
         Text(
-            if (results.isEmpty()) "No results".uppercase() else "${results.size} ${if (results.size == 1) "Result" else "Results"}".uppercase(),
+            if (results.isEmpty()) tr("No results").uppercase() else "${results.size} ${tr(if (results.size == 1) "Result" else "Results")}".uppercase(),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = SettingsRowHorizontalPadding, top = 8.dp)
