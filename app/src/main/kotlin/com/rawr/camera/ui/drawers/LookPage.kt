@@ -190,11 +190,7 @@ internal fun rememberLookSource(
 private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose: () -> Unit, embedded: Boolean, modifier: Modifier) {
     // Never leave the preview on the compare view if the drawer goes away while it is held.
     DisposableEffect(Unit) { onDispose { onCompare(false) } }
-    var choosing by remember { mutableStateOf(false) }
     val quick = source.quick
-    val sections = quick?.sections.orEmpty()
-    var sectionKey by remember(sections.map { it.key }) { mutableStateOf(sections.firstOrNull()?.key) }
-    val section = sections.firstOrNull { it.key == sectionKey } ?: sections.firstOrNull()
     val changedParams = quick?.params?.values?.filter { !it.isDefault }.orEmpty()
 
     Column(
@@ -205,29 +201,17 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
                     .padding(horizontal = 12.dp)
             )
     ) {
-        // Header: the look's name (tap to change it), Reset all while anything is off its default, and close.
+        // Header: every look side by side (the active one lifted), Reset all while anything is off its default, close.
         Row(
-            Modifier.fillMaxWidth().height(48.dp).then(if (embedded) Modifier else Modifier.verticalSwipe(down = true, onSwipe = onClose)),
+            Modifier.fillMaxWidth().height(44.dp).then(if (embedded) Modifier else Modifier.verticalSwipe(down = true, onSwipe = onClose)),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CaptureButton(
-                tag = CaptureTestTags.panelItem("look_title"),
-                description = "Look ${source.title}. Tap to choose a look.",
-                active = choosing,
-                modifier = Modifier.height(36.dp).background(if (choosing) SelectionColor else TileColor, RoundedCornerShape(18.dp)),
-                onClick = { choosing = !choosing }
-            ) {
-                Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CaptureText(source.title.replace('_', ' '), LabelColor, size = 13, emphasized = true)
-                    if (changedParams.isNotEmpty()) Box(Modifier.padding(start = 7.dp).size(5.dp).background(CaptureColors.Accent, CircleShape))
-                    CaptureText(if (choosing) "  ▴" else "  ▾", MutedLabelColor, size = 10)
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            if (source.enabled && changedParams.isNotEmpty() && !choosing) {
+            LookChoicesRow(source, overPreview = false, tagPrefix = "look_", height = 36.dp, modifier = Modifier.weight(1f))
+            if (source.enabled && changedParams.isNotEmpty()) {
                 // Hold to see the preview with this look's defaults; release to get your edits back.
                 var held by remember { mutableStateOf(false) }
                 val haptics = LocalCaptureHaptics.current
+                Spacer(Modifier.width(6.dp))
                 Box(
                     Modifier.size(36.dp)
                         .graphicsLayer { val scale = if (held) 1.12f else 1f; scaleX = scale; scaleY = scale }
@@ -272,91 +256,19 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
             ) { Icon(Icons.Outlined.Close, null, Modifier.size(19.dp), tint = LabelColor) }
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            when {
-                // One row, no groups or scrolling pages: every look is a swipe away and one tap picks it.
-                choosing -> LazyRow(
-                    Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
-                ) {
-                    items(source.choices.withIndex().toList(), key = { it.index }) { (index, choice) ->
-                        LookChip("look_pick_$index", choice.label, choice.selected, true) { choice.onSelect(); choosing = false }
-                    }
-                }
-                quick == null || section == null -> CaptureText(
-                    source.message ?: "This look has no adjustable controls.", MutedLabelColor,
-                    modifier = Modifier.padding(start = 2.dp, top = 6.dp), maxLines = 2
-                )
-                else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // One track, the open section lifted: reads as a set of choices and stays calm.
-                    LazyRow(
-                        Modifier.fillMaxWidth().background(TileColor, TileShape).padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        items(sections, key = { it.key }) { candidate ->
-                            val active = candidate.key == section.key
-                            val changed = candidate.items.any { item ->
-                                item is FilmStripItem.Numeric && quick.params[item.key]?.isDefault == false
-                            }
-                            CaptureButton(
-                                tag = CaptureTestTags.panelItem("look_section_${candidate.key}"),
-                                description = if (changed) "${candidate.label}, changed" else candidate.label,
-                                active = active,
-                                role = Role.Tab,
-                                modifier = Modifier.height(32.dp)
-                                    .background(if (active) SelectionColor else Color.Transparent, RoundedCornerShape(7.dp)),
-                                onClick = { sectionKey = candidate.key }
-                            ) {
-                                Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    CaptureText(candidate.label, if (active) LabelColor else LookTabText, emphasized = active)
-                                    if (changed) Box(Modifier.padding(start = 6.dp).size(5.dp).background(CaptureColors.Accent, CircleShape))
-                                }
-                            }
-                        }
-                    }
-                    // Every control of the section in one row, whatever its group: the drawer never nests or scrolls
-                    // vertically, so each cell keeps its full height however little room the drawer has.
-                    LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(section.subsections.flatMap { it.items }, key = ::lookItemKey) { item ->
-                            val cell = Modifier.width(LookCellWidth)
-                            when (item) {
-                                is FilmStripItem.Numeric -> quick.params[item.key]?.let { LookScrubCell(it, source, cell) }
-                                is FilmStripItem.Discrete -> quick.discretes[item.key]?.let { LookChoiceCell(it, source, cell) }
-                                is FilmStripItem.Flag -> quick.flags[item.key]?.let { LookToggleCell(it, source, cell) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LookChip(id: String, label: String, active: Boolean, enabled: Boolean, changed: Boolean = false, onClick: () -> Unit) {
-    CaptureButton(
-        tag = CaptureTestTags.panelItem(id),
-        description = if (changed) "$label, changed" else label,
-        active = active,
-        role = Role.Tab,
-        enabled = enabled,
-        modifier = Modifier.height(36.dp).background(if (active) SelectionColor else TileColor, TileShape),
-        onClick = onClick
-    ) {
-        Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            CaptureText(label, if (active) LabelColor else LookTabText, emphasized = active)
-            if (changed) Box(Modifier.padding(start = 6.dp).size(5.dp).background(CaptureColors.Accent, CircleShape))
+            if (quick == null || quick.sections.isEmpty()) CaptureText(
+                source.message ?: "This look has no adjustable controls.", MutedLabelColor,
+                modifier = Modifier.padding(start = 2.dp, top = 6.dp), maxLines = 2
+            ) else LookParamsBlock(
+                source, overPreview = false, tagPrefix = "look_", navFirst = true,
+                cellWidth = 112.dp, tabHeight = 30.dp
+            )
         }
     }
 }
 
 internal val CellHeight = 52.dp
-private val LookCellWidth = 112.dp
 
-internal fun lookItemKey(item: FilmStripItem): String = when (item) {
-    is FilmStripItem.Numeric -> "n:${item.key}"
-    is FilmStripItem.Discrete -> "d:${item.key}"
-    is FilmStripItem.Flag -> "f:${item.key}"
-}
-private val LookTabText = Color(0xFFB9BCBE)
 
 @Composable
 internal fun Modifier.lookCell(modified: Boolean, enabled: Boolean, container: Color = TileColor): Modifier =
@@ -506,7 +418,11 @@ internal fun LookToggleCell(flag: FilmSimQuickFlag, source: LookSource, modifier
 
 /** Tap moves to the next option, long-press to the previous one; the current option is the value. */
 @Composable
-internal fun LookChoiceCell(discrete: FilmSimQuickDiscrete, source: LookSource, modifier: Modifier, overPreview: Boolean = false) {
+internal fun LookChoiceCell(
+    discrete: FilmSimQuickDiscrete, source: LookSource, modifier: Modifier, overPreview: Boolean = false,
+    /** Opens the option list in the cell's place; without it a tap steps to the next option. */
+    onOpen: (() -> Unit)? = null
+) {
     val haptics = LocalCaptureHaptics.current
     val count = discrete.options.size.coerceAtLeast(1)
     fun move(by: Int) = source.scrubDiscrete(discrete.key, (discrete.selectedIndex + by + count) % count)
@@ -514,11 +430,11 @@ internal fun LookChoiceCell(discrete: FilmSimQuickDiscrete, source: LookSource, 
         modifier.lookCell(false, source.enabled, if (overPreview) Color.Transparent else TileColor).testTag(CaptureTestTags.panelItem("look_choice_${discrete.key}"))
             .captureCombinedClickable(
                 shape = TileShape, enabled = source.enabled, role = Role.Button,
-                onClick = { haptics.selection(); move(1) },
+                onClick = { haptics.selection(); if (onOpen != null) onOpen() else move(1) },
                 onLongClick = { haptics.longPress(); move(-1) },
                 onLongClickLabel = "Previous ${discrete.shortLabel}"
             )
-            .semantics { contentDescription = "${discrete.shortLabel}, ${discrete.displayValue}. Tap for next, long press for previous." }
+            .semantics { contentDescription = "${discrete.shortLabel}, ${discrete.displayValue}. ${if (onOpen != null) "Tap to choose" else "Tap for next"}, long press for previous." }
     ) {
         Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 10.dp)) {
             CaptureText(discrete.shortLabel, MutedLabelColor, size = 10, maxLines = 1, overPreview = overPreview)

@@ -84,6 +84,18 @@ class CaptureLayoutTest {
 
     private var systemFontScale by mutableStateOf(1f)
 
+    /** Two looks, as a phone with no imported ones has: the first row of the Look drawer and strip shows both. */
+    private val renderProfiles = com.rawr.camera.model.RenderProfileQuickState(
+        options = listOf(
+            com.rawr.camera.model.RenderProfileQuickOption(
+                com.rawr.camera.model.RenderProfileSelection.BuiltIn(com.rawr.camera.settings.model.ColorRenderProfile.RawrBase), "RAWR NTRL"
+            ),
+            com.rawr.camera.model.RenderProfileQuickOption(
+                com.rawr.camera.model.RenderProfileSelection.BuiltIn(com.rawr.camera.settings.model.ColorRenderProfile.SRgb), "SRGB"
+            )
+        )
+    )
+
     private fun showCapture() {
         compose.setContent {
           androidx.compose.runtime.CompositionLocalProvider(
@@ -96,6 +108,7 @@ class CaptureLayoutTest {
                 CaptureScreen(
                     state, controller::dispatch,
                     videoControls = videoControls,
+                    renderProfiles = renderProfiles,
                     quick = quickState.copy(lensVariants = preferredVariants),
                     onQuickEvent = { event ->
                         when (event) {
@@ -441,14 +454,6 @@ class CaptureLayoutTest {
         compose.waitForIdle()
         val cell = item("look_param_contrast").fetchSemanticsNode().boundsInRoot
         assertTrue(cell.height / compose.density.density >= 51.5f, "cell squeezed to ${cell.height / compose.density.density} dp")
-        // The chooser is one row of looks; picking one returns to the controls.
-        item("look_title").performClick()
-        compose.waitForIdle()
-        item("look_pick_0").assertIsDisplayed()
-        item("look_section_colour").assertDoesNotExist()
-        item("look_pick_0").performClick()
-        compose.waitForIdle()
-        item("look_section_colour").assertIsDisplayed()
     }
 
     @Test fun aSidewaysSwipeOnACellScrollsTheRowInsteadOfScrubbing() {
@@ -517,15 +522,20 @@ class CaptureLayoutTest {
         compose.onNodeWithTag(CaptureTestTags.LOOK_DRAWER).assertDoesNotExist()
     }
 
-    @Test fun theLookTitleOpensTheLookChooser() {
+    @Test fun everyLookSitsBesideTheActiveOneAndPickingKeepsTheControls() {
         showCapture()
         compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }
         compose.mainClock.advanceTimeBy(400)
         compose.waitForIdle()
-        compose.onNodeWithTag(CaptureTestTags.panelItem("look_title")).performClick()
-        compose.onNodeWithTag(CaptureTestTags.panelItem("look_pick_0")).assertIsDisplayed()
-        compose.onNodeWithTag(CaptureTestTags.panelItem("look_pick_0")).performClick()
-        compose.onNodeWithTag(CaptureTestTags.panelItem("look_section_light")).assertIsDisplayed()
+        fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.panelItem(id))
+        // No chooser to open: the looks are the first row.
+        item("look_pick_0").assertIsDisplayed()
+        item("look_pick_1").assertIsDisplayed()
+        item("look_section_light").assertIsDisplayed()
+        item("look_pick_1").performClick()
+        compose.waitForIdle()
+        item("look_pick_0").assertIsDisplayed()
+        item("look_section_light").assertIsDisplayed()
     }
 
     @Test fun exposureModeRowPicksAnyModeDirectly() {
@@ -1013,18 +1023,23 @@ class CaptureLayoutTest {
         fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
         compose.onNodeWithTag(CaptureTestTags.LOOK_STRIP).assertIsDisplayed()
         assertTrue(bounds(CaptureTestTags.LOOK_STRIP).bottom <= bounds(CaptureTestTags.LENS_RAIL).top + 1f)
+        // The first row already has the looks side by side; the controls are not there until PARAMS.
+        compose.onNodeWithTag(CaptureTestTags.panelItem("look_strip_pick_0")).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("look_strip_pick_1")).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("look_strip_section_light")).assertDoesNotExist()
         compose.onNodeWithTag(CaptureTestTags.panelItem("look_strip_params")).performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag(CaptureTestTags.panelItem("look_strip_back")).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("look_strip_section_light")).assertIsDisplayed()
         val cells = compose.onAllNodes(
             SemanticsMatcher("is a look scrub cell") { node ->
                 node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(CaptureTestTags.panelItem("look_param_")) == true
             },
         ).fetchSemanticsNodes()
         assertTrue(cells.isNotEmpty(), "no scrub cells after PARAMS")
-        compose.onNodeWithTag(CaptureTestTags.panelItem("look_strip_back")).performClick()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("look_strip_params")).performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag(CaptureTestTags.panelItem("look_strip_title")).assertIsDisplayed()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("look_strip_section_light")).assertDoesNotExist()
+        compose.onNodeWithTag(CaptureTestTags.panelItem("look_strip_pick_0")).assertIsDisplayed()
     }
 
     @Test fun theLookStripIsOffUnlessTheCustomizeSwitchIsOnAndMinimalHidesIt() {

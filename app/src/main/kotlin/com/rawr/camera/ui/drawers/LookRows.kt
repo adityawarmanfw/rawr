@@ -1,0 +1,247 @@
+package com.rawr.camera.ui.drawers
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.rawr.camera.model.FilmStripItem
+import com.rawr.camera.ui.CaptureButton
+import com.rawr.camera.ui.CaptureColors
+import com.rawr.camera.ui.CaptureTestTags
+import com.rawr.camera.ui.CaptureText
+import com.rawr.camera.ui.LabelColor
+import com.rawr.camera.ui.SelectionColor
+import com.rawr.camera.ui.controls.PreviewLabelMuted
+
+/*
+ * The rows the Look drawer and the look strip share. A look can be deep (film: sections, subsections, controls, and
+ * a list of options behind some controls), so every level is its own row and the levels stack:
+ *
+ *   looks            every look side by side; the active one lifted
+ *   sections         Light / Colour / ...
+ *   subsections      only when a section has more than one
+ *   controls         scrub cells of the open subsection (an option list takes this row while one is open)
+ *
+ * Nothing nests inside a row and nothing scrolls vertically, so each row keeps its full height however little room
+ * the drawer has. Every row scrolls sideways on its own.
+ */
+
+private val LookTabText = androidx.compose.ui.graphics.Color(0xFFB9BCBE)
+
+/** A text-only tap target of the look rows; the active one is lifted (a pill in the drawer, accent over the picture). */
+@Composable
+internal fun LookTab(
+    tag: String,
+    description: String,
+    label: String,
+    active: Boolean,
+    overPreview: Boolean,
+    height: Dp,
+    modifier: Modifier = Modifier,
+    size: Int = 12,
+    changed: Boolean = false,
+    role: Role = Role.Tab,
+    onClick: () -> Unit
+) {
+    CaptureButton(
+        tag = tag,
+        description = if (changed) "$description, changed" else description,
+        active = active,
+        role = role,
+        modifier = modifier.height(height).then(
+            if (active && !overPreview) Modifier.background(SelectionColor, RoundedCornerShape(8.dp)) else Modifier
+        ),
+        onClick = onClick
+    ) {
+        Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            CaptureText(
+                label,
+                when {
+                    active && overPreview -> CaptureColors.Accent
+                    active -> LabelColor
+                    overPreview -> PreviewLabelMuted
+                    else -> LookTabText
+                },
+                size = size, emphasized = active, overPreview = overPreview
+            )
+            if (changed) Box(Modifier.padding(start = 6.dp).size(5.dp).background(CaptureColors.Accent, CircleShape))
+        }
+    }
+}
+
+/** Every look in one row, the active one lifted and scrolled into view. Picking one keeps the row, for A/B. */
+@Composable
+internal fun LookChoicesRow(
+    source: LookSource,
+    overPreview: Boolean,
+    tagPrefix: String,
+    height: Dp,
+    modifier: Modifier = Modifier
+) {
+    val state = rememberLazyListState()
+    val selected = source.choices.indexOfFirst { it.selected }
+    LaunchedEffect(source.choices.size) { if (selected > 0) state.scrollToItem(selected) }
+    val changed = source.quick?.params?.values?.any { !it.isDefault } == true
+    LazyRow(modifier, state = state, verticalAlignment = Alignment.CenterVertically) {
+        items(source.choices.withIndex().toList(), key = { it.index }) { (index, choice) ->
+            LookTab(
+                tag = CaptureTestTags.panelItem("${tagPrefix}pick_$index"),
+                description = "Look ${choice.label}",
+                label = choice.label.replace('_', ' '),
+                active = choice.selected,
+                overPreview = overPreview,
+                height = height,
+                changed = choice.selected && changed,
+                role = Role.RadioButton,
+                onClick = choice.onSelect
+            )
+        }
+    }
+}
+
+internal fun lookItemKey(item: FilmStripItem): String = when (item) {
+    is FilmStripItem.Numeric -> "n:${item.key}"
+    is FilmStripItem.Discrete -> "d:${item.key}"
+    is FilmStripItem.Flag -> "f:${item.key}"
+}
+
+/**
+ * The open look's sections, subsections and controls as stacked rows. [navFirst] puts the tabs above the controls
+ * (the drawer); otherwise the controls sit above the tabs, which end up nearest the thumb (the strip).
+ */
+@Composable
+internal fun LookParamsBlock(
+    source: LookSource,
+    overPreview: Boolean,
+    tagPrefix: String,
+    navFirst: Boolean,
+    cellWidth: Dp,
+    tabHeight: Dp,
+    modifier: Modifier = Modifier
+) {
+    val quick = source.quick ?: return
+    val sections = quick.sections
+    var sectionKey by remember(sections.map { it.key }) { mutableStateOf(sections.firstOrNull()?.key) }
+    val section = sections.firstOrNull { it.key == sectionKey } ?: sections.firstOrNull() ?: return
+    var subsectionKey by remember(section.key) { mutableStateOf(section.subsections.firstOrNull()?.key) }
+    val subsection = section.subsections.firstOrNull { it.key == subsectionKey } ?: section.subsections.firstOrNull()
+    // The control whose options are showing in place of the cells, if any.
+    var drillKey by remember(section.key, subsection?.key) { mutableStateOf<String?>(null) }
+    val drill = drillKey?.let { quick.discretes[it] }
+
+    @Composable
+    fun Tabs() {
+        LazyRow(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            items(sections, key = { it.key }) { candidate ->
+                LookTab(
+                    tag = CaptureTestTags.panelItem("${tagPrefix}section_${candidate.key}"),
+                    description = candidate.label,
+                    label = candidate.label,
+                    active = candidate.key == section.key,
+                    overPreview = overPreview,
+                    height = tabHeight,
+                    changed = candidate.items.any { item ->
+                        item is FilmStripItem.Numeric && quick.params[item.key]?.isDefault == false
+                    },
+                    onClick = { sectionKey = candidate.key }
+                )
+            }
+        }
+        if (section.subsections.size > 1) LazyRow(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            items(section.subsections, key = { it.key }) { candidate ->
+                LookTab(
+                    tag = CaptureTestTags.panelItem("${tagPrefix}subsection_${candidate.key}"),
+                    description = candidate.label,
+                    label = candidate.label,
+                    active = candidate.key == subsection?.key,
+                    overPreview = overPreview,
+                    height = tabHeight - 4.dp,
+                    size = 11,
+                    onClick = { subsectionKey = candidate.key }
+                )
+            }
+        }
+    }
+
+    @Composable
+    fun Controls() {
+        if (drill != null) {
+            // An option list (a stock, a curve) is too long to step through one tap at a time: it takes the row.
+            LazyRow(
+                Modifier.fillMaxWidth().height(CellHeight),
+                horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically
+            ) {
+                item(key = "back") {
+                    LookTab(
+                        tag = CaptureTestTags.panelItem("${tagPrefix}option_back"),
+                        description = "Back to the controls",
+                        label = "‹ ${drill.shortLabel}",
+                        active = false,
+                        overPreview = overPreview,
+                        height = CellHeight,
+                        role = Role.Button,
+                        onClick = { drillKey = null }
+                    )
+                }
+                items(drill.options.size, key = { "o$it" }) { index ->
+                    LookTab(
+                        tag = CaptureTestTags.panelItem("${tagPrefix}option_${drill.key}_$index"),
+                        description = drill.options[index],
+                        label = drill.options[index],
+                        active = index == drill.selectedIndex,
+                        overPreview = overPreview,
+                        height = CellHeight,
+                        role = Role.RadioButton,
+                        onClick = { source.scrubDiscrete(drill.key, index) }
+                    )
+                }
+            }
+        } else {
+            // A sideways swipe anywhere on this row scrolls it: the scrub cells take up/down drags only.
+            LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(subsection?.items.orEmpty(), key = ::lookItemKey) { item ->
+                    val cell = Modifier.width(cellWidth)
+                    when (item) {
+                        is FilmStripItem.Numeric -> quick.params[item.key]?.let { LookScrubCell(it, source, cell, overPreview) }
+                        is FilmStripItem.Discrete -> quick.discretes[item.key]?.let {
+                            LookChoiceCell(it, source, cell, overPreview, onOpen = { drillKey = item.key })
+                        }
+                        is FilmStripItem.Flag -> quick.flags[item.key]?.let { LookToggleCell(it, source, cell, overPreview) }
+                    }
+                }
+            }
+        }
+    }
+
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (navFirst) {
+            Tabs()
+            Controls()
+        } else {
+            Controls()
+            Tabs()
+        }
+    }
+}

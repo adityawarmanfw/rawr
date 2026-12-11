@@ -1,0 +1,99 @@
+package com.rawr.camera.ui.drawers
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.rawr.camera.model.FilmSimQuickDiscrete
+import com.rawr.camera.model.FilmSimQuickParam
+import com.rawr.camera.model.FilmSimQuickSection
+import com.rawr.camera.model.FilmSimQuickState
+import com.rawr.camera.model.FilmSimQuickSubsection
+import com.rawr.camera.model.FilmStripItem
+import com.rawr.camera.registerComposeTestActivity
+import com.rawr.camera.ui.CaptureTestTags
+import com.rawr.camera.ui.CaptureTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+
+/** A deep look (film: sections, subsections, controls, option lists) as stacked rows, like the old strip. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w384dp-h800dp")
+class LookRowsTest {
+    init { registerComposeTestActivity() }
+
+    @get:Rule val compose = createComposeRule()
+
+    private fun param(key: String) = FilmSimQuickParam(
+        key = key, shortLabel = key.uppercase(), value = 0f, defaultValue = 0f, minimum = -1f, maximum = 1f,
+        step = .1f, decimals = 1, displayValue = "0.0", isDefault = true
+    )
+
+    private var stock = 0
+
+    private fun source() = LookSource(
+        title = "Film",
+        choices = listOf("Portra", "Velvia", "Tri-X").mapIndexed { i, name -> LookChoice("p$i", name, i == 0) {} },
+        quick = FilmSimQuickState(
+            activePresetName = "Portra", selectedPresetId = "p0", modified = false,
+            sections = listOf(
+                FilmSimQuickSection(
+                    "film", "Film", listOf(
+                        FilmSimQuickSubsection("stock", "Stock", listOf(FilmStripItem.Discrete("stock"), FilmStripItem.Numeric("push"))),
+                        FilmSimQuickSubsection("tone", "Tone", listOf(FilmStripItem.Numeric("toe")))
+                    )
+                ),
+                FilmSimQuickSection("grain", "Grain", listOf(FilmSimQuickSubsection("grain", "Grain", listOf(FilmStripItem.Numeric("amount")))))
+            ),
+            params = listOf("push", "toe", "amount").associateWith(::param),
+            discretes = mapOf("stock" to FilmSimQuickDiscrete("stock", "STOCK", listOf("A", "B", "C", "D"), stock))
+        ),
+        message = null, enabled = true,
+        scrub = { _, _ -> }, reset = {}, scrubDiscrete = { _, index -> stock = index }, setFlag = { _, _ -> }, finished = {}
+    )
+
+    private fun tag(id: String): SemanticsNodeInteraction = compose.onNodeWithTag(CaptureTestTags.panelItem(id))
+
+    @Test fun everyLevelIsItsOwnRowAndAnOptionListTakesTheControlRow() {
+        compose.setContent {
+            CaptureTheme {
+                // About the room the bottom drawer's page has: tabs and cells must all fit without scrolling.
+                Box(Modifier.fillMaxWidth().height(160.dp)) {
+                    LookParamsBlock(source(), overPreview = false, tagPrefix = "look_", navFirst = true, cellWidth = 112.dp, tabHeight = 30.dp)
+                }
+            }
+        }
+        // Section, subsection and controls are all there at once, nothing nested or scrolled away.
+        tag("look_section_film").assertIsDisplayed()
+        tag("look_section_grain").assertIsDisplayed()
+        tag("look_subsection_stock").assertIsDisplayed()
+        tag("look_subsection_tone").assertIsDisplayed()
+        tag("look_choice_stock").assertIsDisplayed()
+        assertEquals(52f, tag("look_param_push").fetchSemanticsNode().boundsInRoot.height / compose.density.density, 1f)
+        // A subsection swaps the controls, a section swaps the subsections.
+        tag("look_subsection_tone").performClick()
+        tag("look_param_toe").assertIsDisplayed()
+        tag("look_subsection_stock").performClick()
+        // The stock's options take the controls' row until back.
+        tag("look_choice_stock").performClick()
+        tag("look_option_stock_3").assertIsDisplayed()
+        tag("look_param_push").assertDoesNotExist()
+        tag("look_option_stock_2").performClick()
+        assertEquals(2, stock)
+        tag("look_option_back").performClick()
+        tag("look_param_push").assertIsDisplayed()
+        tag("look_section_grain").performClick()
+        tag("look_param_amount").assertIsDisplayed()
+        tag("look_subsection_stock").assertDoesNotExist()
+    }
+}
