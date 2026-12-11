@@ -565,6 +565,30 @@ class CaptureLayoutTest {
         assertEquals(0, quickState.arrangement.bottomDrawerHeight)
     }
 
+    @Test fun theLookPageInTheTopDrawerShowsItsActionsToo() {
+        quickState = quickState.copy(
+            arrangement = ControlArrangement.Default.copy(
+                topDrawer = listOf(DrawerPage.Look, DrawerPage.Tools),
+                bottomDrawer = listOf(DrawerPage.Exposure, DrawerPage.Image)
+            )
+        )
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.panelItem(id))
+        item("look_section_light").assertIsDisplayed()
+        item("look_undo").assertIsDisplayed()
+        item("look_redo").assertIsDisplayed()
+        item("look_param_contrast").assertDoesNotExist()
+        item("look_section_colour").performClick()
+        compose.waitForIdle()
+        item("look_param_contrast").performSemanticsAction(SemanticsActions.SetProgress) { it(30f) }
+        compose.waitForIdle()
+        item("look_reset_all").assertIsDisplayed()
+        item("look_compare").assertIsDisplayed()
+    }
+
     @Test fun holdingBeforeComparesAndReleasingRestores() {
         showCapture()
         compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }

@@ -328,10 +328,10 @@ internal fun CaptureDrawer(
                     )
                 }
             } else if (page == DrawerPage.Look) {
-                // The Look editor scrolls inside itself, so it gets a fixed height instead of a scroll.
+                // The Look editor does not scroll, so it gets the height all its rows need (the top drawer grows to it).
                 LookPage(
                     context, embedded = true,
-                    modifier = Modifier.fillMaxWidth().then(if (fixedHeight) Modifier.fillMaxHeight() else Modifier.height(LookPageHeight - 64.dp))
+                    modifier = Modifier.fillMaxWidth().then(if (fixedHeight) Modifier.fillMaxHeight() else Modifier.height(LookPageFullContentHeight))
                         .onSizeChanged { noteHeight(it.height) }
                 )
             } else {
