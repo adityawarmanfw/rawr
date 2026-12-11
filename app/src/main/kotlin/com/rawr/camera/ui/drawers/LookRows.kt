@@ -25,6 +25,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -52,6 +57,18 @@ import com.rawr.camera.ui.controls.PreviewLabelMuted
 
 /** Space between the scrub cells; also a place to start a scroll. */
 private val CellGap = 18.dp
+
+/**
+ * Sideways scroll a row of the Look page has left over (a row that fits, or one at its end) stays with the page
+ * instead of passing up to the drawer's pager, which would flip to the next page under the finger. The page tabs
+ * change pages there.
+ */
+internal fun Modifier.keepSidewaysScroll(): Modifier = nestedScroll(SidewaysKeeper)
+
+private object SidewaysKeeper : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = Offset(available.x, 0f)
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity(available.x, 0f)
+}
 
 private val LookTabText = androidx.compose.ui.graphics.Color(0xFFB9BCBE)
 
@@ -203,7 +220,7 @@ internal fun LookParamsBlock(
                     label = candidate.label,
                     active = candidate.key == subsection?.key,
                     overPreview = overPreview,
-                    height = tabHeight - 4.dp,
+                    height = tabHeight - 6.dp,
                     size = if (compact) 9 else 11,
                     onClick = { subsectionKey = candidate.key }
                 )

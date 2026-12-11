@@ -472,6 +472,31 @@ class CaptureLayoutTest {
         assertTrue(after < before, "the row did not scroll: $before -> $after")
     }
 
+    @Test fun sidewaysSwipesOnTheLookPageStayOnItsRowsAndDoNotFlipTheDrawerPages() {
+        // Look, Exposure and Image share the bottom drawer, as they do by default.
+        quickState = quickState.copy(
+            arrangement = ControlArrangement.Default.copy(
+                bottomDrawer = listOf(DrawerPage.Look, DrawerPage.Exposure, DrawerPage.Image)
+            )
+        )
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.panelItem(id))
+        item("look_param_renderExposure").assertIsDisplayed()
+        // As long and quick as a thumb's: short test swipes never flip a page.
+        item("look_param_renderExposure").performTouchInput { swipeLeft(startX = centerX, endX = centerX - 300f, durationMillis = 120) }
+        compose.waitForIdle()
+        item("look_pick_0").performTouchInput { swipeLeft(startX = centerX, endX = centerX - 300f, durationMillis = 120) }
+        compose.waitForIdle()
+        // Still on the Look page; the tab changes pages.
+        item("look_section_light").assertIsDisplayed()
+        item("page_exposure").performClick()
+        compose.waitForIdle()
+        item("mode_auto").assertIsDisplayed()
+    }
+
     @Test fun holdingBeforeComparesAndReleasingRestores() {
         showCapture()
         compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }

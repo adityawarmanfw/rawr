@@ -195,7 +195,7 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
     val changedParams = quick?.params?.values?.filter { !it.isDefault }.orEmpty()
 
     Column(
-        modifier.testTag(CaptureTestTags.LOOK_DRAWER)
+        modifier.testTag(CaptureTestTags.LOOK_DRAWER).keepSidewaysScroll()
             .then(
                 if (embedded) Modifier else Modifier.background(PanelColor, RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
                     .pointerInput(Unit) { detectTapGestures(onTap = {}) }
@@ -204,10 +204,10 @@ private fun LookDrawer(source: LookSource, onCompare: (Boolean) -> Unit, onClose
     ) {
         // Header: every look side by side (the active one lifted), Reset all while anything is off its default, close.
         Row(
-            Modifier.fillMaxWidth().height(44.dp).then(if (embedded) Modifier else Modifier.verticalSwipe(down = true, onSwipe = onClose)),
+            Modifier.fillMaxWidth().height(if (embedded) 40.dp else 48.dp).then(if (embedded) Modifier else Modifier.verticalSwipe(down = true, onSwipe = onClose)),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LookChoicesRow(source, overPreview = false, tagPrefix = "look_", height = 36.dp, modifier = Modifier.weight(1f))
+            LookChoicesRow(source, overPreview = false, tagPrefix = "look_", height = 34.dp, modifier = Modifier.weight(1f))
             if (source.enabled && changedParams.isNotEmpty()) {
                 // Hold to see the preview with this look's defaults; release to get your edits back.
                 var held by remember { mutableStateOf(false) }
