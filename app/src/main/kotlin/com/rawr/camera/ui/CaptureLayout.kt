@@ -69,6 +69,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.foundation.border
 import com.rawr.camera.ui.drawers.CaptureDrawer
 import com.rawr.camera.ui.drawers.DrawerContext
+import com.rawr.camera.ui.drawers.BottomDrawerHeight
 import com.rawr.camera.ui.drawers.LookPageHeight
 import com.rawr.camera.ui.drawers.LookStrip
 import com.rawr.camera.ui.drawers.LookStripHeight
@@ -276,6 +277,8 @@ internal fun PhysicalCaptureLayout(
         val viewfinderWidth = minOf(maxWidth, viewfinderMaxHeight * .75f)
         val photoFrame = DpSize(viewfinderWidth, viewfinderWidth * 4f / 3f)
         // A little taller than the bottom drawer; longer pages scroll inside it.
+        // The bottom drawer's extra height gives way on a short screen, never below the controls it covers.
+        val bottomDrawerHeight = BottomDrawerHeight.coerceAtMost(maxOf(LookPageHeight, maxHeight - CaptureDimens.TopBarHeight - 100.dp))
         val maxDrawerHeight = (maxHeight - CaptureDimens.TopBarHeight - 100.dp).coerceIn(140.dp, DrawerBaseHeight + 100.dp)
         // The Customize page may reach down the viewfinder, but never over the rows floating along its bottom (the
         // scrubbers, the sliders, the lens row): it stops a little above the tallest stack of them, so each change shows.
@@ -457,7 +460,7 @@ internal fun PhysicalCaptureLayout(
                                 context = drawers,
                                 initialPage = bottomPageId?.let(DrawerPage::fromId),
                                 onPageChange = { bottomPageId = it.id },
-                                modifier = Modifier.fillMaxWidth().height(LookPageHeight)
+                                modifier = Modifier.fillMaxWidth().height(bottomDrawerHeight)
                             )
                         }
                     }

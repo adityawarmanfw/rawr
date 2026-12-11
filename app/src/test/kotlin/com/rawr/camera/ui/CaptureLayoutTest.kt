@@ -52,6 +52,7 @@ import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import com.rawr.camera.ui.controls.DrawerBaseHeight
+import com.rawr.camera.ui.drawers.BottomDrawerHeight
 import com.rawr.camera.ui.controls.VideoControlState
 
 @RunWith(RobolectricTestRunner::class)
@@ -390,7 +391,7 @@ class CaptureLayoutTest {
         compose.waitForIdle()
         val look = compose.onNodeWithTag(CaptureTestTags.LOOK_DRAWER)
         look.assertIsDisplayed()
-        assertEquals(DrawerBaseHeight.value, look.fetchSemanticsNode().boundsInRoot.height / compose.density.density, 1f)
+        assertEquals(BottomDrawerHeight.value, look.fetchSemanticsNode().boundsInRoot.height / compose.density.density, 1f)
         // Sections for the plain profile are Light / Colour / Output; the quick-controls scrim is not used.
         compose.onNodeWithTag(CaptureTestTags.panelItem("look_section_light")).assertIsDisplayed()
         compose.onNodeWithTag(CaptureTestTags.panelItem("look_section_colour")).assertIsDisplayed()
@@ -425,6 +426,15 @@ class CaptureLayoutTest {
         assertEquals(0, controller.state.value.vibrance)
     }
 
+    /** Hold until the cell arms, then drag sideways and let go. */
+    private fun androidx.compose.ui.test.TouchInjectionScope.holdAndDrag(dx: Float) {
+        down(center)
+        advanceEventTime(700)
+        moveBy(Offset(dx / 2, 0f))
+        moveBy(Offset(dx / 2, 0f))
+        up()
+    }
+
     @Test fun draggingACellScrubsItRelatively() {
         showCapture()
         compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }
@@ -434,11 +444,11 @@ class CaptureLayoutTest {
         item("look_section_colour").performClick()
         compose.waitForIdle()
         val start = controller.state.value.contrast
-        item("look_param_contrast").performTouchInput { swipeUp() }
+        item("look_param_contrast").performTouchInput { holdAndDrag(150f) }
         compose.waitForIdle()
         assertTrue(controller.state.value.contrast > start)
         for (i in 1..2) {
-            item("look_param_contrast").performTouchInput { swipeDown() }
+            item("look_param_contrast").performTouchInput { holdAndDrag(-150f) }
             compose.waitForIdle()
             }
         assertTrue(controller.state.value.contrast < start)

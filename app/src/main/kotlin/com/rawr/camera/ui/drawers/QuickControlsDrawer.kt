@@ -132,6 +132,12 @@ private const val CustomizeBuildDelayMs = 300L
 /** Height of the bottom drawer, and of the Look page wherever it sits: the shutter controls it covers. */
 internal val LookPageHeight = DrawerBaseHeight
 
+/**
+ * The bottom drawer is taller than the controls it covers. Its content sits at the top, so the extra lifts every cell
+ * off the screen's bottom edge, which leaves room below a cell for the thumb, and the scrolling pages show more rows.
+ */
+internal val BottomDrawerHeight = LookPageHeight + 64.dp
+
 /** The tab strip of a drawer: one tab per page; [activePage] is the index of the page showing. */
 @Composable
 internal fun DrawerTabs(pages: List<DrawerPage>, activePage: Int, onPage: (Int) -> Unit) {
