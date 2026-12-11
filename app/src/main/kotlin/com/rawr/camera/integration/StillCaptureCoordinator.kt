@@ -180,6 +180,8 @@ class StillCaptureCoordinator(
         val multiframeFrames =
             if (current.experimentalMultiframeEnabled) {
                 val tuning = current.multiframeTuning
+                // With the flash on, native takes a burst of flash-lit frames instead of the ring's unlit ones
+                // (and returns 0 if that fails, which falls back to a single flash still below).
                 preview.prepareExperimentalMultiframe(
                     tuning.maxFrames,
                     current.multiframeRextureLongFrame && tuning.mergeAlgorithm == MultiframeMergeAlgorithm.Rexture

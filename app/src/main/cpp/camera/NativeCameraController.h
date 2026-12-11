@@ -72,6 +72,11 @@ class NativeCameraController {
     bool captureLongExposure(uint64_t requestId, LongExposure* submitted, uint32_t count = 1);
     // A tagged same-ISO burst on the preview RAW stream, based on a frozen ZSL frame.
     bool captureRextureLongFrames(uint64_t requestId, const metadata::FrameMetadataSnapshot& base, uint32_t count);
+    // Flash: 0 off, 1 auto, 2 on, 3 torch; whether a still fires it; the flash still itself.
+    void setFlashMode(int mode);
+    bool flashStillArmed() const;
+    // count > 1: a burst of that many frames under one lit flash window (for the multiframe merge).
+    bool captureFlash(uint64_t requestId, uint32_t count = 1);
     // Capture-stream routes (LensRoute::photoStream): `count` full-size
     // stills at the viewfinder's exposure, tagged requestId.
     bool captureFullSize(uint64_t requestId, uint32_t count, bool retainFocus = false, bool moreExposures = false);

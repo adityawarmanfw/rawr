@@ -25,7 +25,10 @@ std::string f3(float value) {
 
 }  // namespace
 
-std::string buildExifHeader() { return std::string(rawrcam::encoding::kCapturedWith) + "\nMultiframe GPU merge\n"; }
+std::string buildExifHeader(bool torch, bool flashFired) {
+    return std::string(rawrcam::encoding::kCapturedWith) + "\nMultiframe GPU merge" + (torch ? ", torch on" : "") +
+           (flashFired ? ", flash fired" : "") + "\n";
+}
 
 std::string buildParametersBlock(const MultiframeTuningView& tuning, const MultiframeOutputInfo& output,
                                  const TonemapUiValues& tonemap, const std::string& filmDescription, bool filmRendered,

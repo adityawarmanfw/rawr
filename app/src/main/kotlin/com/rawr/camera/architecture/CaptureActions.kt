@@ -23,10 +23,15 @@ data class RestoreCapturePreferences(
     val videoAspect: com.rawr.camera.video.VideoAspect = com.rawr.camera.video.VideoAspect.Native,
     val photoAspect: com.rawr.camera.model.PhotoAspect = com.rawr.camera.model.PhotoAspect.Native,
     val selfTimer: com.rawr.camera.settings.model.SelfTimer =
-        com.rawr.camera.settings.model.SelfTimer.Off
+        com.rawr.camera.settings.model.SelfTimer.Off,
+    val flashMode: com.rawr.camera.settings.model.FlashMode = com.rawr.camera.settings.model.FlashMode.Off
 ) : PresentationCaptureAction
 
 data class SetOrientation(val value: Orientation) : PresentationCaptureAction
+
+data class SetFlashMode(val mode: com.rawr.camera.settings.model.FlashMode) : PresentationCaptureAction
+
+data class SetVideoTorch(val on: Boolean) : PresentationCaptureAction
 
 data object CycleOutputFormat : PresentationCaptureAction
 
@@ -34,9 +39,12 @@ data object ToggleMonitorPanel : PresentationCaptureAction
 
 data object ToggleWhiteBalancePanel : PresentationCaptureAction
 
+data object ToggleAspectPanel : PresentationCaptureAction
+
+data object ToggleFlashPanel : PresentationCaptureAction
+
 /** Arms (or disarms) the WB sampler and closes the WB panel so the viewfinder takes the tap. */
 data object ToggleWhiteBalancePick : PresentationCaptureAction
-data object ToggleAspectPanel : PresentationCaptureAction
 
 data object CloseTopBarPanels : PresentationCaptureAction
 
@@ -174,3 +182,4 @@ data object FinishSpotAeMove : ApplicationCaptureAction
 data object CancelSpotAe : ApplicationCaptureAction
 
 data object TriggerCapture : ApplicationCaptureAction
+
