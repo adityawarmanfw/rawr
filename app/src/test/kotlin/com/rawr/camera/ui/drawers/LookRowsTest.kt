@@ -11,6 +11,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import com.rawr.camera.model.FilmSimQuickDiscrete
 import com.rawr.camera.model.FilmSimQuickParam
@@ -59,7 +61,7 @@ class LookRowsTest {
                 FilmSimQuickSection("grain", "Grain", listOf(FilmSimQuickSubsection("grain", "Grain", listOf(FilmStripItem.Numeric("amount")))))
             ),
             params = listOf("push", "toe", "amount").associateWith(::param),
-            discretes = mapOf("stock" to FilmSimQuickDiscrete("stock", "STOCK", listOf("A", "B", "C", "D"), stock))
+            discretes = mapOf("stock" to FilmSimQuickDiscrete("stock", "STOCK", ('A'..'N').map { "Stock $it" }, stock))
         ),
         message = null, enabled = true,
         scrub = { _, _ -> }, reset = {}, scrubDiscrete = { _, index -> stock = index }, setFlag = { _, _ -> }, finished = {}
@@ -139,6 +141,28 @@ class LookRowsTest {
         val top = cell.boundsInRoot.top
         val bottom = tag("look_strip_section_film").fetchSemanticsNode().boundsInRoot.bottom
         assertTrue((bottom - top) / compose.density.density <= 100f, "block is ${(bottom - top) / compose.density.density} dp tall")
+    }
+
+    @Test fun backStaysAtTheLeftWhileTheOptionsScroll() {
+        compose.setContent {
+            CaptureTheme {
+                Box(Modifier.fillMaxWidth().height(200.dp)) {
+                    LookParamsBlock(source(), overPreview = false, tagPrefix = "look_", bottomUp = false, cellWidth = 112.dp, tabHeight = 34.dp)
+                }
+            }
+        }
+        tag("look_choice_stock").performClick()
+        val before = tag("look_option_back").fetchSemanticsNode().positionInRoot.x
+        // Fourteen options are wider than the phone, so the row scrolls.
+        val optionBefore = tag("look_option_stock_3").fetchSemanticsNode().positionInRoot.x
+        tag("look_option_stock_3").performTouchInput { swipeLeft(startX = centerX, endX = centerX - 200f, durationMillis = 150) }
+        compose.waitForIdle()
+        tag("look_option_back").assertIsDisplayed()
+        val optionAfter = tag("look_option_stock_3").fetchSemanticsNode().positionInRoot.x
+        assertTrue(optionAfter < optionBefore - 50f, "the options did not scroll: $optionBefore -> $optionAfter")
+        assertEquals(before, tag("look_option_back").fetchSemanticsNode().positionInRoot.x, 0.5f)
+        tag("look_option_back").performClick()
+        tag("look_param_push").assertIsDisplayed()
     }
 
     @Test fun theDefaultBottomDrawerHoldsTheLookPageWithItsActions() {

@@ -246,31 +246,34 @@ internal fun LookParamsBlock(
     @Composable
     fun Controls() {
         if (drill != null) {
-            // An option list (a stock, a curve) is too long to step through one tap at a time: it takes the row.
-            LazyRow(
-                Modifier.fillMaxWidth().height(cellHeight), contentPadding = rowPadding,
-                horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically
-            ) {
-                item(key = "back") {
-                    LookBackButton(tagPrefix, drill.shortLabel, overPreview, cellHeight) { drillKey = null }
-                }
-                item(key = "name") {
-                    CaptureText(
-                        drill.shortLabel, if (overPreview) PreviewLabelMuted else LookTabText, size = if (compact) 9 else 11,
-                        overPreview = overPreview, modifier = Modifier.padding(horizontal = 10.dp)
-                    )
-                }
-                items(drill.options.size, key = { "o$it" }) { index ->
-                    LookTab(
-                        tag = CaptureTestTags.panelItem("${tagPrefix}option_${drill.key}_$index"),
-                        description = drill.options[index],
-                        label = drill.options[index],
-                        active = index == drill.selectedIndex,
-                        overPreview = overPreview,
-                        height = cellHeight,
-                        role = Role.RadioButton,
-                        onClick = { source.scrubDiscrete(drill.key, index) }
-                    )
+            // An option list (a stock, a curve) is too long to step through one tap at a time: it takes the row. Back
+            // stays put at the left while the options scroll, like the old strip's, so leaving is always one tap.
+            Row(Modifier.fillMaxWidth().height(cellHeight), verticalAlignment = Alignment.CenterVertically) {
+                LookBackButton(tagPrefix, drill.shortLabel, overPreview, cellHeight) { drillKey = null }
+                LazyRow(
+                    Modifier.weight(1f).height(cellHeight),
+                    // Over the picture the options sit by the right thumb; in the drawer they start after Back.
+                    horizontalArrangement = if (compact) Arrangement.spacedBy(2.dp, Alignment.End) else Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    item(key = "name") {
+                        CaptureText(
+                            drill.shortLabel, if (overPreview) PreviewLabelMuted else LookTabText, size = if (compact) 9 else 11,
+                            overPreview = overPreview, modifier = Modifier.padding(horizontal = 10.dp)
+                        )
+                    }
+                    items(drill.options.size, key = { "o$it" }) { index ->
+                        LookTab(
+                            tag = CaptureTestTags.panelItem("${tagPrefix}option_${drill.key}_$index"),
+                            description = drill.options[index],
+                            label = drill.options[index],
+                            active = index == drill.selectedIndex,
+                            overPreview = overPreview,
+                            height = cellHeight,
+                            role = Role.RadioButton,
+                            onClick = { source.scrubDiscrete(drill.key, index) }
+                        )
+                    }
                 }
             }
         } else {
