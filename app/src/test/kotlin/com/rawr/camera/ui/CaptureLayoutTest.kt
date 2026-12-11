@@ -421,11 +421,11 @@ class CaptureLayoutTest {
         item("look_section_colour").performClick()
         compose.waitForIdle()
         val start = controller.state.value.contrast
-        item("look_param_contrast").performTouchInput { swipeRight() }
+        item("look_param_contrast").performTouchInput { swipeUp() }
         compose.waitForIdle()
         assertTrue(controller.state.value.contrast > start)
         for (i in 1..2) {
-            item("look_param_contrast").performTouchInput { swipeLeft() }
+            item("look_param_contrast").performTouchInput { swipeDown() }
             compose.waitForIdle()
             }
         assertTrue(controller.state.value.contrast < start)
@@ -449,6 +449,22 @@ class CaptureLayoutTest {
         item("look_pick_0").performClick()
         compose.waitForIdle()
         item("look_section_colour").assertIsDisplayed()
+    }
+
+    @Test fun aSidewaysSwipeOnACellScrollsTheRowInsteadOfScrubbing() {
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.VIEWFINDER).performTouchInput { swipeUp() }
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        fun item(id: String) = compose.onNodeWithTag(CaptureTestTags.panelItem(id))
+        // Light has four cells, which is wider than this screen. (positionInRoot: boundsInRoot is clipped.)
+        val start = controller.state.value.renderExposureTenths
+        val before = item("look_param_renderExposure").fetchSemanticsNode().positionInRoot.x
+        item("look_param_renderExposure").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(start, controller.state.value.renderExposureTenths)
+        val after = item("look_param_renderExposure").fetchSemanticsNode().positionInRoot.x
+        assertTrue(after < before, "the row did not scroll: $before -> $after")
     }
 
     @Test fun holdingBeforeComparesAndReleasingRestores() {

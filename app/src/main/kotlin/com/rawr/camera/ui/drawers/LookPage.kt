@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
@@ -372,7 +373,9 @@ internal fun LookScrubCell(param: FilmSimQuickParam, source: LookSource, modifie
         enabled = source.enabled,
         onScrub = { source.scrub(param.key, it) }, onReset = { source.reset(param.key) },
         onFinished = { source.finished(param.key) }, modifier = modifier,
-        container = if (overPreview) Color.Transparent else TileColor, overPreview = overPreview
+        container = if (overPreview) Color.Transparent else TileColor, overPreview = overPreview,
+        // These cells sit in rows that scroll sideways, so a sideways drag has to scroll the row, not scrub.
+        vertical = true
     )
 }
 
@@ -397,7 +400,9 @@ internal fun ScrubCell(
     modifier: Modifier,
     container: Color = TileColor,
     /** Drawn over the image: the text gets its shadow. */
-    overPreview: Boolean = false
+    overPreview: Boolean = false,
+    /** Scrub with an up/down drag, leaving sideways drags to a row that scrolls. */
+    vertical: Boolean = false
 ) {
     val haptics = LocalCaptureHaptics.current
     val steps = (((maximum - minimum) / step).roundToInt() - 1).coerceAtLeast(0)
@@ -416,32 +421,39 @@ internal fun ScrubCell(
                 if (!enabled) return@pointerInput
                 detectTapGestures(onDoubleTap = { gate.sync(defaultValue); latestReset() })
             }
-            .pointerInput(tag, enabled, stepPx) {
+            .pointerInput(tag, enabled, stepPx, vertical) {
                 if (!enabled) return@pointerInput
                 var base = 0f
                 var travelled = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { base = latestValue; travelled = 0f },
-                    onHorizontalDrag = { change, delta ->
-                        change.consume()
-                        travelled += delta
-                        val taken = (travelled / stepPx).toInt()
-                        val next = (base + taken * step).coerceIn(minimum, maximum)
-                        if (next != latestValue) {
-                            when (gate.onChange(next)) {
-                                SliderHaptic.Detent -> haptics.detent()
-                                SliderHaptic.Tick -> haptics.sliderTick()
-                                SliderHaptic.None -> Unit
-                            }
-                            latestScrub(next)
+                fun scrub(change: androidx.compose.ui.input.pointer.PointerInputChange, delta: Float) {
+                    change.consume()
+                    // Up raises the value, like a slider laid on its side.
+                    travelled += if (vertical) -delta else delta
+                    val taken = (travelled / stepPx).toInt()
+                    val next = (base + taken * step).coerceIn(minimum, maximum)
+                    if (next != latestValue) {
+                        when (gate.onChange(next)) {
+                            SliderHaptic.Detent -> haptics.detent()
+                            SliderHaptic.Tick -> haptics.sliderTick()
+                            SliderHaptic.None -> Unit
                         }
-                    },
+                        latestScrub(next)
+                    }
+                }
+                if (vertical) detectVerticalDragGestures(
+                    onDragStart = { base = latestValue; travelled = 0f },
+                    onVerticalDrag = { change, delta -> scrub(change, delta) },
+                    onDragEnd = { latestFinished() },
+                    onDragCancel = { latestFinished() }
+                ) else detectHorizontalDragGestures(
+                    onDragStart = { base = latestValue; travelled = 0f },
+                    onHorizontalDrag = { change, delta -> scrub(change, delta) },
                     onDragEnd = { latestFinished() },
                     onDragCancel = { latestFinished() }
                 )
             }
             .semantics {
-                contentDescription = "$label $displayValue. Drag to adjust, double tap to reset."
+                contentDescription = "$label $displayValue. Drag ${if (vertical) "up or down" else "sideways"} to adjust, double tap to reset."
                 if (!enabled) disabled()
                 progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(minimum, maximum), minimum..maximum, steps)
                 setProgress { target -> onScrub(target.coerceIn(minimum, maximum)); true }
