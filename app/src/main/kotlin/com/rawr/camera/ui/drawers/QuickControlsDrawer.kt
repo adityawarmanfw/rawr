@@ -625,6 +625,42 @@ internal fun WhiteBalancePalette(
     }
 }
 
+/** Flash for stills (Off / Auto / On / Torch) or the torch in video; a choice applies and closes the palette. */
+@Composable
+internal fun FlashPalette(
+    state: CaptureUiState,
+    dispatch: CaptureDispatch,
+    onClose: () -> Unit,
+    modifier: Modifier
+) {
+    val video = state.captureMode == CaptureMode.Video
+    PanelShell(if (video) "Torch" else "Flash", CaptureTestTags.FLASH_PANEL, onClose, modifier) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (video) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    QuickTile("torch_off", "Off", Modifier.weight(1f), active = !state.videoTorch) {
+                        dispatch(com.rawr.camera.architecture.SetVideoTorch(false)); onClose()
+                    }
+                    QuickTile("torch_on", "On", Modifier.weight(1f), active = state.videoTorch) {
+                        dispatch(com.rawr.camera.architecture.SetVideoTorch(true)); onClose()
+                    }
+                }
+            } else {
+                val modes = com.rawr.camera.settings.model.FlashMode.entries
+                for (row in modes.chunked(2)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        row.forEach { mode ->
+                            QuickTile("flash_${mode.name.lowercase()}", mode.label, Modifier.weight(1f), active = state.flashMode == mode) {
+                                dispatch(com.rawr.camera.architecture.SetFlashMode(mode)); onClose()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun MonitoringPalette(
     state: CaptureUiState,
