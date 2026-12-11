@@ -1,5 +1,6 @@
 package com.rawr.camera.settings.ui
 
+import com.rawr.camera.i18n.tr
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -60,8 +61,7 @@ internal fun LicensesDialog(onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        "Legal notices",
+                    Text(tr("Legal notices"),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f).padding(start = 8.dp)
                     )
@@ -76,8 +76,9 @@ internal fun LicensesDialog(onDismiss: () -> Unit) {
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = 16.dp)
                 ) {
+                    // Legal text, shown as written: translating 80 KB per recomposition stalls the main thread.
                     Text(text = text, style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = onDismiss) { Text("Close") }
+                    TextButton(onClick = onDismiss) { Text(tr("Close")) }
                 }
             }
         }

@@ -110,6 +110,7 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.rawr.camera.i18n.I18n.init(this)
         backupExportSelection.restore(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) {

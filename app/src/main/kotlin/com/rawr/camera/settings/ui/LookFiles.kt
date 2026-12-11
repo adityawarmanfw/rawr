@@ -1,5 +1,6 @@
 package com.rawr.camera.settings.ui
 
+import com.rawr.camera.i18n.tr
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.net.Uri
@@ -101,10 +102,10 @@ internal fun LookNameDialog(title: String, initial: String, confirm: String, onD
     var name by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("Name") }) },
-        confirmButton = { TextButton(onClick = { onConfirm(name); onDismiss() }, enabled = name.isNotBlank()) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        title = { Text(tr(title)) },
+        text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text(tr("Name")) }) },
+        confirmButton = { TextButton(onClick = { onConfirm(name); onDismiss() }, enabled = name.isNotBlank()) { Text(tr(confirm)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } }
     )
 }
 
@@ -113,10 +114,10 @@ internal fun LookNameDialog(title: String, initial: String, confirm: String, onD
 internal fun LookConfirmDialog(title: String, text: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        title = { Text(tr(title)) },
+        text = { Text(tr(text)) },
+        confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text(tr(confirm)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } }
     )
 }
 
@@ -125,10 +126,10 @@ internal fun LookConfirmDialog(title: String, text: String, confirm: String, onD
 internal fun LookActionsMenu(label: String, actions: List<Pair<String, () -> Unit>>) {
     var open by remember { mutableStateOf(false) }
     androidx.compose.foundation.layout.Box {
-        TextButton(onClick = { open = true }) { Text(label) }
+        TextButton(onClick = { open = true }) { Text(tr(label)) }
         androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             actions.forEach { (title, action) ->
-                androidx.compose.material3.DropdownMenuItem(text = { Text(title) }, onClick = { open = false; action() })
+                androidx.compose.material3.DropdownMenuItem(text = { Text(tr(title)) }, onClick = { open = false; action() })
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.rawr.camera.settings.ui
 
+import com.rawr.camera.i18n.tr
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
@@ -148,26 +149,26 @@ internal fun LensSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
         val lastEnabled = target.enabled && lenses.count { it.enabled } <= 1
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("Delete lens ${target.name}?") },
+            title = { Text(tr("Delete lens ${target.name}?")) },
             text = {
                 Text(
-                    if (lastEnabled) "This is the only enabled lens. Enable another lens first."
-                    else "The lens and its vendor keys are removed."
+                    tr(if (lastEnabled) "This is the only enabled lens. Enable another lens first."
+                    else "The lens and its vendor keys are removed.")
                 )
             },
             confirmButton = {
                 TextButton(enabled = !lastEnabled, onClick = {
                     dispatch.invoke(SetLensProfiles(lenses.removeLens(target.name)))
                     deleteTarget = null
-                }) { Text("Delete") }
+                }) { Text(tr("Delete")) }
             },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(tr("Cancel")) } }
         )
     }
     if (showProfiles) {
         AlertDialog(
             onDismissRequest = { showProfiles = false },
-            title = { Text("Load device profile") },
+            title = { Text(tr("Load device profile")) },
             text = {
                 Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
                     hardware.deviceProfiles.forEach { profile ->
@@ -186,40 +187,40 @@ internal fun LensSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { showProfiles = false },
-                    modifier = Modifier.testTag(SettingsTestTags.row("Lens", "profile_cancel"))) { Text("Cancel") }
+                    modifier = Modifier.testTag(SettingsTestTags.row("Lens", "profile_cancel"))) { Text(tr("Cancel")) }
             }
         )
     }
     profileTarget?.let { profile ->
         AlertDialog(
             onDismissRequest = { profileTarget = null },
-            title = { Text("Load ${profile.name}?") },
-            text = { Text(listOf(profile.description, "This replaces your current lens list and its custom settings.")
-                .filter { it.isNotBlank() }.joinToString("\n\n")) },
+            title = { Text(tr("Load ${profile.name}?")) },
+            text = { Text(tr(listOf(profile.description, "This replaces your current lens list and its custom settings.")
+                .filter { it.isNotBlank() }.joinToString("\n\n"))) },
             confirmButton = {
                 TextButton(onClick = {
                     dispatch.invoke(SetLensProfiles(if (profile.isDefault) null else profile.lenses))
                     profileTarget = null
-                }, modifier = Modifier.testTag(SettingsTestTags.row("Lens", "profile_confirm"))) { Text("Load") }
+                }, modifier = Modifier.testTag(SettingsTestTags.row("Lens", "profile_confirm"))) { Text(tr("Load")) }
             },
             dismissButton = {
                 TextButton(onClick = { profileTarget = null },
-                    modifier = Modifier.testTag(SettingsTestTags.row("Lens", "profile_load_cancel"))) { Text("Cancel") }
+                    modifier = Modifier.testTag(SettingsTestTags.row("Lens", "profile_load_cancel"))) { Text(tr("Cancel")) }
             }
         )
     }
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
-            title = { Text("Reset lenses?") },
-            text = { Text("Your lens list is replaced with this phone's built-in lenses.") },
+            title = { Text(tr("Reset lenses?")) },
+            text = { Text(tr("Your lens list is replaced with this phone's built-in lenses.")) },
             confirmButton = {
                 TextButton(onClick = {
                     dispatch.invoke(SetLensProfiles(null))
                     confirmReset = false
-                }) { Text("Reset") }
+                }) { Text(tr("Reset")) }
             },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(tr("Cancel")) } }
         )
     }
 }
@@ -258,14 +259,14 @@ private fun LensRow(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
-                lens.name,
+                tr(lens.name),
                 style = MaterialTheme.typography.bodyLarge,
                 color =
                     if (lens.enabled) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurface.copy(alpha = .5f)
             )
             Text(
-                lensSummary(lens),
+                tr(lensSummary(lens)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -293,25 +294,25 @@ private fun CopyLensDialog(
     val problem = validateLensProfile(duplicate, lenses).firstOrNull()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Copy lens ${target.name}") },
+        title = { Text(tr("Copy lens ${target.name}")) },
         text = {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Name") },
+                label = { Text(tr("Name")) },
                 singleLine = true,
                 isError = name.isNotEmpty() && problem != null,
                 supportingText = {
-                    Text(if (name.isNotEmpty() && problem != null) problem
-                        else "Choose a unique name, up to $LENS_NAME_MAX_LENGTH characters.")
+                    Text(tr(if (name.isNotEmpty() && problem != null) problem
+                        else "Choose a unique name, up to $LENS_NAME_MAX_LENGTH characters."))
                 },
                 modifier = Modifier.fillMaxWidth().testTag(SettingsTestTags.row("Lens", "copy_name"))
             )
         },
         confirmButton = {
-            TextButton(enabled = problem == null, onClick = { onCopy(duplicate) }) { Text("Copy") }
+            TextButton(enabled = problem == null, onClick = { onCopy(duplicate) }) { Text(tr("Copy")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } }
     )
 }
 

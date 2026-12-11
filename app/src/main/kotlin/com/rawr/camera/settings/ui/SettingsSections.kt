@@ -127,6 +127,10 @@ internal fun SettingsSectionContent(
             DebugSettings(state, dispatch, onRequestSaveNotificationPermission, onExportDiagnosticsBundle)
         }
 
+        SettingsSection.Language -> {
+            LanguageSettings()
+        }
+
         SettingsSection.About -> {
             AboutSettings(onExportBackup, onImportBackup)
         }
