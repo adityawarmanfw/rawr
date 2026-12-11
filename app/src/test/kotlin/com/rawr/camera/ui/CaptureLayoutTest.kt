@@ -856,6 +856,25 @@ class CaptureLayoutTest {
         compose.onNodeWithTag(CaptureTestTags.EXPOSURE_MODE_BUTTON).assertIsDisplayed()
     }
 
+    @Test fun theLensRailStaysCentredWhenOneSideOfTheCameraRowIsEmpty() {
+        fun railOffCentre(): Float {
+            val rail = compose.onNodeWithTag(CaptureTestTags.LENS_RAIL).fetchSemanticsNode().boundsInRoot
+            val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+            return rail.center.x - screen.center.x
+        }
+        quickState = quickState.copy(
+            arrangement = ControlArrangement.Default.assign(CaptureMode.Photo, ControlSlot.CameraRowEnd, null)
+        )
+        showCapture()
+        assertEquals(0f, railOffCentre(), 2f)
+        // The other side empty too: the rail takes the whole row, still centred.
+        quickState = quickState.copy(
+            arrangement = quickState.arrangement.assign(CaptureMode.Photo, ControlSlot.CameraRowStart, null)
+        )
+        compose.waitForIdle()
+        assertEquals(0f, railOffCentre(), 2f)
+    }
+
     @Test fun customizeTabPicksAnElementForASlotAndSwapsDuplicates() {
         showCapture()
         compose.onNodeWithTag(CaptureTestTags.TOP_DRAWER_OPEN).performClick()
