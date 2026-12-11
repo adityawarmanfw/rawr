@@ -1,5 +1,6 @@
 package com.rawr.camera.ui
 
+import com.rawr.camera.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import com.rawr.camera.ui.icons.Icons
@@ -61,7 +62,7 @@ internal fun CaptureTopBar(
                         },
                     contentPadding = PaddingValues(0.dp)
                 ) {
-                    Text("LOG", fontFamily = font, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    Text(tr("LOG"), fontFamily = font, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         color = if (state.videoLogEnabled) CaptureColors.Accent else CaptureColors.Muted,
                         modifier = Modifier.uprightInLandscape(state.orientation))
                 }
@@ -85,11 +86,11 @@ internal fun CaptureTopBar(
                     contentPadding = PaddingValues(0.dp)
                 ) {
                     Text(
-                        when (format) {
+                        tr(when (format) {
                             com.rawr.camera.model.CaptureOutputFormat.Dng -> "DNG"
                             com.rawr.camera.model.CaptureOutputFormat.DngAndJpeg -> "DNG +\nJPEG"
                             com.rawr.camera.model.CaptureOutputFormat.Jpeg -> "JPEG"
-                        },
+                        }),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         lineHeight = 13.sp,
                         color = CaptureColors.Accent,
@@ -193,7 +194,7 @@ private fun SelfTimerTopBarChoice(
                 modifier = Modifier.size(22.dp).uprightInLandscape(state.orientation)
             )
             Text(
-                label,
+                tr(label),
                 color = if (armed) CaptureColors.Accent else CaptureColors.Muted,
                 fontFamily = font,
                 fontSize = 9.sp,

@@ -17,6 +17,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.delay
+import com.rawr.camera.i18n.tr
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -184,7 +185,7 @@ internal fun SettingsGroup(
                 modifier = Modifier.fillMaxWidth().then(settingsHighlightModifier(title)).padding(start = SettingsRowHorizontalPadding)
             ) {
                 Text(
-                    title.uppercase(),
+                    tr(title).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
@@ -193,7 +194,7 @@ internal fun SettingsGroup(
             }
         } else if (description != null) {
             Text(
-                description,
+                tr(description),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = SettingsRowHorizontalPadding)
@@ -244,7 +245,7 @@ internal fun SettingsRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    title,
+                    tr(title),
                     style = MaterialTheme.typography.bodyMedium,
                     color =
                         if (enabled) {
@@ -260,7 +261,7 @@ internal fun SettingsRow(
             }
             if (value != null) {
                 Text(
-                    value,
+                    tr(value),
                     style = MaterialTheme.typography.labelMedium,
                     color =
                         if (enabled) {
@@ -425,7 +426,7 @@ internal fun StandaloneNumericSliderRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    label,
+                    tr(label),
                     style = MaterialTheme.typography.bodyMedium,
                     color =
                         if (enabled || !dimDisabledText) {
@@ -452,7 +453,7 @@ internal fun StandaloneNumericSliderRow(
                 )
             }
             Text(
-                valueFormatter?.invoke(value)
+                tr(valueFormatter?.invoke(value)
                     ?: (
                         (
                             if (decimals ==
@@ -464,7 +465,7 @@ internal fun StandaloneNumericSliderRow(
                             }
                             ) +
                             unit
-                        ),
+                        )),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (modified) FontWeight.SemiBold else null,
                 modifier = Modifier
@@ -517,16 +518,16 @@ internal fun StandaloneNumericSliderRow(
             ?: if (textEntry != null) null else text.replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() }
         AlertDialog(
             onDismissRequest = { entry = null },
-            title = { Text(label) },
+            title = { Text(tr(label)) },
             text = {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { entry = it },
                     singleLine = true,
                     isError = text.isNotEmpty() && parsed == null,
-                    prefix = textEntry?.prefix?.let { { Text(it) } },
+                    prefix = textEntry?.prefix?.let { { Text(tr(it)) } },
                     supportingText = {
-                        Text(textEntry?.hint ?: (String.format(Locale.US, "%.${decimals}f – %.${decimals}f", minimum, maximum) + unit))
+                        Text(tr(textEntry?.hint ?: (String.format(Locale.US, "%.${decimals}f – %.${decimals}f", minimum, maximum) + unit)))
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = if (textEntry != null) KeyboardType.Number else KeyboardType.Decimal)
                 )
@@ -535,11 +536,11 @@ internal fun StandaloneNumericSliderRow(
                 TextButton(
                     enabled = parsed != null,
                     onClick = { parsed?.let { onValueChange(snapped(it)) }; entry = null }
-                ) { Text("Set") }
+                ) { Text(tr("Set")) }
             },
             dismissButton = {
                 if (defaultValue != null) {
-                    TextButton(onClick = { onValueChange(defaultValue); entry = null }) { Text("Reset") }
+                    TextButton(onClick = { onValueChange(defaultValue); entry = null }) { Text(tr("Reset")) }
                 }
             }
         )
@@ -621,7 +622,7 @@ private fun SliderNudge(symbol: String, enabled: Boolean, tag: Modifier, onClick
         contentPadding = PaddingValues(0.dp),
         modifier = tag.size(36.dp, 32.dp)
     ) {
-        Text(symbol, style = MaterialTheme.typography.titleSmall)
+        Text(tr(symbol), style = MaterialTheme.typography.titleSmall)
     }
 }
 
@@ -674,9 +675,9 @@ internal fun SettingsInfoButton(title: String, text: String) {
     if (open) {
         AlertDialog(
             onDismissRequest = { open = false },
-            title = { Text(title) },
-            text = { Text(text) },
-            confirmButton = { TextButton(onClick = { open = false }) { Text("OK") } }
+            title = { Text(tr(title)) },
+            text = { Text(tr(text)) },
+            confirmButton = { TextButton(onClick = { open = false }) { Text(tr("OK")) } }
         )
     }
 }
@@ -778,7 +779,7 @@ private fun CompactSegmentCell(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text,
+            tr(text),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.SemiBold else null,
             color = when {
@@ -821,7 +822,7 @@ internal fun ToggleSubmenuRow(
 @Composable
 internal fun CapabilityUnavailableText(feature: String) {
     Text(
-        "$feature: not on this camera (setting kept)",
+        "${tr(feature)}: ${tr("not on this camera (setting kept)")}",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = SettingsRowHorizontalPadding, vertical = SettingsSliderVerticalPadding)
@@ -901,7 +902,7 @@ internal fun <T> DropdownChoiceRow(
             Box {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        label(selected),
+                        tr(label(selected)),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else .45f),
                         maxLines = 1
@@ -920,7 +921,7 @@ internal fun <T> DropdownChoiceRow(
                             text = {
                                 Column(Modifier.widthIn(max = 280.dp)) {
                                     Text(
-                                        label(value),
+                                        tr(label(value)),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color =
                                             if (isSelected) {
@@ -931,7 +932,7 @@ internal fun <T> DropdownChoiceRow(
                                     )
                                     if (detail != null) {
                                         Text(
-                                            detail,
+                                            tr(detail),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

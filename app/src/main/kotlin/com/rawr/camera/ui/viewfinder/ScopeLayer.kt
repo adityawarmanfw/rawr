@@ -1,5 +1,6 @@
 package com.rawr.camera.ui.viewfinder
 
+import com.rawr.camera.i18n.tr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -131,7 +132,7 @@ private fun ScopeCard(
             ) {
                 // just the mode, small, in the top-right corner (LUMA / RGB / PARADE / VECTOR)
                 Text(
-                    variantLabel ?: if (type == ScopeType.Vectorscope) "VECTOR" else type.name.uppercase(),
+                    tr(variantLabel ?: if (type == ScopeType.Vectorscope) "VECTOR" else type.name.uppercase()),
                     color = Color.White.copy(alpha = .5f),
                     fontFamily = CaptureMono,
                     fontWeight = FontWeight.Bold,

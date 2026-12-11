@@ -1,5 +1,6 @@
 package com.rawr.camera.ui
 
+import com.rawr.camera.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,7 +96,7 @@ internal fun ParamShell(
             ) {
                 ContrastIcon(icon, contentColor, 14.dp)
                 Text(
-                    title,
+                    tr(title),
                     color = contentColor,
                     fontFamily = CaptureMono,
                     fontWeight = FontWeight.Bold,
@@ -123,7 +124,7 @@ internal fun ParamShell(
 @Composable
 private fun ParamValue(valueText: () -> String, color: Color) {
     Text(
-        valueText(),
+        tr(valueText()),
         color = color,
         fontFamily = CaptureMono,
         fontWeight = FontWeight.SemiBold,
@@ -192,7 +193,7 @@ internal fun ToggleKey(
             val scale = fitScale
             GlowBox(active) { tint ->
                 Text(
-                    label,
+                    tr(label),
                     onTextLayout = { if (it.hasVisualOverflow && scale > .55f) fitScale = minOf(fitScale, scale * .9f) },
                     color = tint ?: contentColor,
                     style = CaptureLabelStyle.copy(fontSize = (11 * fitScale).sp, letterSpacing = .6.sp, fontFeatureSettings = null),
@@ -208,7 +209,7 @@ internal fun ToggleKey(
             ) {
                 Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(20.dp))
                 Text(
-                    label,
+                    tr(label),
                     color = contentColor,
                     fontFamily = CaptureMono,
                     fontWeight = FontWeight.Bold,

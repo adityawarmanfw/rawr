@@ -41,6 +41,7 @@ enum class SettingsSection(val title: String) {
     ZeroCopy("Zero Copy"),
     Multiframe("Multiframe"),
     FilmSim("Film Simulation"),
+    Language("Language"),
     Debug("Debug"),
     About("About"),
 
