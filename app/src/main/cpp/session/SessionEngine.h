@@ -31,6 +31,7 @@
 #include "diagnostics/probes/RawCpuCopyProbe.h"
 #include "diagnostics/probes/RawIntegrityProbe.h"
 #include "geometry/DisplayToSensorMapper.h"
+#include "imaging/FrameLimits.h"
 #include "imaging/FrameIngressQueue.h"
 #include "imaging/RawReaderUsageLadder.h"
 #include "monitoring/MonitoringCoordinator.h"
@@ -349,6 +350,8 @@ class SessionEngine {
         std::set<uint64_t> failures;
         std::map<uint64_t, metadata::FrameMetadataSnapshot> results;
         std::deque<imaging::RawFrameLease> frames;  // newest last, bounded by reader leases
+        // the leases the full-size reader lends (a lens profile's photo buffer count, else 6).
+        std::size_t readerImages = imaging::kRawReaderMaxImages;
         metadata::CameraContextMetadataPtr context;  // the session's context at full size
         std::set<uint64_t> requestIds;               // photos waiting for a full-size still
         std::set<uint64_t> claimedTimestamps;        // claimed binned copies awaiting their snapshot

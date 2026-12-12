@@ -205,6 +205,7 @@ SessionEngine::SessionEngine(std::string filesDir) : filesDir_(std::move(filesDi
                                  std::to_string(height));
                 std::lock_guard<std::mutex> stillLock(fullSize_.mutex);
                 fullSize_.generation = generation;
+                fullSize_.readerImages = count ? count : imaging::kRawReaderMaxImages;
                 fullSize_.failed = false;
                 fullSize_.failures.clear();
                 fullSize_.context = std::move(context);
@@ -600,8 +601,9 @@ void SessionEngine::onFullSizeFrame(imaging::AcquiredRawFrame frame) {
         std::lock_guard<std::mutex> lock(fullSize_.mutex);
         if (frame.generation != fullSize_.generation || fullSize_.failed) return;
         fullSize_.frames.push_back(std::move(lease));
-        // The reader holds few images: never keep more than it can lend.
-        while (fullSize_.frames.size() > imaging::kRawReaderMaxImages) fullSize_.frames.pop_front();
+        // The reader holds few images: never keep more than it can lend. as many as this reader
+        // lends - with a lens's 8 photo buffers a 6 cap dropped frames the burst waited on, and it hung (Dec 12).
+        while (fullSize_.frames.size() > fullSize_.readerImages) fullSize_.frames.pop_front();
     }
     fullSize_.arrived.notify_all();
 }
