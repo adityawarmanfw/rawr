@@ -1038,7 +1038,9 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
         // into the buffer the journal writes from: no CPU copy in or out, and the camera buffer goes back as soon as
         // the GPU is done. The first frame takes the copy below (it fits the gain field and creates the GPU
         // remosaic); a refusal falls back to the copy for this and every later frame of the burst.
-        if (zeroCopy && overlapWrites && !reducer && gpuRemosaic && context->cfaBlock > 1u &&
+        // a quad "half" lens (50>25 Q) takes this path too, its remosaiced frame then going to the
+        // Bayer reducer below instead of the journal: no CPU copy of the camera frame, no upload for the remosaic.
+        if (zeroCopy && (quadHalf || (overlapWrites && !reducer)) && gpuRemosaic && context->cfaBlock > 1u &&
             (gainField.has_value() || !(context->photoPhaseFit && context->cfaBlock == 2u)) && lease.fence() < 0 &&
             imaging::rawPixelFormatOf(lease.image()) == imaging::RawPixelFormat::Raw16 &&
             capture::BlockRemosaicGpu::supports(context->cfaBlock, capture::photoRemosaicQuality(*context))) {
@@ -1096,6 +1098,32 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
                     }
                     lease = imaging::RawFrameLease(imaging::AcquiredRawFrame{});
                     captureFrameIngress_.resumeAfterRelease(context->cameraContextGeneration);
+                    if (quadHalf && reducer) {
+                        // The Bayer frame into the reducer's upload buffer (its largest code for the range check).
+                        const auto slot = static_cast<uint32_t>(reducedSubmitted % 2);
+                        const auto* src = reinterpret_cast<const uint16_t*>(gpuRemosaic->result(writeSeq & 1u));
+                        uint16_t* dst = reducer->uploadBuffer(slot);
+                        uint16_t maximum = 0;
+                        for (size_t i = 0; i < bytes / 2; ++i) {
+                            dst[i] = src[i];
+                            maximum = std::max(maximum, src[i]);
+                        }
+                        frames.back().metadata.cameraContext = reducedContext;
+                        try {
+                            reducer->submitUploaded(slot, frames.back().metadata, maximum);
+                        } catch (const std::exception& e) {
+                            appendDiagnostic("REDUCED_RAW_FRAME_DROPPED tag=" + std::to_string(tag) +
+                                             " frame=" + std::to_string(index + 1) + " error=" + e.what());
+                            frames.pop_back();
+                            journal->dropExpected();
+                            ++binnedCorners;
+                            continue;
+                        }
+                        ++reducedSubmitted;
+                        capture::applyReducedRawMetadata(frames.back().metadata);
+                        if (reducedSubmitted - reducedCollected == 2) collectReduced();
+                        continue;
+                    }
                     journalFrame(gpuRemosaic->result(writeSeq & 1u));
                     continue;
                 }
