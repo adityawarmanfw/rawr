@@ -171,9 +171,12 @@ SessionEngine::SessionEngine(std::string filesDir) : filesDir_(std::move(filesDi
                 capture_.single().configureRawSnapshot(g.rawBufferWidth, g.rawBufferHeight, generation);
                 // Reduced output is decided here, once: the merge service is sized for the geometry
                 // below. A lens the reducer cannot take (levels, size, device limits) keeps full size.
-                if (capture::reducedRawRequested(*context)) {
+                // a quad "half" lens reduces its remosaiced (Bayer) frames; checked as the Bayer frame.
+                const bool quadHalf = capture::quadHalfRequested(*context);
+                const auto reducedAs = quadHalf ? capture::quadHalfBayerContext(*context) : context;
+                if (capture::reducedRawRequested(*reducedAs)) {
                     std::string reason;
-                    if (const char* r = capture::reducedRawUnsupportedReason(*context, g.rawBufferWidth, g.rawBufferHeight))
+                    if (const char* r = capture::reducedRawUnsupportedReason(*reducedAs, g.rawBufferWidth, g.rawBufferHeight))
                         reason = r;
                     else
                         reason = capture::ReducedRaw::deviceUnsupportedReason(vulkanContext_, g.rawBufferWidth,
@@ -184,7 +187,7 @@ SessionEngine::SessionEngine(std::string filesDir) : filesDir_(std::move(filesDi
                         context->photoReduced25 = false;
                         context->photoHalf = false;
                         context->photoPhaseFit = false;
-                    } else if (context->photoPhaseFit && context->baselineWhiteLevel > 0.0f &&
+                    } else if (!quadHalf && context->photoPhaseFit && context->baselineWhiteLevel > 0.0f &&
                                !capture::reducedRawFitFits(context->baselineWhiteLevel)) {
                         appendDiagnostic("REDUCED_RAW_FIT_OFF reason=white_level");
                         context->photoPhaseFit = false;
@@ -192,6 +195,9 @@ SessionEngine::SessionEngine(std::string filesDir) : filesDir_(std::move(filesDi
                 }
                 const auto merged = capture::reducedRawRequested(*context)
                                         ? capture::reducedRawSize(*context, g.rawBufferWidth, g.rawBufferHeight)
+                                        : capture::quadHalfRequested(*context)
+                                        ? capture::reducedRawSize(*capture::quadHalfBayerContext(*context), g.rawBufferWidth,
+                                                                  g.rawBufferHeight)
                                         : capture::ReducedRawSize{g.rawBufferWidth, g.rawBufferHeight};
                 capture_.multiframe().configureFullSize(merged.width, merged.height, context->rawPreviewCfa);
                 appendDiagnostic("FULL_SIZE_STILL_CONFIG raw=" + std::to_string(g.rawBufferWidth) + "x" +
@@ -731,8 +737,13 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
     const uint32_t width = context->geometry.rawBufferWidth, height = context->geometry.rawBufferHeight;
     const size_t bytes = size_t(width) * height * sizeof(uint16_t);
     diagnostics::CaptureStageTimer allocationTiming("fullres_allocate", tag);
-    const bool reduced = capture::reducedRawRequested(*context);
-    const auto output = reduced ? capture::reducedRawSize(*context, width, height) : capture::ReducedRawSize{width, height};
+    // a quad "half" lens (1x 50>25 Q) remosaics each frame as the 50MP Q lenses do, then reduces the
+    // Bayer result: it runs the reduced path below, with the remosaic before the reducer and no GPU-direct or upload.
+    const bool quadHalf = capture::quadHalfRequested(*context);
+    const rawrcam::metadata::CameraContextMetadataPtr reducedContext =
+        quadHalf ? rawrcam::metadata::CameraContextMetadataPtr(capture::quadHalfBayerContext(*context)) : context;
+    const bool reduced = capture::reducedRawRequested(*reducedContext);
+    const auto output = reduced ? capture::reducedRawSize(*reducedContext, width, height) : capture::ReducedRawSize{width, height};
     const uint32_t outputWidth = output.width, outputHeight = output.height;
     auto journal = std::make_shared<capture::persistence::AcquiredRawJournal>(
         filesDir_, size_t(outputWidth) * outputHeight * sizeof(uint16_t), count);
@@ -748,13 +759,13 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
             }
         if (released) captureFrameIngress_.resumeAfterRelease(context->cameraContextGeneration);
     }};
-    const bool gpuDirect = reduced && stillGpuDirectEnabled();
+    const bool gpuDirect = reduced && !quadHalf && stillGpuDirectEnabled();
     // The capture reader's usage (GPU_DATA_BUFFER unless the profile names another) decides whether the AImage plane
     // queries can lock; the buffers' own usage bits (0x20103) claim CPU read even when the reader has none.
     const bool captureReaderCpuReadable =
         context->photoBufferUsage && (*context->photoBufferUsage & AHARDWAREBUFFER_USAGE_CPU_READ_MASK) != 0;
     std::unique_ptr<capture::ReducedRaw> reducer;
-    if (reduced) reducer = std::make_unique<capture::ReducedRaw>(vulkanContext_, *context, width, height);
+    if (reduced) reducer = std::make_unique<capture::ReducedRaw>(vulkanContext_, *reducedContext, width, height);
     std::vector<uint8_t> reducedPixels;
     size_t reducedSubmitted = 0, reducedCollected = 0;
     const auto collectReduced = [&] {
@@ -1098,7 +1109,7 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
         // and no second pass over it. RAW10 codes never exceed 1023; a RAW16 frame's largest code is taken while
         // its rows are copied.
         uint16_t* upload = nullptr;
-        if (reducer && imaging::rawPixelFormatOf(lease.image()).has_value())
+        if (reducer && !quadHalf && imaging::rawPixelFormatOf(lease.image()).has_value())
             upload = reducer->uploadBuffer(reducedSubmitted % 2);
         auto costBegin = std::chrono::steady_clock::now();
         if (overlapWrites) waitWrite(writeSeq & 1u);
@@ -1144,6 +1155,24 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames) {
             continue;
         }
         checkTiming.finish();
+        if (reducer && quadHalf) {
+            // The 50MP Q remosaic (Ed's Detail+, his per-position correction fitted on the first frame), then the
+            // frame goes to the Bayer reducer as a Bayer frame.
+            diagnostics::CaptureStageTimer remosaicTiming("fullres_remosaic", tag, index + 1);
+            const auto remosaicBegin = std::chrono::steady_clock::now();
+            if (!gpuRemosaicTried) {
+                gpuRemosaicTried = true;
+                try {
+                    gpuRemosaic = std::make_unique<capture::BlockRemosaicGpu>(vulkanContext_, width, height);
+                } catch (const std::exception& e) {
+                    appendDiagnostic("FULLRES_REMOSAIC_GPU_UNAVAILABLE tag=" + std::to_string(tag) + " error=" + e.what());
+                }
+            }
+            capture::remosaicBlockCfaBuffer(packed, width, height, *context, frames.back().metadata.blackLevelPhysicalRggb,
+                                            gpuRemosaic.get(), frames.back().metadata.effectiveWhiteLevel, &gainField);
+            costs[index].remosaic = msSince(remosaicBegin);
+            frames.back().metadata.cameraContext = reducedContext;
+        }
         if (reducer) {
             diagnostics::CaptureStageTimer reduceTiming("fullres_reduce_gpu_submit", tag, index + 1);
             try {
