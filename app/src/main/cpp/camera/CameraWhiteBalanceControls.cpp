@@ -52,8 +52,18 @@ void observeWhiteBalanceResult(CameraControlState& state, const metadata::FrameM
     // there is one (CAMERA_WB_MANUAL_FALLBACK_TO_AUTO). Those frames are the camera's own (AWB on, awbMode != 0),
     // not our echo, so they seed it too; without this the seed never came and Manual WB stayed on auto, and a Q
     // lens's still took the camera's AWB of the quad frame (green, Tele 50>25 Q, Dec 12).
+    // Only once that AWB has settled (CONVERGED or LOCKED, or after about a second at 30 fps): a fresh session's
+    // first results carry its start transform, and a seed from them stays frozen (green viewfinder after
+    // a lens switch into a fresh session, Dec 12).
     const bool halAwb = frame.awbMode != 0;
-    if ((!inManualWb || halAwb) && frame.colorCorrectionTransform.valid) {
+    bool fallbackSettled = true;
+    if (inManualWb && halAwb && !state.hasManualWhiteBalanceTransformSeed) {
+        ++state.manualWbFallbackFrames;
+        constexpr int32_t kAwbConverged = 2, kAwbLocked = 3;  // ACAMERA_CONTROL_AWB_STATE_CONVERGED / _LOCKED
+        fallbackSettled = frame.awbState == kAwbConverged || frame.awbState == kAwbLocked ||
+                          state.manualWbFallbackFrames >= 30;
+    }
+    if ((!inManualWb || (halAwb && fallbackSettled)) && frame.colorCorrectionTransform.valid) {
         state.manualWhiteBalanceTransformSeed = frame.colorCorrectionTransform.rowMajor;
         state.hasManualWhiteBalanceTransformSeed = true;
     }
@@ -61,7 +71,7 @@ void observeWhiteBalanceResult(CameraControlState& state, const metadata::FrameM
     // copy per frame only; inversion runs once on manual entry, never
     // here. Skip while in manual so our own echoed gains don't overwrite
     // the auto seed. frame.awbMode==0 means AWB OFF (manual).
-    if (halAwb) {
+    if (halAwb && fallbackSettled) {
         const auto& g = frame.colorCorrectionGainsRggb;
         if (g[0] > 0.0f && g[1] > 0.0f && g[2] > 0.0f && g[3] > 0.0f && std::isfinite(g[0]) &&
             std::isfinite(g[1]) && std::isfinite(g[2]) && std::isfinite(g[3])) {

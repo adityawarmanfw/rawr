@@ -170,6 +170,10 @@ void whiteBalanceFreezing() {
     observedFrame.awbMode = 1;
     observedFrame.colorCorrectionTransform.valid = true;
     observedFrame.colorCorrectionTransform.rowMajor.fill(1.5f);
+    observedFrame.awbState = 1;  // SEARCHING: a fresh session's start transform is not a seed
+    results.observe(state, observedFrame, {}, nullptr, 0, false);
+    assert(!state.hasManualWhiteBalanceTransformSeed);
+    observedFrame.awbState = 2;  // CONVERGED
     results.observe(state, observedFrame, {}, nullptr, 0, false);
     assert(state.hasManualWhiteBalanceTransformSeed && state.manualWhiteBalanceTransformSeed[0] == 1.5f);
 }
