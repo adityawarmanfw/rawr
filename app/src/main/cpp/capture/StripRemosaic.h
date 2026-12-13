@@ -19,8 +19,9 @@ namespace rawrcam::capture {
 struct StripLayout {
     static constexpr uint32_t kMargin = 48;
     // The chroma stage after the remosaic (imaging/QuadConvert.h) reads cells up to 33 px away (from the corrected
-    // quad, valid 29 rows from a window edge) and Detail's output 2 px away (valid 45 rows): 80 rows.
-    static constexpr uint32_t kConvertMargin = 80;
+    // quad, valid 29 rows from a window edge: 62), the corrected quad 2 px away (31) and Detail's output 1 px away
+    // (valid 45 rows: 46): 64 rows.
+    static constexpr uint32_t kConvertMargin = 64;
     uint32_t core = 0, window = 0, saved = 0, margin = kMargin;
     // One strip (window == height) unless the height is a multiple of 8 and a
     // strip layout fits. `margin` is a multiple of 8.

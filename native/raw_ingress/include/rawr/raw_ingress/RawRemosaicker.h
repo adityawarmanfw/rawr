@@ -86,8 +86,8 @@ class RawRemosaicker final {
         // shaders/raw_convert.comp + Detail's passes): red and blue sites rebuilt from Detail's green and
         // the smooth colour ratio wherever the colour is smooth (less colour noise), and the colour dots of aliased
         // thin lines pulled back; green sites stay Detail's. Needs width and height multiples of 4 and the window to
-        // start on a multiple of 4 rows (strips: 8). Its reach adds ~33 rows to the remosaic's: strips need margins
-        // of 80 (StripLayout::make(..., StripLayout::kConvertMargin)). Detail's green pass also writes the cell
+        // start on a multiple of 4 rows (strips: 8). Its reach adds ~33 rows to the disparity correction's: strips need
+        // margins of 64 (StripLayout::make(..., StripLayout::kConvertMargin)). Detail's green pass also writes the cell
         // statistics, two cell-grid passes follow, and after Detail's Bayer out a pixel pass blends each red and blue
         // site of `destination` in place (so `destination` is read too). `convertClip` is the sample code from which a sample counts as clipped (10-bit
         // sensors: 1020). The noise model above (both 0: the stage's default) sets its per-cell colour test.
