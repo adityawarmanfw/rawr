@@ -552,47 +552,65 @@ inline bool fitLocalQuadField(const uint16_t* raw, uint32_t width, uint32_t heig
         double n = 0.0, s[4] = {0, 0, 0, 0}, q[4] = {0, 0, 0, 0};
     };
     std::vector<Cell> cells(size_t(ty) * tx * 4);
+    // Per block row: every block's level and four ratios first (a branch-free loop the compiler vectorises), then
+    // the blocks with signal added to their cells in order (each tile's two cells held in registers meanwhile).
     detail::quadGainParallelFor(ty, threads, [&](uint32_t iy) {
-        {
-            std::vector<Cell> row(size_t(tx) * 4);
-            const auto blockMean = [&](uint32_t bx, uint32_t by) {
-                const uint16_t* p = raw + size_t(2 * by) * width + 2 * bx;
-                return 0.25f * ((float(p[0]) + float(p[1])) + (float(p[width]) + float(p[width + 1]))) - black;
+        std::vector<Cell> row(size_t(tx) * 4);
+        std::vector<float> lv(bw), rr(size_t(bw) * 4);
+        for (uint32_t by = std::max(iy * tb, 2u); by < std::min(bh - 2, (iy + 1) * tb); ++by) {
+            if (by % kStride != 0) continue;
+            const uint16_t* r0 = raw + size_t(2 * by) * width;
+            const uint16_t* r1 = r0 + width;
+            const uint16_t* u0 = r0 - 4 * size_t(width);  // block row by - 2
+            const uint16_t* u1 = u0 + width;
+            const uint16_t* d0 = r0 + 4 * size_t(width);  // block row by + 2
+            const uint16_t* d1 = d0 + width;
+            const auto blockMean = [&](const uint16_t* a, const uint16_t* b, uint32_t bx) {
+                return 0.25f * ((float(a[2 * bx]) + float(a[2 * bx + 1])) + (float(b[2 * bx]) + float(b[2 * bx + 1]))) - black;
             };
-            for (uint32_t by = std::max(iy * tb, 2u); by < std::min(bh - 2, (iy + 1) * tb); ++by) {
-                if (by % kStride != 0) continue;
-                const uint16_t* r0 = raw + size_t(2 * by) * width;
-                const uint16_t* r1 = r0 + width;
-                for (uint32_t ix = 0; ix < tx; ++ix) {
-                  Cell* tile = &row[size_t(ix) * 4 + (by & 1u) * 2u];
-                  for (uint32_t bx = std::max(ix * tb, 2u), bxEnd = std::min((ix + 1) * tb, bw - 2); bx < bxEnd; ++bx) {
-                    float v[4] = {float(r0[2 * bx]) - black, float(r0[2 * bx + 1]) - black,
-                                  float(r1[2 * bx]) - black, float(r1[2 * bx + 1]) - black};
-                    const float m = 0.25f * ((v[0] + v[1]) + (v[2] + v[3]));
-                    if (!(m > minLevel)) continue;
-                    // In focus the four sit half a pixel either side of the block centre: take the scene's own
-                    // split out (same-colour block gradient, as the disparity stage measures it) so a smooth
-                    // ramp or parallel edges do not leak into the response.
-                    const float gx = (blockMean(bx + 2, by) - blockMean(bx - 2, by)) * 0.125f;
-                    const float gy = (blockMean(bx, by + 2) - blockMean(bx, by - 2)) * 0.125f;
-                    v[0] += 0.5f * (gx + gy);
-                    v[1] += 0.5f * (gy - gx);
-                    v[2] += 0.5f * (gx - gy);
-                    v[3] -= 0.5f * (gx + gy);
-                    const float inv = 1.0f / m;
-                    Cell& c = tile[bx & 1u];
-                    c.n += 1.0;
-                    for (int k = 0; k < 4; ++k) {
-                        const float r = std::clamp(v[k] * inv, 0.5f, 1.5f);
-                        c.s[k] += r;
-                        c.q[k] += double(r) * r;
-                    }
-                  }
-                }
+            for (uint32_t bx = 2; bx < bw - 2; ++bx) {
+                float v[4] = {float(r0[2 * bx]) - black, float(r0[2 * bx + 1]) - black,
+                              float(r1[2 * bx]) - black, float(r1[2 * bx + 1]) - black};
+                const float m = 0.25f * ((v[0] + v[1]) + (v[2] + v[3]));
+                // In focus the four sit half a pixel either side of the block centre: take the scene's own
+                // split out (same-colour block gradient, as the disparity stage measures it) so a smooth
+                // ramp or parallel edges do not leak into the response.
+                const float gx = (blockMean(r0, r1, bx + 2) - blockMean(r0, r1, bx - 2)) * 0.125f;
+                const float gy = (blockMean(d0, d1, bx) - blockMean(u0, u1, bx)) * 0.125f;
+                v[0] += 0.5f * (gx + gy);
+                v[1] += 0.5f * (gy - gx);
+                v[2] += 0.5f * (gx - gy);
+                v[3] -= 0.5f * (gx + gy);
+                const float inv = 1.0f / m;  // unused where m <= minLevel
+                lv[bx] = m;
+                for (int k = 0; k < 4; ++k) rr[size_t(k) * bw + bx] = std::clamp(v[k] * inv, 0.5f, 1.5f);
             }
-            for (uint32_t ix = 0; ix < tx; ++ix)
-                for (uint32_t ph = 0; ph < 4; ++ph) cells[(size_t(iy) * tx + ix) * 4 + ph] = row[size_t(ix) * 4 + ph];
+            for (uint32_t ix = 0; ix < tx; ++ix) {
+                Cell* tile = &row[size_t(ix) * 4 + (by & 1u) * 2u];
+                Cell c[2] = {tile[0], tile[1]};
+                const auto add = [&](uint32_t bx, Cell& cell) {
+                    if (!(lv[bx] > minLevel)) return;
+                    cell.n += 1.0;
+                    for (int k = 0; k < 4; ++k) {
+                        const float r = rr[size_t(k) * bw + bx];
+                        cell.s[k] += r;
+                        cell.q[k] += double(r) * r;
+                    }
+                };
+                uint32_t bx = std::max(ix * tb, 2u);
+                const uint32_t bxEnd = std::min((ix + 1) * tb, bw - 2);
+                if (bx < bxEnd && (bx & 1u)) add(bx++, c[1]);
+                for (; bx + 1 < bxEnd; bx += 2) {
+                    add(bx, c[0]);
+                    add(bx + 1, c[1]);
+                }
+                if (bx < bxEnd) add(bx, c[bx & 1u]);
+                tile[0] = c[0];
+                tile[1] = c[1];
+            }
         }
+        for (uint32_t ix = 0; ix < tx; ++ix)
+            for (uint32_t ph = 0; ph < 4; ++ph) cells[(size_t(iy) * tx + ix) * 4 + ph] = row[size_t(ix) * 4 + ph];
     });
     // Tile values [ty][tx][phase][k]; NaN where a tile holds too few blocks.
     const size_t planeSize = size_t(ty) * tx;
