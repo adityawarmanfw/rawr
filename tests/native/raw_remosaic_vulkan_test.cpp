@@ -335,13 +335,14 @@ bool runStripped(vktest::Ctx& c, rawr::raw_ingress::RawRemosaicker& remosaicker,
         rawrcam::imaging::correctQuadDisparity(reinterpret_cast<std::uint16_t*>(cpu.data()), width, height, order, 64.0f,
                                                field.noiseSlope, field.noiseFloor, 3);
     std::vector<std::uint8_t> convertQuad;
-    if (convert) convertQuad = cpu;  // the corrected quad the thin-feature stage reads
+    if (convert) convertQuad = cpu;  // the corrected quad the chroma stage reads
     rawrcam::imaging::remosaicBlockCfa(cpu, width, height, block, order, 1, quality, 1.0f, 64.0f);  // Frame::blackLevel default
     if (convert) {
         std::vector<std::uint8_t> converted(cpu.size());
         rawrcam::imaging::quadConvert(reinterpret_cast<const std::uint16_t*>(convertQuad.data()),
                                       reinterpret_cast<const std::uint16_t*>(cpu.data()),
-                                      reinterpret_cast<std::uint16_t*>(converted.data()), width, height, order, 64.0f, 3);
+                                      reinterpret_cast<std::uint16_t*>(converted.data()), width, height, order, 64.0f,
+                                      field.noiseSlope, field.noiseFloor, 3);
         cpu = std::move(converted);
     }
     std::size_t differsFromWhole = 0, cpuOff = 0, cpuWorse = 0;
@@ -362,7 +363,7 @@ bool runStripped(vktest::Ctx& c, rawr::raw_ingress::RawRemosaicker& remosaicker,
     }
     // A file: CPU numbers are informational. The GPU's float rounding can land a field-corrected sample one
     // code off the CPU's, which Detail may stretch at an edge: allow a stray pixel per 20k, never more than 12 DN.
-    // The thin-feature stage has hard gates (structure, clipping) that flip on a one-code float difference: up to
+    // The chroma stage has hard gates (structure, clipping) that flip on a one-code float difference: up to
     // 1 pixel per 4k, 64 DN (a real 50 MP frame after the gain field and disparity correction: ~540 of 50M pixels
     // more than 2 DN off beyond what the correction alone leaves).
     // (A few pixels along the synthetic frame's 150 DN step edges can sit 5-9 DN apart: the disparity gate is a hard
@@ -426,7 +427,7 @@ int main(int argc, char** argv) {
                 else if (argc == 7 && std::string(argv[6]) == "pd")  // gain field + disparity correction
                     ok = runStripped(c, *remosaicker, cmd, fence, iw, ih, 2, order,
                                      rawrcam::imaging::CfaRemosaicQuality::Detail, 4, argv[1], argv[5], true, true);
-                else if (argc == 7 && std::string(argv[6]) == "cv")  // field + disparity + Detail + thin-feature stage
+                else if (argc == 7 && std::string(argv[6]) == "cv")  // field + disparity + Detail + chroma stage
                     ok = runStripped(c, *remosaicker, cmd, fence, iw, ih, 2, order,
                                      rawrcam::imaging::CfaRemosaicQuality::Detail, 4, argv[1], argv[5], true, true, true);
                 else if (argc == 7 && std::string(argv[6]) == "quad")  // native 2x2 quad, Detail (real-image parity)
@@ -502,7 +503,7 @@ int main(int argc, char** argv) {
                             ok = runStripped(c, *remosaicker, cmd, fence, 1024, 1000, 2, order, q, 4, nullptr, nullptr,
                                              withField, true) &&
                                  ok;
-                // Thin-feature stage (QuadConvert) on Detail after the gain field and disparity correction: 80-row
+                // Chroma stage (QuadConvert) on Detail after the gain field and disparity correction: 80-row
                 // margins keep the strips identical to the whole frame; CPU parity of the whole chain.
                 for (unsigned order : {0u, 3u})
                     ok = runStripped(c, *remosaicker, cmd, fence, 1024, 1000, 2, order,

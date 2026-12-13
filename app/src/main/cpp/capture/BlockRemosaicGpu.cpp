@@ -100,7 +100,7 @@ bool BlockRemosaicGpu::prepareRun(uint32_t block, imaging::CfaRemosaicQuality qu
                                   bool& disparity, bool convert, const imaging::QuadGainField*& field) {
     field = fit && fit->active && block == 2 ? fit : nullptr;
     if (block != 2) disparity = false;
-    // The thin-feature stage: quad Detail, 4-aligned frame (a window starts on a multiple of 8 rows, or is the frame).
+    // The chroma stage (Detail+): quad Detail, 4-aligned frame (a window starts on a multiple of 8 rows, or is the frame).
     convert = convert && block == 2 && quality == imaging::CfaRemosaicQuality::Detail && width_ % 4 == 0 &&
               height_ % 4 == 0 && width_ >= 32 && height_ >= 32;
     layout_ = convert ? layoutConvert_ : layoutPlain_;

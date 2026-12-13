@@ -18,8 +18,8 @@ namespace rawrcam::capture {
 // strip's bottom are kept because the frame is overwritten in place.
 struct StripLayout {
     static constexpr uint32_t kMargin = 48;
-    // The thin-feature stage after the remosaic (imaging/QuadConvert.h) reads cells up to 33 px away from Detail's
-    // output (valid 45 rows from a window edge) and the corrected quad (29): 80 rows.
+    // The chroma stage after the remosaic (imaging/QuadConvert.h) reads cells up to 33 px away (from the corrected
+    // quad, valid 29 rows from a window edge) and Detail's output 2 px away (valid 45 rows): 80 rows.
     static constexpr uint32_t kConvertMargin = 80;
     uint32_t core = 0, window = 0, saved = 0, margin = kMargin;
     // One strip (window == height) unless the height is a multiple of 8 and a

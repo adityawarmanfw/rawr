@@ -42,7 +42,7 @@ class BlockRemosaicGpu final {
     // QuadGainField; when active it is divided out of each sample as the strip is loaded, exactly as
     // imaging::applyQuadGainField does on the CPU. `disparity` (quad only) then corrects the phase-detect
     // disparity as imaging::correctQuadDisparity does, with the fit's noise model (none without a fit).
-    // `convert` (quad Detail, dimensions a multiple of 4) adds the thin-feature stage after Detail
+    // `convert` (quad Detail, dimensions a multiple of 4) adds the chroma stage after Detail
     // (imaging::quadConvert), which needs wider strip margins.
     void run(std::vector<uint8_t>& pixels, uint32_t block, uint32_t order, imaging::CfaRemosaicQuality quality,
              float black, const imaging::QuadGainField* fit = nullptr, bool disparity = false, bool convert = false);
@@ -71,7 +71,7 @@ class BlockRemosaicGpu final {
     void submitWindow(uint32_t slot, uint32_t block, uint32_t order, imaging::CfaRemosaicQuality, float black,
                       const imaging::QuadGainField* field, bool disparity, bool convert, float noiseSlope,
                       float noiseFloor, uint32_t firstRow, const WindowIo& io);
-    // Whether run()/runImported() take the thin-feature stage, and the layout they use with it.
+    // Whether run()/runImported() take the chroma stage, and the layout they use with it.
     bool prepareRun(uint32_t block, imaging::CfaRemosaicQuality quality, const imaging::QuadGainField* fit,
                     bool& disparity, bool convert, const imaging::QuadGainField*& field);
     void allocateHostBuffer(VkDeviceSize bytes, VkBufferUsageFlags usage, VkBuffer& buffer, VkDeviceMemory& memory,

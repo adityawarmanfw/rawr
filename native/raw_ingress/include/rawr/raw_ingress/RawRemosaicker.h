@@ -21,7 +21,7 @@ namespace rawr::raw_ingress {
 class RawRemosaicker final {
    public:
     static constexpr std::uint32_t kSlots = 3;
-    // Descriptor bindings: the remosaic set (3 buffers, 12 images) and the thin-feature cell-grid set (5 images).
+    // Descriptor bindings: the remosaic set (3 buffers, 12 images) and the chroma-stage cell-grid set (5 images).
     static constexpr std::uint32_t kMainBindings = 15, kConvertBindings = 5;
     // 16 surfaces x 6 quadratic terms, then 16 surfaces x 32 x 24 residual grid nodes (QuadGainField::kFloats).
     static constexpr std::uint32_t kGainFieldFloats = 96 + 16 * 32 * 24;
@@ -82,14 +82,15 @@ class RawRemosaicker final {
         // (and must start on a multiple of 8 rows: its 4 x 4-block cells follow the frame's grid).
         bool disparity = false;
         float noiseSlope = 0.0f, noiseFloor = 0.0f;
-        // Quad Detail only: the thin-feature stage on Detail's output (app imaging/QuadConvert.h,
-        // shaders/raw_convert.comp + Detail's passes): each pixel's own sample colour-converted wherever the colour
-        // is smooth, and the colour dots of aliased thin lines pulled back. Needs width and height multiples of 4
-        // and the window to start on a multiple of 4 rows (strips: 8). Its reach adds ~33 rows to the remosaic's:
-        // strips need margins of 80 (StripLayout::make(..., StripLayout::kConvertMargin)). Fused into Detail: its
-        // green pass writes the cell statistics, two cell-grid passes follow, its Bayer-out pass blends each pixel
-        // straight into `destination`. `convertClip` is the sample code from which a sample counts as clipped
-        // (10-bit sensors: 1020).
+        // Quad Detail only: the chroma stage on Detail's output ("Detail+", app imaging/QuadConvert.h,
+        // shaders/raw_convert.comp + Detail's passes + pass 17): red and blue sites rebuilt from Detail's green and
+        // the smooth colour ratio wherever the colour is smooth (less colour noise), and the colour dots of aliased
+        // thin lines pulled back; green sites stay Detail's. Needs width and height multiples of 4 and the window to
+        // start on a multiple of 4 rows (strips: 8). Its reach adds ~33 rows to the remosaic's: strips need margins
+        // of 80 (StripLayout::make(..., StripLayout::kConvertMargin)). Detail's green pass also writes the cell
+        // statistics, two cell-grid passes follow, Detail's Bayer goes to the raw scratch image and the stage's pixel
+        // pass writes `destination`. `convertClip` is the sample code from which a sample counts as clipped (10-bit
+        // sensors: 1020). The noise model above (both 0: the stage's default) sets its per-cell colour test.
         bool convert = false;
         float convertClip = 1020.0f;
         // Optional: timestamps 0..3 around raw-in, green + block diff (Detail: green + block moments), Bayer out (profiling);

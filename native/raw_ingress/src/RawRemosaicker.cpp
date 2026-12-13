@@ -33,7 +33,10 @@ struct ConvertPushConstants {
     std::uint32_t width, height, pass, order;
     float blackLevel, clipLevel;
     std::uint32_t cw, ch;
+    float noiseSlope, noiseFloor;
 };
+// QuadConvert::kNoiseSlope, kNoiseFloor: the chroma stage's noise model when the frame brings none.
+constexpr float kConvertNoiseSlope = 0.2f, kConvertNoiseFloor = 0.25f;
 void memoryBarrier(VkCommandBuffer command, VkAccessFlags src, VkAccessFlags dst) {
     VkMemoryBarrier b{};
     b.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
@@ -87,7 +90,9 @@ struct RawRemosaicker::Pipelines {
     VkPipelineLayout layout{};
     VkPipeline general{};
     VkPipeline load{}, detailGreen{}, detail{};  // passes 14, 8, 9
-    VkPipeline detailGreenConvert{}, detailConvert{};  // passes 8, 9 with the thin-feature stage fused in
+    VkPipeline detailGreenConvert{}, detailConvert{};  // passes 8, 9 with the chroma stage (cell statistics, Bayer
+                                                       // into the raw image)
+    VkPipeline chroma{};                               // pass 17, the chroma stage's pixel pass
     VkPipeline gate{}, correct{};                // passes 15, 16
     VkDescriptorSetLayout convertSetLayout{};
     VkPipelineLayout convertLayout{};
@@ -96,7 +101,7 @@ struct RawRemosaicker::Pipelines {
         if (convert) vkDestroyPipeline(device, convert, nullptr);
         if (convertLayout) vkDestroyPipelineLayout(device, convertLayout, nullptr);
         if (convertSetLayout) vkDestroyDescriptorSetLayout(device, convertSetLayout, nullptr);
-        for (const VkPipeline p : {gate, correct, load, detailGreen, detail, detailGreenConvert, detailConvert})
+        for (const VkPipeline p : {gate, correct, load, detailGreen, detail, detailGreenConvert, detailConvert, chroma})
             if (p) vkDestroyPipeline(device, p, nullptr);
         if (general) vkDestroyPipeline(device, general, nullptr);
         if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
@@ -113,7 +118,7 @@ std::shared_ptr<RawRemosaicker::Pipelines> RawRemosaicker::prepare(const rawr::v
     auto& pipelineLayout_ = result->layout;
     auto& pipeline_ = result->general;
     auto& detailPipeline_ = result->detail;
-    // Storage images except the three buffers (0 source, 4 diff, 7 its readonly alias); 11-14 the thin-feature
+    // Storage images except the three buffers (0 source, 4 diff, 7 its readonly alias); 11-14 the chroma
     // stage's cell grids.
     std::array<VkDescriptorSetLayoutBinding, kMainBindings> bindings{};
     for (std::uint32_t i = 0; i < bindings.size(); ++i)
@@ -148,7 +153,7 @@ std::shared_ptr<RawRemosaicker::Pipelines> RawRemosaicker::prepare(const rawr::v
     ci.stage.pName = "main";
     ci.layout = pipelineLayout_;
     // One pipeline of the current module (ci.stage.module, ci.layout) specialized to a pass (constant 0) and, for
-    // Detail's passes 8 and 9, to the fused thin-feature stage (constant 1).
+    // Detail's passes 8 and 9, to the fused chroma stage (constant 1).
     const auto specialized = [&](std::uint32_t pass, VkPipeline& out, [[maybe_unused]] std::uint32_t label = 0u,
                                  bool fusedConvert = false) {
         const std::uint32_t values[2] = {pass, fusedConvert ? VK_TRUE : VK_FALSE};
@@ -174,6 +179,7 @@ std::shared_ptr<RawRemosaicker::Pipelines> RawRemosaicker::prepare(const rawr::v
     if (created == VK_SUCCESS) created = specialized(8u, result->detailGreen);
     if (created == VK_SUCCESS) created = specialized(8u, result->detailGreenConvert, 108u, true);
     if (created == VK_SUCCESS) created = specialized(9u, result->detailConvert, 109u, true);
+    if (created == VK_SUCCESS) created = specialized(17u, result->chroma);
     vkDestroyShaderModule(d, module, nullptr);
     check(created, "pipeline");
     // Disparity correction: its own module (shared memory), same layout.
@@ -186,8 +192,8 @@ std::shared_ptr<RawRemosaicker::Pipelines> RawRemosaicker::prepare(const rawr::v
     vkDestroyShaderModule(d, module, nullptr);
     check(created, "disparity pipeline");
 
-    // Thin-feature stage cell-grid passes: their own descriptor set (statistics, coarse planes written and read
-    // through a readonly alias, fine planes, weights).
+    // Chroma stage cell-grid passes: their own descriptor set (statistics, coarse planes written and read
+    // through a readonly alias, fine planes (+ the per-cell colour test, read back by pass 2), weights).
     {
         std::array<VkDescriptorSetLayoutBinding, kConvertBindings> cb{};
         for (std::uint32_t i = 0; i < cb.size(); ++i)
@@ -342,7 +348,7 @@ void RawRemosaicker::ensureScratch(std::uint32_t width, std::uint32_t height, st
         scratch_.pd = rawr::vk::createOwnedImage(context_.physicalDevice, d, needsPd ? width : 1, needsPd ? height : 1,
                                                  VK_FORMAT_R16_UINT,
                                                  VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-        // Thin-feature stage cell grids (1x1 placeholders otherwise: pass 9's set always binds them).
+        // Chroma stage cell grids (1x1 placeholders otherwise: the remosaic set always binds them).
         const std::uint32_t cells = needsConvert ? width / 4 : 1u, cellRows = needsConvert ? height / 4 : 1u;
         for (auto* grid : {&scratch_.cell, &scratch_.ls, &scratch_.lf, &scratch_.wm})
             *grid = rawr::vk::createOwnedImage(context_.physicalDevice, d, cells, cellRows, VK_FORMAT_R16G16B16A16_SFLOAT,
@@ -381,7 +387,7 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
     const bool convert = f.convert;
     if (convert && (f.quality != Quality::Detail || f.block != 2u || f.hexadecaToQuad || f.width % 4u || f.height % 4u ||
                     f.width < 32u || f.height < 32u))
-        throw std::invalid_argument("raw remosaic: the thin-feature stage needs quad Detail, dimensions a multiple of 4");
+        throw std::invalid_argument("raw remosaic: the chroma stage needs quad Detail, dimensions a multiple of 4");
     const bool quadOnly = f.quality == Quality::High || f.quality == Quality::Detail;
     if ((f.hexadecaToQuad && (f.block != 4u || !quadOnly || f.width % 8u || f.height % 8u)) ||
         (quadOnly && !f.hexadecaToQuad && f.block != 2u) || static_cast<unsigned>(f.quality) > 3u)
@@ -509,6 +515,7 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
                                     : index == 8u  ? (convert ? pipelines_->detailGreenConvert : pipelines_->detailGreen)
                                     : index == 15u ? pipelines_->gate
                                     : index == 16u ? pipelines_->correct
+                                    : index == 17u ? pipelines_->chroma
                                                    : pipeline_;
         vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, selected);
         pc.pass = index;
@@ -589,13 +596,16 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
     const bool fast = f.quality == Quality::Fast;
     const bool detail = f.quality == Quality::Detail;
     if (detail) {
-        // Green + block moments per red/blue block (with the thin-feature stage also the cell statistics).
+        // Green + block moments per red/blue block (with the chroma stage also the cell statistics).
         pass(8u, (width + 1u) / 2u, (height + 1u) / 2u);
         memoryBarrier(command, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
         stamp(2);
         if (convert) {
             // The cell grids between: coarse / fine colour planes and the ratio disagreement, then the weights.
-            ConvertPushConstants cpc{width, height, 1u, f.order, f.blackLevel, f.convertClip, width / 4u, height / 4u};
+            // The per-cell colour test's noise model: the frame's (gain field fit), else the stage's default.
+            const bool noise = f.noiseSlope > 0.0f || f.noiseFloor > 0.0f;
+            ConvertPushConstants cpc{width, height, 1u, f.order, f.blackLevel, f.convertClip, width / 4u, height / 4u,
+                                     noise ? f.noiseSlope : kConvertNoiseSlope, noise ? f.noiseFloor : kConvertNoiseFloor};
             vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipelines_->convert);
             vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, convertPipelineLayout_, 0, 1,
                                     &convertSets_[slot], 0, nullptr);
@@ -615,7 +625,11 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
             vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout_, 0, 1, &sets_[slot], 0,
                                     nullptr);
         }
-        pass(9u, (width + 1u) / 2u, (height + 1u) / 2u);  // Bayer out (with convert: blended per pixel)
+        pass(9u, (width + 1u) / 2u, (height + 1u) / 2u);  // Bayer out (with convert: into the raw image)
+        if (convert) {
+            memoryBarrier(command, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
+            pass(17u, (width + 1u) / 2u, (height + 1u) / 2u);  // the chroma stage into the destination
+        }
     } else {
         // Block means / green + colour difference.
         pass(fast ? 4u : 0u, (width + 1u) / 2u, (height + 1u) / 2u);

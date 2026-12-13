@@ -16,9 +16,11 @@
 //  8. Detail Quad: per red/blue block, cubic green into the green image and the block moments
 //     (mean green, mean sample, green variance and covariance sums) into the moment image;
 //  9. Detail Quad Bayer out (colour line fitted to the wanted colour's block moments).
-// With the thin-feature stage (fusedConvert, RawRemosaicker's convert pipelines) pass 8 also writes the 4 x 4-pixel
-// cell statistics and pass 9 blends each pixel with its own colour-converted sample (imaging/QuadConvert.h); the
-// cell-grid passes between them are raw_convert.comp.
+// With the chroma stage ("Detail+", imaging/QuadConvert.h; fusedConvert, RawRemosaicker's convert pipelines) pass 8
+// also writes the 4 x 4-pixel cell statistics, pass 9 writes Detail's Bayer into the raw image (in place: each
+// invocation reads only its own block's samples) and
+// 17. the chroma stage reads it there and writes the destination (red and blue sites blended with Detail's green x
+//     the smooth colour ratio). The cell-grid passes between 8 and 9 are raw_convert.comp.
 // Phase-response fit (Hexadeca reduction only, mirrors imaging/PhaseFit.h):
 //  13. clear the statistics; 10. block sums (16 raw samples) into the green
 //  image; 11. statistics over a lattice of flat blocks (shared-memory
@@ -35,7 +37,7 @@
 // Mirrors app/src/main/cpp/imaging/CfaRemosaic.h expression for expression;
 // tests/native/raw_remosaic_vulkan_test.cpp compares the two.
 layout(constant_id = 0) const uint specializedPass = 0u;
-layout(constant_id = 1) const bool fusedConvert = false;  // passes 8 and 9 with the thin-feature stage
+layout(constant_id = 1) const bool fusedConvert = false;  // passes 8 and 9 with the chroma stage
 layout(local_size_x = 16, local_size_y = 16) in;
 layout(std430, set = 0, binding = 0) readonly buffer Source { uint words[]; } src;
 layout(set = 0, binding = 1, r16ui) writeonly uniform uimage2D dst;
@@ -55,9 +57,9 @@ layout(set = 0, binding = 8, rgba32f) writeonly uniform image2D momImage;
 layout(set = 0, binding = 9, rgba32f) readonly uniform image2D momRead;
 // Disparity input (raw_disparity.comp reads it, binding 10 readonly there).
 layout(set = 0, binding = 10, r16ui) writeonly uniform uimage2D pdImage;
-// Thin-feature stage cell grids (one texel per 4 x 4 pixels; raw_convert.comp): statistics (R, G, B block means and
-// the maximum sample, black removed) written by pass 8; coarse colour planes (+ ratio disagreement), fine colour
-// planes and weights (convert, structure, chroma consistency) read by pass 9.
+// Chroma stage cell grids (one texel per 4 x 4 pixels; raw_convert.comp): statistics (R, G, B block means and
+// the maximum sample, black removed) written by pass 8; fine colour planes and weights (chroma, structure, chroma
+// consistency) read by pass 17 (the coarse planes stay bound, unused here).
 layout(set = 0, binding = 11, rgba16f) writeonly uniform image2D cellImage;
 layout(set = 0, binding = 12, rgba16f) readonly uniform image2D lsRead;
 layout(set = 0, binding = 13, rgba16f) readonly uniform image2D lfRead;
@@ -409,7 +411,7 @@ float detailFit(int x, int y, float g0, uint want) {
     return g0 + mv + slope * (uHere - mu) - uHere;
 }
 
-// Pass 8 with the thin-feature stage: each block's sample mean and maximum (black removed), then one invocation per
+// Pass 8 with the chroma stage: each block's sample mean and maximum (black removed), then one invocation per
 // 2 x 2 blocks writes its cell (QuadConvert.h cell statistics). The workgroup's 16 x 16 blocks are 8 x 8 whole cells
 // (convert needs width and height multiples of 4).
 shared vec2 sBlock[256];
@@ -463,17 +465,8 @@ void detailGreenPass(uint bx, uint by) {
     imageStore(momImage, ivec2(int(bx >> 1u), int(by)), vec4(mg, mv, gg, gv));
 }
 
-// ---- Thin-feature stage per pixel (QuadConvert.h pixel pass), fused into pass 9 ----
+// ---- Chroma stage helpers (pass 17) ----
 const float kDarkRatioFloor = 3.0;
-// Detail's output at a green Bayer site (its green: the raw sample in a green block, the cubic green in a red/blue
-// one), black removed, reflected at the window border.
-float detailGreenAt(int x, int y) {
-    x = x < 0 ? -x : x >= int(pc.width) ? 2 * int(pc.width) - 2 - x : x;
-    y = y < 0 ? -y : y >= int(pc.height) ? 2 * int(pc.height) - 2 - y : y;
-    const ivec2 p = ivec2(x, y);
-    const uint v = channelAt(uint(x) >> 1u, uint(y) >> 1u) != 1u ? imageLoad(greenRead, p).r : imageLoad(rawRead, p).r;
-    return float(v) - pc.blackLevel;
-}
 float pick(vec3 v, uint c) { return c == 0u ? v.x : c == 2u ? v.z : v.y; }
 // Bilinear fetch of a cell grid at cell C, fraction F (macro: GLSL cannot pass a formatted image).
 #define CELL_BILINEAR(IMG, C, F)                                                                                    \
@@ -494,7 +487,6 @@ void detailOutPass(uint bx, uint by) {
     if (bx >= pc.blocksX || by >= pc.blocksY) return;
     bool colourBlock = channelAt(bx, by) != 1u;
     uint blockColour = channelAt(bx, by);
-    float own4[4], det4[4];
     for (int k = 0; k < 4; ++k) {
         int x = int(2u * bx) + (k & 1), y = int(2u * by) + (k >> 1);
         if (x >= int(pc.width) || y >= int(pc.height)) continue;
@@ -505,48 +497,54 @@ void detailOutPass(uint bx, uint by) {
         if (want == 1u) v = g0;
         else if (blockColour == want) v = own;
         else v = detailFit(x, y, g0, want);
-        if (!fusedConvert) {
-            imageStore(dst, ivec2(x, y), uvec4(roundDn(v), 0u, 0u, 0u));
-            continue;
-        }
-        own4[k] = own - pc.blackLevel;
-        det4[k] = float(roundDn(v)) - pc.blackLevel;  // what Detail alone writes
+        // With the chroma stage Detail's Bayer goes to the raw image (pass 17 reads its neighbours there).
+        if (fusedConvert) imageStore(rawImage, ivec2(x, y), uvec4(roundDn(v), 0u, 0u, 0u));
+        else imageStore(dst, ivec2(x, y), uvec4(roundDn(v), 0u, 0u, 0u));
     }
-    if (!fusedConvert) return;
-    // The block's four pixels share one 2 x 2 cell neighbourhood (x = 2 bx, 2 bx + 1 floor to the same cell). Its
-    // texels are re-read (cached) per pixel and only where needed: holding all 12 raised the pass's register count,
-    // which slowed the colour-line fits too.
+}
+
+// Pass 17, one invocation per block (2x2 pixels): the chroma stage (QuadConvert.h pixel pass) on Detail's Bayer in
+// the raw image. Green sites are copied; red and blue sites blend towards Detail's green (Hamilton-Adams) x the
+// fine colour ratio, by the chroma weight and then by the thin-line weight.
+float detailAt(int x, int y) {  // Detail's output, black removed, reflected at the window border
+    x = x < 0 ? -x : x >= int(pc.width) ? 2 * int(pc.width) - 2 - x : x;
+    y = y < 0 ? -y : y >= int(pc.height) ? 2 * int(pc.height) - 2 - y : y;
+    return float(imageLoad(rawRead, ivec2(x, y)).r) - pc.blackLevel;
+}
+void chromaStagePass(uint bx, uint by) {
+    if (bx >= pc.blocksX || by >= pc.blocksY) return;
+    // The block's four pixels share one 2 x 2 cell neighbourhood (x = 2 bx, 2 bx + 1 floor to the same cell).
     const int x0 = int(2u * bx), y0 = int(2u * by);
     const ivec2 cc = ivec2(clamp(int(floor((float(x0) + 0.5) * 0.25 - 0.5)), 0, int(pc.width >> 2u) - 2),
                            clamp(int(floor((float(y0) + 0.5) * 0.25 - 0.5)), 0, int(pc.height >> 2u) - 2));
     [[unroll]] for (int k = 0; k < 4; ++k) {
         const int x = x0 + (k & 1), y = y0 + (k >> 1);
         const uint cb = channelAt(uint(x), uint(y));
+        const uint code = imageLoad(rawRead, ivec2(x, y)).r;
+        if (cb == 1u) {
+            imageStore(dst, ivec2(x, y), uvec4(code, 0u, 0u, 0u));
+            continue;
+        }
+        const float d = float(code) - pc.blackLevel;
         const vec2 f = vec2((float(x) + 0.5) * 0.25 - 0.5 - float(cc.x), (float(y) + 0.5) * 0.25 - 0.5 - float(cc.y));
         const vec4 wm = CELL_BILINEAR(wmRead, cc, f);
-        const float wp = wm.x, d = det4[k];
+        const float wco = wm.x, wc = wm.y * wm.z * (1.0 - wco);
         float result = d;
-        if (wp > 0.0) {
-            float conv = own4[k];
-            if (cb != blockColour) {
-                const vec3 ls = CELL_BILINEAR(lsRead, cc, f).rgb;
-                conv = conv * pick(ls, cb) / max(pick(ls, blockColour), 1.0);
-            }
-            result = wp * conv + (1.0 - wp) * d;
-        }
-        if (cb != 1u) {
-            const float wc = wm.y * wm.z * (1.0 - wp);
-            if (wc > 0.0) {
-                // Green neighbours: the one across the block is Detail's value already in hand (det4).
-                const float l = (k & 1) != 0 ? det4[k ^ 1] : detailGreenAt(x - 1, y);
-                const float r = (k & 1) == 0 ? det4[k ^ 1] : detailGreenAt(x + 1, y);
-                const float u = (k >> 1) != 0 ? det4[k ^ 2] : detailGreenAt(x, y - 1);
-                const float dn = (k >> 1) == 0 ? det4[k ^ 2] : detailGreenAt(x, y + 1);
-                const float ghat = abs(l - r) <= abs(u - dn) ? 0.5 * (l + r) : 0.5 * (u + dn);
-                const vec3 lf = CELL_BILINEAR(lfRead, cc, f).rgb;
-                const float fix = ghat * (pick(lf, cb) / max(lf.g, kDarkRatioFloor));
-                result = result * (1.0 - wc) + fix * wc;
-            }
+        if (wco > 0.0 || wc > 0.0) {
+            const vec3 lf = CELL_BILINEAR(lfRead, cc, f).rgb;
+            const float lfc = pick(lf, cb), lfg = lf.g;
+            const float ratioGC = lfg / max(lfc, kDarkRatioFloor);
+            // quadConvertGreenAt: green neighbours 1 px away, the same colour 2 px away.
+            const float l = detailAt(x - 1, y), r = detailAt(x + 1, y), u = detailAt(x, y - 1), dn = detailAt(x, y + 1);
+            const float lh = 2.0 * d - detailAt(x - 2, y) - detailAt(x + 2, y);
+            const float lv = 2.0 * d - detailAt(x, y - 2) - detailAt(x, y + 2);
+            const float dh = abs(l - r) + abs(lh) * ratioGC, dv = abs(u - dn) + abs(lv) * ratioGC;
+            const float kg = clamp(ratioGC, 0.0, 4.0) * 0.25;
+            const float gh = 0.5 * (l + r) + kg * lh, gv = 0.5 * (u + dn) + kg * lv;
+            const float ghat = dh < dv ? gh : dv < dh ? gv : 0.5 * (gh + gv);
+            const float est = ghat * (lfc / max(lfg, kDarkRatioFloor));
+            result = result * (1.0 - wco) + est * wco;
+            result = result * (1.0 - wc) + est * wc;
         }
         imageStore(dst, ivec2(x, y), uvec4(uint(clamp(floor(result + pc.blackLevel + 0.5), 0.0, 65535.0)), 0u, 0u, 0u));
     }
@@ -672,6 +670,10 @@ void main() {
     }
     if (activePass == 9u) {
         detailOutPass(x, y);
+        return;
+    }
+    if (activePass == 17u) {
+        chromaStagePass(x, y);
         return;
     }
     if (activePass == 2u || activePass == 5u || activePass == 7u) {

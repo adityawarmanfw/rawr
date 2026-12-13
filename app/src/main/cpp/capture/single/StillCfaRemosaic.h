@@ -16,16 +16,16 @@
 #include "imaging/RawSnapshot.h"
 
 namespace rawrcam::capture {
-// The photo remosaic quality a lens asked for (cfaPhotoQuality: 3 Detail, 4 Detail+ = Detail and the thin-feature
+// The photo remosaic quality a lens asked for (cfaPhotoQuality: 3 Detail, 4 Detail+ = Detail and the chroma
 // stage; 1 Standard and 2 High only from internal callers). Detail is quad only: 4x4 lenses run High.
 inline imaging::CfaRemosaicQuality photoRemosaicQuality(const metadata::CameraContextMetadata& context) {
     using Q = imaging::CfaRemosaicQuality;
     const Q quality = context.cfaPhotoQuality >= 3u ? Q::Detail : context.cfaPhotoQuality == 2u ? Q::High : Q::Standard;
     return quality == Q::Detail && context.cfaBlock != 2u ? Q::High : quality;
 }
-// Detail+: Detail followed by the thin-feature stage (imaging/QuadConvert.h): each pixel's own sample
-// colour-converted where the colour is smooth, the colour dots of aliased thin lines pulled back. Less colour noise
-// and no thin-line false colour at Detail's detail; quad only.
+// Detail+: Detail followed by the chroma stage (imaging/QuadConvert.h): red and blue sites rebuilt from Detail's
+// green and the smooth colour ratio where the colour is smooth, the colour dots of aliased thin lines pulled back.
+// Less colour noise and no thin-line false colour at Detail's detail (green sites stay Detail's); quad only.
 inline bool photoThinStage(const metadata::CameraContextMetadata& context) {
     return context.cfaPhotoQuality == 4u && photoRemosaicQuality(context) == imaging::CfaRemosaicQuality::Detail;
 }
@@ -109,7 +109,8 @@ inline bool remosaicBlockCfaBuffer(std::vector<uint8_t>& raw16, uint32_t width, 
     if (thinStage) {
         std::vector<uint8_t> out(raw16.size());
         imaging::quadConvert(reinterpret_cast<const uint16_t*>(quad.data()), reinterpret_cast<const uint16_t*>(raw16.data()),
-                             reinterpret_cast<uint16_t*>(out.data()), width, height, context.rawPreviewCfa, blackMean, threads);
+                             reinterpret_cast<uint16_t*>(out.data()), width, height, context.rawPreviewCfa, blackMean,
+                             field ? field->noiseSlope : 0.0f, field ? field->noiseFloor : 0.0f, threads);
         raw16.swap(out);
     }
     return false;
