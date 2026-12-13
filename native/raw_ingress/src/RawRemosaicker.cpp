@@ -518,7 +518,9 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
         vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, selected);
         pc.pass = index;
         vkCmdPushConstants(command, pipelineLayout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
-        vkCmdDispatch(command, (gx + 15u) / 16u, (gy + 15u) / 16u, 1);
+        // The gate pass covers 32 x 16 blocks per workgroup (raw_disparity.comp TW).
+        const std::uint32_t tileX = index == 15u ? 32u : 16u;
+        vkCmdDispatch(command, (gx + tileX - 1u) / tileX, (gy + 15u) / 16u, 1);
     };
     // Raw rows into the cached image: a transfer for RAW16, an unpack for RAW10.
     if (f.hexadecaToQuad) {
