@@ -110,6 +110,9 @@ class MfsrCaptureService {
         // frames while the journal is still being written. durable: the journal no longer reads the frames.
         bool selected = false;
         bool live = false;
+        // Known when the burst is queued: its frames are already in a journal (a full-size burst), so it never runs on
+        // the camera's live frames and a lens switch need not wait for it.
+        bool journalOnly = false;
         std::atomic<bool> durable{false};
         JournalTimings journal;  // guarded by mutex; set with ready
     };
@@ -138,6 +141,7 @@ class MfsrCaptureService {
     // lenses): the worker keeps the engines and resets them itself before its next burst or when it goes idle.
     // currentKind_: 0 deciding / none, 1 live (reads the camera ring), 2 journal only.
     std::atomic<int> currentKind_{0};
+    std::atomic<bool> currentJournalOnly_{false};  // the worker's current job is journal-only, even before it is decided
     std::atomic<bool> deferredReset_{false};
     bool workerDetachable() noexcept;
     void applyDeferredReset() noexcept;

@@ -244,6 +244,7 @@ std::uint64_t MfsrCaptureService::start(std::unique_ptr<PendingMultiframeCapture
                                                          -1, 0, 0, 1u);
     auto pending = std::make_shared<SpoolingWork>();
     pending->path = persistence::jobPath(filesDir_, work->baseDng.displayName);
+    pending->journalOnly = work->capture && work->capture->acquiredJournal != nullptr;
     pending->work = std::move(work);
     pending->reservation = std::move(reservation);
     {
@@ -259,6 +260,7 @@ std::uint64_t MfsrCaptureService::start(std::unique_ptr<PendingMultiframeCapture
             return requestId;
         }
         workerActive_ = true;
+        currentJournalOnly_.store(pending->journalOnly, std::memory_order_release);
     }
     if (workerThread_.joinable()) workerThread_.join();
     try {
@@ -414,9 +416,11 @@ std::uint64_t MfsrCaptureService::start(std::unique_ptr<PendingMultiframeCapture
                 }
                 std::lock_guard<std::mutex> lock(queueMutex_);
                 currentKind_.store(0, std::memory_order_release);
+                currentJournalOnly_.store(false, std::memory_order_release);
                 if (!queuedWork_.empty()) {
                     current = std::move(queuedWork_.front());
                     queuedWork_.pop_front();
+                    currentJournalOnly_.store(current->journalOnly, std::memory_order_release);
                 } else {
                     current.reset();
                     workerActive_ = false;
@@ -684,8 +688,12 @@ void MfsrCaptureService::rewarmArena() noexcept {
 
 bool MfsrCaptureService::workerDetachable() noexcept {
     std::lock_guard<std::mutex> lock(queueMutex_);
-    if (!workerActive_ || currentKind_.load(std::memory_order_acquire) != 2) return false;
+    if (!workerActive_) return false;
+    // The current job reads only its journal once it is decided as such (kind 2), or from the start when its frames
+    // were acquired into a journal: a tap right after a full-size burst must not wait for the spool to decide.
+    if (currentKind_.load(std::memory_order_acquire) != 2 && !currentJournalOnly_.load(std::memory_order_acquire)) return false;
     for (const auto& queued : queuedWork_) {
+        if (queued->journalOnly) continue;
         std::lock_guard<std::mutex> itemLock(queued->mutex);
         if (!queued->ready || queued->live) return false;
     }
