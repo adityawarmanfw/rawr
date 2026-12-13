@@ -324,10 +324,20 @@ inline void fitQuadNoiseOnly(const uint16_t* raw, uint32_t width, uint32_t heigh
     quadGainParallelFor(rows, threads, [&](uint32_t row) {
         const uint32_t by = 2 + kRowStride * row;
         std::vector<Sample>& out = perRow[row];
+        // The block means of rows by - 2, by, by + 2 first (vectorised), then the per-block tests.
+        std::vector<float> means(size_t(bw) * 3);
+        float* const up = means.data();
+        float* const mid = up + bw;
+        float* const down = mid + bw;
+        for (uint32_t bx = 0; bx < bw; ++bx) {
+            up[bx] = mean(bx, by - 2);
+            mid[bx] = mean(bx, by);
+            down[bx] = mean(bx, by + 2);
+        }
         for (uint32_t bx = 2; bx + 2 < bw; ++bx) {
-            const float m = mean(bx, by);
+            const float m = mid[bx];
             if (m < mMin || m > mMax) continue;
-            const float nb = 0.25f * ((mean(bx - 2, by) + mean(bx + 2, by)) + (mean(bx, by - 2) + mean(bx, by + 2)));
+            const float nb = 0.25f * ((mid[bx - 2] + mid[bx + 2]) + (up[bx] + down[bx]));
             if (std::fabs(m - nb) >= 0.03f * m + 1.0f) continue;
             const uint16_t* p = raw + size_t(2 * by) * width + 2 * bx;
             const uint16_t* q = p + 4;
