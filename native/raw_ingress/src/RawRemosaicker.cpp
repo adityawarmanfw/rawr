@@ -90,9 +90,8 @@ struct RawRemosaicker::Pipelines {
     VkPipelineLayout layout{};
     VkPipeline general{};
     VkPipeline load{}, detailGreen{}, detail{};  // passes 14, 8, 9
-    VkPipeline detailGreenConvert{}, detailConvert{};  // passes 8, 9 with the chroma stage (cell statistics, Bayer
-                                                       // into the raw image)
-    VkPipeline chroma{};                               // pass 17, the chroma stage's pixel pass
+    VkPipeline detailGreenConvert{};  // pass 8 with the chroma stage's cell statistics
+    VkPipeline chroma{};              // pass 17, the chroma stage on Detail's Bayer out (in place)
     VkPipeline gate{}, correct{};                // passes 15, 16
     VkDescriptorSetLayout convertSetLayout{};
     VkPipelineLayout convertLayout{};
@@ -101,7 +100,7 @@ struct RawRemosaicker::Pipelines {
         if (convert) vkDestroyPipeline(device, convert, nullptr);
         if (convertLayout) vkDestroyPipelineLayout(device, convertLayout, nullptr);
         if (convertSetLayout) vkDestroyDescriptorSetLayout(device, convertSetLayout, nullptr);
-        for (const VkPipeline p : {gate, correct, load, detailGreen, detail, detailGreenConvert, detailConvert, chroma})
+        for (const VkPipeline p : {gate, correct, load, detailGreen, detail, detailGreenConvert, chroma})
             if (p) vkDestroyPipeline(device, p, nullptr);
         if (general) vkDestroyPipeline(device, general, nullptr);
         if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
@@ -153,7 +152,7 @@ std::shared_ptr<RawRemosaicker::Pipelines> RawRemosaicker::prepare(const rawr::v
     ci.stage.pName = "main";
     ci.layout = pipelineLayout_;
     // One pipeline of the current module (ci.stage.module, ci.layout) specialized to a pass (constant 0) and, for
-    // Detail's passes 8 and 9, to the fused chroma stage (constant 1).
+    // Detail's pass 8, to the chroma stage's cell statistics (constant 1).
     const auto specialized = [&](std::uint32_t pass, VkPipeline& out, [[maybe_unused]] std::uint32_t label = 0u,
                                  bool fusedConvert = false) {
         const std::uint32_t values[2] = {pass, fusedConvert ? VK_TRUE : VK_FALSE};
@@ -178,7 +177,6 @@ std::shared_ptr<RawRemosaicker::Pipelines> RawRemosaicker::prepare(const rawr::v
     if (created == VK_SUCCESS) created = specialized(14u, result->load);
     if (created == VK_SUCCESS) created = specialized(8u, result->detailGreen);
     if (created == VK_SUCCESS) created = specialized(8u, result->detailGreenConvert, 108u, true);
-    if (created == VK_SUCCESS) created = specialized(9u, result->detailConvert, 109u, true);
     if (created == VK_SUCCESS) created = specialized(17u, result->chroma);
     vkDestroyShaderModule(d, module, nullptr);
     check(created, "pipeline");
@@ -510,12 +508,12 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
     vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline_);
     vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout_, 0, 1, &sets_[slot], 0, nullptr);
     const auto pass = [&](std::uint32_t index, std::uint32_t gx, std::uint32_t gy) {
-        const VkPipeline selected = index == 9u    ? (convert ? pipelines_->detailConvert : detailPipeline_)
+        const VkPipeline selected = index == 9u    ? detailPipeline_
+                                    : index == 17u ? pipelines_->chroma
                                     : index == 14u ? pipelines_->load
                                     : index == 8u  ? (convert ? pipelines_->detailGreenConvert : pipelines_->detailGreen)
                                     : index == 15u ? pipelines_->gate
                                     : index == 16u ? pipelines_->correct
-                                    : index == 17u ? pipelines_->chroma
                                                    : pipeline_;
         vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, selected);
         pc.pass = index;
@@ -625,10 +623,10 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
             vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout_, 0, 1, &sets_[slot], 0,
                                     nullptr);
         }
-        pass(9u, (width + 1u) / 2u, (height + 1u) / 2u);  // Bayer out (with convert: into the raw image)
-        if (convert) {
-            memoryBarrier(command, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
-            pass(17u, (width + 1u) / 2u, (height + 1u) / 2u);  // the chroma stage into the destination
+        pass(9u, (width + 1u) / 2u, (height + 1u) / 2u);  // Bayer out
+        if (convert) {  // the chroma stage on it, in place
+            memoryBarrier(command, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
+            pass(17u, (width + 1u) / 2u, (height + 1u) / 2u);
         }
     } else {
         // Block means / green + colour difference.
