@@ -15,14 +15,14 @@ namespace rawr::raw_ingress {
 // R16_UINT storage image. Owns its pipeline, one descriptor set per frame
 // slot and the scratch (raw and green R16 images, block colour differences),
 // shared by every slot (the recorded barriers order successive frames on the
-// queue). The caller owns the source buffer, the destination image, its
+// queue). The caller owns the source buffer, the destination image (or buffer), its
 // layout barriers and submission. The source must allow TRANSFER_SRC reads
 // (RAW16 is copied into the raw image) as well as storage reads (RAW10).
 class RawRemosaicker final {
    public:
     static constexpr std::uint32_t kSlots = 3;
-    // Descriptor bindings: the remosaic set (3 buffers, 12 images) and the chroma-stage cell-grid set (5 images).
-    static constexpr std::uint32_t kMainBindings = 15, kConvertBindings = 5;
+    // Descriptor bindings: the remosaic set (4 buffers, 12 images) and the chroma-stage cell-grid set (5 images).
+    static constexpr std::uint32_t kMainBindings = 16, kConvertBindings = 5;
     // 16 surfaces x 6 quadratic terms, then 16 surfaces x 32 x 24 residual grid nodes (QuadGainField::kFloats).
     static constexpr std::uint32_t kGainFieldFloats = 96 + 16 * 32 * 24;
 
@@ -45,6 +45,13 @@ class RawRemosaicker final {
         // maxStorageBufferRange).
         VkDeviceSize sourceOffset = 0, sourceRange = VK_WHOLE_SIZE;
         VkImageView destination = VK_NULL_HANDLE;  // GENERAL layout
+        // Or, instead of the image, a buffer of tight RAW16 rows (even width): the output rows
+        // [destinationRowFirst, destinationRowEnd) are written from `destinationOffset` on (a multiple of the
+        // device's minStorageBufferOffsetAlignment), the others not at all. It may be the source buffer: the
+        // source is read only by the first pass.
+        VkBuffer destinationBuffer = VK_NULL_HANDLE;
+        VkDeviceSize destinationOffset = 0;
+        std::uint32_t destinationRowFirst = 0, destinationRowEnd = 0;
         std::uint32_t width = 0, height = 0;       // even; RAW10 width a multiple of 4
         std::uint32_t rowStrideBytes = 0;
         bool raw10 = false;

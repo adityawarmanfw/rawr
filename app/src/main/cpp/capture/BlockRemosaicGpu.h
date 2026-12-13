@@ -22,8 +22,8 @@ namespace rawrcam::capture {
 // (StripRemosaic.h remosaicInStripsOverlapped): while the GPU works on one,
 // the host copies the next one in and the previous one out. Owns two
 // strip-sized source/result buffers in host-cached memory (the shader only
-// reads them for the initial copy, so the Bayer result is read back into
-// them), one output image, and the remosaicker scratch; a run is synchronous.
+// reads them in its first pass, so its last pass writes the Bayer result
+// straight back into them) and the remosaicker scratch; a run is synchronous.
 // A run that throws before writing anything leaves the buffer untouched
 // (callers fall back to the CPU path); one that fails after a strip has been
 // written back throws PartialFailure, which must not fall back.
@@ -57,15 +57,15 @@ class BlockRemosaicGpu final {
     const uint8_t* result(uint32_t slot) const { return static_cast<const uint8_t*>(resultMapped_[slot % kSlots]); }
 
    private:
-    // Where a window's source rows are and where its Bayer rows go: the window image rows [copyFirstRow,
-    // copyFirstRow + copyRows) are copied to `copyTo` at copyOffset.
+    // Where a window's source rows are and where its Bayer rows go: the GPU writes the window rows
+    // [rowFirst, rowEnd) into `destination` from destinationOffset on.
     struct WindowIo {
         VkBuffer source = VK_NULL_HANDLE;
         VkDeviceSize sourceOffset = 0, sourceRange = VK_WHOLE_SIZE;
         uint32_t rowStrideBytes = 0;
-        VkBuffer copyTo = VK_NULL_HANDLE;
-        VkDeviceSize copyOffset = 0;
-        uint32_t copyFirstRow = 0, copyRows = 0;
+        VkBuffer destination = VK_NULL_HANDLE;
+        VkDeviceSize destinationOffset = 0;
+        uint32_t rowFirst = 0, rowEnd = 0;
     };
     // Records and submits one window on `slot`; waitSlot blocks until it is done.
     void submitWindow(uint32_t slot, uint32_t block, uint32_t order, imaging::CfaRemosaicQuality, float black,
@@ -76,6 +76,10 @@ class BlockRemosaicGpu final {
                     bool& disparity, bool convert, const imaging::QuadGainField*& field);
     void allocateHostBuffer(VkDeviceSize bytes, VkBufferUsageFlags usage, VkBuffer& buffer, VkDeviceMemory& memory,
                             void*& mapped);
+    // run()'s two strip buffers: allocated by the constructor, released by runImported (which never uses them)
+    // and allocated again by the next run().
+    void ensureStripBuffers();
+    void releaseStripBuffers() noexcept;
     void waitSlot(uint32_t slot);
     void waitAll() noexcept;
     void destroy() noexcept;
@@ -84,14 +88,13 @@ class BlockRemosaicGpu final {
     uint32_t width_, height_;
     StripLayout layout_;         // the layout of the current run
     StripLayout layoutPlain_, layoutConvert_;
-    uint32_t windowHeight_ = 0;  // buffers and images are sized for the larger window
+    uint32_t windowHeight_ = 0;  // the strip buffers are sized for the larger window
     uint32_t windowRows_ = 0;    // rows of the current run's window
     size_t bytes_;           // one strip window
     size_t frameBytes_;
     VkBuffer buffer_[kSlots]{};
     VkDeviceMemory memory_[kSlots]{};
     void* mapped_[kSlots]{};
-    rawr::vk::OwnedImage output_;  // shared by both slots (see the constructor)
     bool pending_[kSlots]{};
     VkCommandPool pool_{};
     VkCommandBuffer command_[kSlots]{};

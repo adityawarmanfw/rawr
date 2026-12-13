@@ -64,6 +64,9 @@ layout(set = 0, binding = 11, rgba16f) writeonly uniform image2D cellImage;
 layout(set = 0, binding = 12, rgba16f) readonly uniform image2D lsRead;
 layout(set = 0, binding = 13, rgba16f) readonly uniform image2D lfRead;
 layout(set = 0, binding = 14, rgba16f) readonly uniform image2D wmRead;
+// The destination as a buffer instead of the image (pc.dstBuffer): tight RAW16 rows, two samples per word, only the
+// window rows [dstRowFirst, dstRowEnd), from that first row on (the caller binds the buffer at that row).
+layout(std430, set = 0, binding = 15) writeonly buffer DstBuffer { uint words[]; } dstBuf;
 layout(push_constant) uniform P {
     uint width;
     uint height;
@@ -83,8 +86,30 @@ layout(push_constant) uniform P {
     uint fieldRow0;    // pass 14: the window's first row in the frame
     uint fieldHeight;  // pass 14: frame height (the field's v range)
     uint disparity;    // pass 14: write the pd image (disparity correction follows)
+    float noiseSlope;  // raw_disparity.comp's
+    float noiseFloor;
+    uint dstBuffer;    // write the Bayer out into dstBuf, not dst
+    uint dstRowFirst;
+    uint dstRowEnd;
 }
 pc;
+
+// Every Bayer-out pass writes whole 2 x 2 groups (x0, y0 even). The image skips texels outside it; the buffer form
+// needs an even width and writes only its row range.
+void storeGroup(int x0, int y0, uint c00, uint c10, uint c01, uint c11) {
+    if (pc.dstBuffer != 0u) {
+        const uint rowWords = pc.width >> 1u, column = uint(x0) >> 1u;
+        if (uint(y0) >= pc.dstRowFirst && uint(y0) < pc.dstRowEnd)
+            dstBuf.words[(uint(y0) - pc.dstRowFirst) * rowWords + column] = (c00 & 0xffffu) | (c10 << 16u);
+        if (uint(y0) + 1u >= pc.dstRowFirst && uint(y0) + 1u < pc.dstRowEnd)
+            dstBuf.words[(uint(y0) + 1u - pc.dstRowFirst) * rowWords + column] = (c01 & 0xffffu) | (c11 << 16u);
+        return;
+    }
+    imageStore(dst, ivec2(x0, y0), uvec4(c00, 0u, 0u, 0u));
+    imageStore(dst, ivec2(x0 + 1, y0), uvec4(c10, 0u, 0u, 0u));
+    imageStore(dst, ivec2(x0, y0 + 1), uvec4(c01, 0u, 0u, 0u));
+    imageStore(dst, ivec2(x0 + 1, y0 + 1), uvec4(c11, 0u, 0u, 0u));
+}
 
 vec2 diffAt(uint i) { return vec2(uintBitsToFloat(diffRead.words[2u * i]), uintBitsToFloat(diffRead.words[2u * i + 1u])); }
 void storeDiff(uint i, vec2 v) {
@@ -487,6 +512,7 @@ void detailOutPass(uint bx, uint by) {
     if (bx >= pc.blocksX || by >= pc.blocksY) return;
     bool colourBlock = channelAt(bx, by) != 1u;
     uint blockColour = channelAt(bx, by);
+    uint codes[4] = uint[4](0u, 0u, 0u, 0u);
     for (int k = 0; k < 4; ++k) {
         int x = int(2u * bx) + (k & 1), y = int(2u * by) + (k >> 1);
         if (x >= int(pc.width) || y >= int(pc.height)) continue;
@@ -497,10 +523,11 @@ void detailOutPass(uint bx, uint by) {
         if (want == 1u) v = g0;
         else if (blockColour == want) v = own;
         else v = detailFit(x, y, g0, want);
+        codes[k] = roundDn(v);
         // With the chroma stage Detail's Bayer goes to the raw image (pass 17 reads its neighbours there).
-        if (fusedConvert) imageStore(rawImage, ivec2(x, y), uvec4(roundDn(v), 0u, 0u, 0u));
-        else imageStore(dst, ivec2(x, y), uvec4(roundDn(v), 0u, 0u, 0u));
+        if (fusedConvert) imageStore(rawImage, ivec2(x, y), uvec4(codes[k], 0u, 0u, 0u));
     }
+    if (!fusedConvert) storeGroup(int(2u * bx), int(2u * by), codes[0], codes[1], codes[2], codes[3]);
 }
 
 // Pass 17, one invocation per block (2x2 pixels): the chroma stage (QuadConvert.h pixel pass) on Detail's Bayer in
@@ -517,14 +544,13 @@ void chromaStagePass(uint bx, uint by) {
     const int x0 = int(2u * bx), y0 = int(2u * by);
     const ivec2 cc = ivec2(clamp(int(floor((float(x0) + 0.5) * 0.25 - 0.5)), 0, int(pc.width >> 2u) - 2),
                            clamp(int(floor((float(y0) + 0.5) * 0.25 - 0.5)), 0, int(pc.height >> 2u) - 2));
+    uint codes[4];
     [[unroll]] for (int k = 0; k < 4; ++k) {
         const int x = x0 + (k & 1), y = y0 + (k >> 1);
         const uint cb = channelAt(uint(x), uint(y));
         const uint code = imageLoad(rawRead, ivec2(x, y)).r;
-        if (cb == 1u) {
-            imageStore(dst, ivec2(x, y), uvec4(code, 0u, 0u, 0u));
-            continue;
-        }
+        codes[k] = code;
+        if (cb == 1u) continue;
         const float d = float(code) - pc.blackLevel;
         const vec2 f = vec2((float(x) + 0.5) * 0.25 - 0.5 - float(cc.x), (float(y) + 0.5) * 0.25 - 0.5 - float(cc.y));
         const vec4 wm = CELL_BILINEAR(wmRead, cc, f);
@@ -546,8 +572,9 @@ void chromaStagePass(uint bx, uint by) {
             result = result * (1.0 - wco) + est * wco;
             result = result * (1.0 - wc) + est * wc;
         }
-        imageStore(dst, ivec2(x, y), uvec4(uint(clamp(floor(result + pc.blackLevel + 0.5), 0.0, 65535.0)), 0u, 0u, 0u));
+        codes[k] = uint(clamp(floor(result + pc.blackLevel + 0.5), 0.0, 65535.0));
     }
+    storeGroup(x0, y0, codes[0], codes[1], codes[2], codes[3]);
 }
 
 // Passes 0 and 2 run one invocation per 2x2 pixel group (always inside one
@@ -677,11 +704,15 @@ void main() {
         return;
     }
     if (activePass == 2u || activePass == 5u || activePass == 7u) {
-        for (uint py = y0; py < y1; ++py)
-            for (uint px = x0; px < x1; ++px) {
-                float v = activePass == 7u ? highAt(px, py) : (activePass == 2u ? bayerAt(px, py) : fastAt(px, py));
-                imageStore(dst, ivec2(int(px), int(py)), uvec4(roundDn(v), 0u, 0u, 0u));
-            }
+        if (x0 >= pc.width || y0 >= pc.height) return;
+        uint codes[4] = uint[4](0u, 0u, 0u, 0u);
+        for (uint k = 0u; k < 4u; ++k) {
+            const uint px = x0 + (k & 1u), py = y0 + (k >> 1u);
+            if (px >= pc.width || py >= pc.height) continue;
+            float v = activePass == 7u ? highAt(px, py) : (activePass == 2u ? bayerAt(px, py) : fastAt(px, py));
+            codes[k] = roundDn(v);
+        }
+        storeGroup(int(x0), int(y0), codes[0], codes[1], codes[2], codes[3]);
         return;
     }
     // Pass 0: green over the group; for R/B blocks the partial sums of raw -

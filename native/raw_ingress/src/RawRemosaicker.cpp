@@ -28,6 +28,7 @@ struct PushConstants {
     std::uint32_t fieldRow0, fieldHeight;
     std::uint32_t disparity;
     float noiseSlope, noiseFloor;
+    std::uint32_t dstBuffer, dstRowFirst, dstRowEnd;
 };
 struct ConvertPushConstants {
     std::uint32_t width, height, pass, order;
@@ -35,6 +36,8 @@ struct ConvertPushConstants {
     std::uint32_t cw, ch;
     float noiseSlope, noiseFloor;
 };
+constexpr bool isBufferBinding(std::uint32_t i) { return i == 0 || i == 4 || i == 7 || i == 15; }
+constexpr std::uint32_t kMainBuffers = 4;
 // QuadConvert::kNoiseSlope, kNoiseFloor: the chroma stage's noise model when the frame brings none.
 constexpr float kConvertNoiseSlope = 0.2f, kConvertNoiseFloor = 0.25f;
 void memoryBarrier(VkCommandBuffer command, VkAccessFlags src, VkAccessFlags dst) {
@@ -118,11 +121,11 @@ std::shared_ptr<RawRemosaicker::Pipelines> RawRemosaicker::prepare(const rawr::v
     auto& pipelineLayout_ = result->layout;
     auto& pipeline_ = result->general;
     auto& detailPipeline_ = result->detail;
-    // Storage images except the three buffers (0 source, 4 diff, 7 its readonly alias); 11-14 the chroma
-    // stage's cell grids.
+    // Storage images except the four buffers (0 source, 4 diff, 7 its readonly alias, 15 the buffer destination);
+    // 11-14 the chroma stage's cell grids.
     std::array<VkDescriptorSetLayoutBinding, kMainBindings> bindings{};
     for (std::uint32_t i = 0; i < bindings.size(); ++i)
-        bindings[i] = {i, i == 0 || i == 4 || i == 7 ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+        bindings[i] = {i, isBufferBinding(i) ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                        1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr};
     VkDescriptorSetLayoutCreateInfo li{};
     li.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -241,8 +244,8 @@ RawRemosaicker::RawRemosaicker(const rawr::vk::GpuContext& context, std::shared_
     try {
         const VkDevice d = context_.device;
         std::array<VkDescriptorPoolSize, 2> sizes{
-            {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3 * kSlots},
-             {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, (kMainBindings - 3 + kConvertBindings) * kSlots}}};
+            {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kMainBuffers * kSlots},
+             {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, (kMainBindings - kMainBuffers + kConvertBindings) * kSlots}}};
         VkDescriptorPoolCreateInfo pi{};
         pi.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         pi.maxSets = 2 * kSlots;
@@ -372,7 +375,8 @@ void RawRemosaicker::ensureScratch(std::uint32_t width, std::uint32_t height, st
 }
 
 void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const Frame& f) {
-    if (slot >= kSlots || !f.source || !f.destination || f.width < 2u * f.block || f.height < 2u * f.block ||
+    const bool bufferOut = f.destinationBuffer != VK_NULL_HANDLE;
+    if (slot >= kSlots || !f.source || bufferOut == (f.destination != VK_NULL_HANDLE) || f.width < 2u * f.block || f.height < 2u * f.block ||
         f.width % 2u != 0 || (f.block != 2u && f.block != 4u) || f.order > 3u || (f.raw10 && f.width % 4u != 0) ||
         (!f.raw10 && f.rowStrideBytes % 2u != 0))
         throw std::invalid_argument("raw remosaic: invalid record arguments");
@@ -397,6 +401,8 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
     const auto width = f.hexadecaToQuad ? f.width / 2u : f.width;
     const auto height = f.hexadecaToQuad ? f.height / 2u : f.height;
     const auto block = f.hexadecaToQuad ? 2u : f.block;
+    if (bufferOut && (width % 2u || f.destinationRowFirst >= f.destinationRowEnd || f.destinationRowEnd > height))
+        throw std::invalid_argument("raw remosaic: invalid destination rows");
     ensureScratch(width, height, block, f.quality != Quality::Detail || f.phaseFit, field, f.quality == Quality::Detail,
                   disparity, convert);
     // The slot has retired before record(). Always refresh descriptors:
@@ -404,7 +410,13 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
     // values, which cannot safely serve as resource-lifetime cache keys.
     {
         VkDescriptorBufferInfo source{f.source, f.sourceOffset, f.sourceRange};
-        VkDescriptorImageInfo image{VK_NULL_HANDLE, f.destination, VK_IMAGE_LAYOUT_GENERAL};
+        // The unused destination form gets a placeholder (the shader takes the one pc.dstBuffer selects).
+        VkDescriptorImageInfo image{VK_NULL_HANDLE, bufferOut ? scratch_.raw.view : f.destination,
+                                    VK_IMAGE_LAYOUT_GENERAL};
+        VkDescriptorBufferInfo out{scratch_.diff, 0, VK_WHOLE_SIZE};
+        if (bufferOut)
+            out = {f.destinationBuffer, f.destinationOffset,
+                   VkDeviceSize(f.destinationRowEnd - f.destinationRowFirst) * width * 2u};
         VkDescriptorImageInfo raw{VK_NULL_HANDLE, scratch_.raw.view, VK_IMAGE_LAYOUT_GENERAL};
         VkDescriptorImageInfo green{VK_NULL_HANDLE, scratch_.green.view, VK_IMAGE_LAYOUT_GENERAL};
         VkDescriptorBufferInfo diff{scratch_.diff, 0, VK_WHOLE_SIZE};
@@ -440,6 +452,8 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
         writes[12].pImageInfo = &ls;
         writes[13].pImageInfo = &lf;
         writes[14].pImageInfo = &wm;
+        writes[15].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        writes[15].pBufferInfo = &out;
         vkUpdateDescriptorSets(context_.device, static_cast<std::uint32_t>(writes.size()), writes.data(), 0, nullptr);
         if (convert) {
             const VkImageView views[kConvertBindings] = {scratch_.cell.view, scratch_.ls.view, scratch_.ls.view,
@@ -480,7 +494,10 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
                      f.fieldHeight,
                      disparity ? 1u : 0u,
                      f.noiseSlope,
-                     f.noiseFloor};
+                     f.noiseFloor,
+                     bufferOut ? 1u : 0u,
+                     f.destinationRowFirst,
+                     f.destinationRowEnd};
     const auto stamp = [&](std::uint32_t index) {
         if (f.timestamps) vkCmdWriteTimestamp(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, f.timestamps, index);
     };
