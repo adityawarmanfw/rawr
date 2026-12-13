@@ -358,7 +358,33 @@ class NativeCaptureScreenController(
         overlayTriggers.pulseRawHighlight()
     }
 
+    // A lens tapped while a photo's frames are still coming in ("Hold still": a full-size burst of the 50 MP lenses,
+    // HDR+ Bracketed's post-shutter frames) waits for them. Switching at once closed the camera under the burst: the
+    // photo was lost ("Full-resolution acquisition failed") and the hold never ended, so the shutter kept spinning.
+    // At most 5 s, so a hold that never ends cannot keep the lens.
+    @Volatile private var pendingLensId: String? = null
+    private var pendingLensJob: Job? = null
+
     private fun selectLens(lensId: String) {
+        if (state.value.bracketHoldActive) {
+            pendingLensId = lensId
+            if (pendingLensJob?.isActive != true) {
+                pendingLensJob = scope.launch {
+                    val deadline = android.os.SystemClock.uptimeMillis() + LENS_SWITCH_HOLD_WAIT_MS
+                    while (state.value.bracketHoldActive && android.os.SystemClock.uptimeMillis() < deadline) delay(50)
+                    pendingLensId?.let {
+                        pendingLensId = null
+                        selectLensNow(it)
+                    }
+                }
+            }
+            return
+        }
+        pendingLensId = null
+        selectLensNow(lensId)
+    }
+
+    private fun selectLensNow(lensId: String) {
         if (state.value.capabilities.lenses
                 .none { it.id == lensId }
         ) {
@@ -524,3 +550,6 @@ class NativeCaptureScreenController(
         scope.cancel()
     }
 }
+
+/** The longest a lens tap waits for a photo's frames to come in before the camera switches anyway. */
+private const val LENS_SWITCH_HOLD_WAIT_MS = 5_000L
