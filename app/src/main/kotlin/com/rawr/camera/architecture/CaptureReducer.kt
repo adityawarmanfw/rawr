@@ -51,7 +51,7 @@ object CaptureReducer {
             state.copy(
                 monitorPanelOpen = !state.monitorPanelOpen,
                 whiteBalancePanelOpen = false,
-                aspectPanelOpen = false, flashPanelOpen = false,
+                aspectPanelOpen = false,
                 focus = state.focus.copy(selectorOpen = false)
             )
         }
@@ -60,16 +60,6 @@ object CaptureReducer {
             state.copy(
                 whiteBalancePanelOpen = !state.whiteBalancePanelOpen,
                 monitorPanelOpen = false,
-                aspectPanelOpen = false, flashPanelOpen = false,
-                focus = state.focus.copy(selectorOpen = false)
-            )
-        }
-
-        ToggleFlashPanel -> {
-            state.copy(
-                flashPanelOpen = !state.flashPanelOpen,
-                monitorPanelOpen = false,
-                whiteBalancePanelOpen = false,
                 aspectPanelOpen = false,
                 focus = state.focus.copy(selectorOpen = false)
             )
@@ -78,7 +68,6 @@ object CaptureReducer {
         ToggleAspectPanel -> {
             state.copy(
                 aspectPanelOpen = !state.aspectPanelOpen,
-                flashPanelOpen = false,
                 monitorPanelOpen = false,
                 whiteBalancePanelOpen = false,
                 focus = state.focus.copy(selectorOpen = false)
@@ -95,7 +84,7 @@ object CaptureReducer {
         }
 
         CloseTopBarPanels -> {
-            state.copy(monitorPanelOpen = false, whiteBalancePanelOpen = false, aspectPanelOpen = false, flashPanelOpen = false)
+            state.copy(monitorPanelOpen = false, whiteBalancePanelOpen = false, aspectPanelOpen = false)
         }
 
         is SetControlSurfaceStyle -> {
@@ -221,7 +210,7 @@ object CaptureReducer {
                 focus = state.focus.copy(selectorOpen = true),
                 monitorPanelOpen = false,
                 whiteBalancePanelOpen = false,
-                aspectPanelOpen = false, flashPanelOpen = false
+                aspectPanelOpen = false
             )
         }
 

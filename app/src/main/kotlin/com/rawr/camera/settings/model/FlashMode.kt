@@ -9,5 +9,15 @@ enum class FlashMode(val label: String) {
     Off("Off"),
     Auto("Auto"),
     On("On"),
-    Torch("Torch")
+    Torch("Torch");
+
+    /** What a tap on the flash button chooses next: Off, On, Auto, then Off again. A lit torch is left for Off. */
+    fun tapped(): FlashMode = when (this) {
+        Off -> On
+        On -> Auto
+        Auto, Torch -> Off
+    }
+
+    /** What a long press on the flash button chooses: the torch, or Off when it is already lit. */
+    fun longPressed(): FlashMode = if (this == Torch) Off else Torch
 }

@@ -40,7 +40,6 @@ import com.rawr.camera.architecture.SetExposureMode
 import com.rawr.camera.architecture.ToggleMonitorPanel
 import com.rawr.camera.architecture.ToggleWhiteBalancePanel
 import com.rawr.camera.architecture.ToggleAspectPanel
-import com.rawr.camera.architecture.ToggleFlashPanel
 import com.rawr.camera.model.ViewfinderQuickState
 import com.rawr.camera.model.CaptureMode
 import com.rawr.camera.model.CaptureUiState
@@ -171,11 +170,6 @@ internal fun PhysicalCaptureLayout(
         dispatch(ToggleAspectPanel)
     }
 
-    fun openFlashPanel() {
-        closeDrawers()
-        dispatch(ToggleFlashPanel)
-    }
-
     fun startEditing() {
         if (videoLocked) return
         editSlotId = null
@@ -192,7 +186,7 @@ internal fun PhysicalCaptureLayout(
         val pages = arrangement.pages(edge).filter { edge != DrawerEdge.Top || !videoLocked || it != DrawerPage.Customize }
         if (pages.isEmpty()) closeDrawers()
     }
-    BackHandler(panelVisible || lensPickerOpen || state.monitorPanelOpen || state.whiteBalancePanelOpen || state.aspectPanelOpen || state.flashPanelOpen) {
+    BackHandler(panelVisible || lensPickerOpen || state.monitorPanelOpen || state.whiteBalancePanelOpen || state.aspectPanelOpen) {
         closeDrawers()
         dispatch(CloseTopBarPanels)
     }
@@ -325,7 +319,6 @@ internal fun PhysicalCaptureLayout(
             else CaptureTopBar(
                 state, dispatch, onOpenSettings, videoLocked = videoLocked,
                 onOpenMonitoring = { openViewfinderPanel(whiteBalance = false) },
-                onOpenFlash = { openFlashPanel() },
                 onOpenAspect = { openAspectPanel() },
                 controlsEnabled = !panelVisible && !editing
             )

@@ -33,7 +33,6 @@ object CaptureTestTags {
     const val TOPBAR_SELF_TIMER = "capture_topbar_self_timer"
     const val TOPBAR_FLASH = "capture_topbar_flash"
     const val TOPBAR_ASPECT = "capture_topbar_aspect"
-    const val FLASH_PANEL = "capture_flash_panel"
     const val SELF_TIMER_COUNTDOWN = "capture_self_timer_countdown"
     const val BRACKET_HOLD_NOTICE = "bracket_hold_notice"
     const val LENS_UNAVAILABLE_NOTICE = "capture_lens_unavailable_notice"

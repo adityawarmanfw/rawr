@@ -182,7 +182,6 @@ data class CaptureUiState(
     /** The aspect ratio palette (video or photo, by capture mode). */
     val aspectPanelOpen: Boolean = false,
     /** The flash palette (photo: Off / Auto / On / Torch; video: the torch). */
-    val flashPanelOpen: Boolean = false,
     /** WB sampler armed: the next viewfinder tap neutralises that area (Manual WB). */
     val whiteBalancePickArmed: Boolean = false,
     /** Auto overlays armed by the user; each renders only while its interaction trigger fires. */

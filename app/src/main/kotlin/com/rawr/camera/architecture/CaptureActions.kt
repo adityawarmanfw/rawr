@@ -41,7 +41,6 @@ data object ToggleWhiteBalancePanel : PresentationCaptureAction
 
 data object ToggleAspectPanel : PresentationCaptureAction
 
-data object ToggleFlashPanel : PresentationCaptureAction
 
 /** Arms (or disarms) the WB sampler and closes the WB panel so the viewfinder takes the tap. */
 data object ToggleWhiteBalancePick : PresentationCaptureAction

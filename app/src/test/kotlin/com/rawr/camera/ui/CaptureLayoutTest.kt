@@ -427,6 +427,34 @@ class CaptureLayoutTest {
     }
 
     /** Hold until the cell arms, then drag sideways and let go. */
+    @Test fun theFlashButtonCyclesOnTapAndLightsTheTorchOnLongPress() {
+        showCapture()
+        val flash = compose.onNodeWithTag(CaptureTestTags.TOPBAR_FLASH)
+        assertEquals(com.rawr.camera.settings.model.FlashMode.Off, controller.state.value.flashMode)
+        flash.performClick()
+        assertEquals(com.rawr.camera.settings.model.FlashMode.On, controller.state.value.flashMode)
+        flash.performClick()
+        assertEquals(com.rawr.camera.settings.model.FlashMode.Auto, controller.state.value.flashMode)
+        flash.performClick()
+        assertEquals(com.rawr.camera.settings.model.FlashMode.Off, controller.state.value.flashMode)
+        flash.performTouchInput { longClick() }
+        assertEquals(com.rawr.camera.settings.model.FlashMode.Torch, controller.state.value.flashMode)
+        flash.performTouchInput { longClick() }
+        assertEquals(com.rawr.camera.settings.model.FlashMode.Off, controller.state.value.flashMode)
+        // No palette opens: the button changes the mode itself.
+        compose.onNodeWithTag("capture_flash_panel").assertDoesNotExist()
+    }
+
+    @Test fun theVideoFlashButtonSwitchesTheTorchOnTapOrLongPress() {
+        showCapture()
+        compose.onNodeWithTag(CaptureTestTags.captureMode("Video")).performClick()
+        val flash = compose.onNodeWithTag(CaptureTestTags.TOPBAR_FLASH)
+        flash.performClick()
+        assertEquals(true, controller.state.value.videoTorch)
+        flash.performTouchInput { longClick() }
+        assertEquals(false, controller.state.value.videoTorch)
+    }
+
     private fun androidx.compose.ui.test.TouchInjectionScope.holdAndDrag(dx: Float) {
         down(center)
         advanceEventTime(250)
