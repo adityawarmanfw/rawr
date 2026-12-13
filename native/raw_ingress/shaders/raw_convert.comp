@@ -96,56 +96,58 @@ void blurPass() {
     }
 }
 
-shared float sMem[1208];  // pass 2's regions
 // ---- pass 2
-const int YT = 22;  // luminance tile, origin tile - 3
-const int ST = 20;  // structure region, origin tile - 2
-const int FT = 18;  // structure 3 x 3 maximum, origin tile - 1
-const int OFF_Y = 0, OFF_STR = YT * YT, OFF_STR3 = OFF_STR + ST * ST;
-ivec2 sG0;  // workgroup origin (per invocation copy)
-
-float yAt(ivec2 p) {
-    p = clamp(p, ivec2(0), cellMax());
-    return sMem[OFF_Y + (p.y - (sG0.y - 3)) * YT + (p.x - (sG0.x - 3))];
+// No shared memory (slow on Adreno, as for pass 1): each invocation loads the cell luminance of its 7 x 7
+// neighbourhood (cached), evaluates the structure test on the 5 x 5 cells its 3 x 3 maximum then 3 x 3 mean reach,
+// and reads the 3 x 3 ratio disagreements and clipped flags. Same expressions and border clamping as the CPU.
+float structureAt(const float yw[49], int i, int j, ivec2 q) {  // q = the cell at yw (i + 1, j + 1)
+    const float c = yw[(j + 1) * 7 + i + 1];
+    const float l = yw[(j + 1) * 7 + i], r = yw[(j + 1) * 7 + i + 2], u = yw[j * 7 + i + 1], d = yw[(j + 2) * 7 + i + 1];
+    const float gx = q.x == 0 ? r - c : q.x == int(pc.cw) - 1 ? c - l : 0.5 * (r - l);
+    const float gy = q.y == 0 ? d - c : q.y == int(pc.ch) - 1 ? c - u : 0.5 * (d - u);
+    const float gm = length(vec2(gx, gy)) * 2.0;
+    const float sg = sqrt(kNoiseSlope * max(c, 0.0) + kNoiseFloor) * 0.25;
+    return gm / max(sg, 0.15) > kStructureThreshold ? 1.0 : 0.0;
 }
-vec2 gradAt(ivec2 p) {
-    p = clamp(p, ivec2(0), cellMax());
-    const float c = yAt(p);
-    const float gx = p.x == 0 ? yAt(p + ivec2(1, 0)) - c : p.x == int(pc.cw) - 1 ? c - yAt(p - ivec2(1, 0)) : 0.5 * (yAt(p + ivec2(1, 0)) - yAt(p - ivec2(1, 0)));
-    const float gy = p.y == 0 ? yAt(p + ivec2(0, 1)) - c : p.y == int(pc.ch) - 1 ? c - yAt(p - ivec2(0, 1)) : 0.5 * (yAt(p + ivec2(0, 1)) - yAt(p - ivec2(0, 1)));
-    return vec2(gx, gy);
-}
-void weightPass(ivec2 g0, int lidx, ivec2 lid) {
-    sG0 = g0;
+void weightPass() {
     const ivec2 cmax = cellMax();
-    for (int i = lidx; i < YT * YT; i += 256) {
-        const ivec2 p = clamp(g0 - 3 + ivec2(i % YT, i / YT), ivec2(0), cmax);
-        const vec4 c = imageLoad(cellR, p);
-        sMem[OFF_Y + i] = (c.r + 2.0 * c.g + c.b) * 0.25;
+    const ivec2 c = ivec2(gl_GlobalInvocationID.xy);
+    if (c.x > cmax.x || c.y > cmax.y) return;
+    float yw[49];
+    [[unroll]] for (int j = 0; j < 7; ++j)
+        [[unroll]] for (int i = 0; i < 7; ++i) {
+            const vec4 v = imageLoad(cellR, clamp(c + ivec2(i - 3, j - 3), ivec2(0), cmax));
+            yw[j * 7 + i] = (v.r + 2.0 * v.g + v.b) * 0.25;
+        }
+    // Structure of the cells c - 2 .. c + 2 (cells outside the grid are never read below).
+    float st[25];
+    [[unroll]] for (int j = 0; j < 5; ++j)
+        [[unroll]] for (int i = 0; i < 5; ++i) st[j * 5 + i] = structureAt(yw, i, j, c + ivec2(i - 2, j - 2));
+    float sum = 0.0;
+    if (all(greaterThanEqual(c, ivec2(2))) && all(lessThanEqual(c, cmax - 2))) {
+        [[unroll]] for (int j = 0; j < 3; ++j)
+            [[unroll]] for (int i = 0; i < 3; ++i) {
+                float m = st[j * 5 + i];
+                [[unroll]] for (int dy = 0; dy < 3; ++dy)
+                    [[unroll]] for (int dx = 0; dx < 3; ++dx) m = max(m, st[(j + dy) * 5 + i + dx]);
+                sum += m;
+            }
+    } else {  // near the grid border: the CPU's clamped 3 x 3 maximum of the clamped 3 x 3 neighbours
+        for (int j = -1; j <= 1; ++j)
+            for (int i = -1; i <= 1; ++i) {
+                const ivec2 p = clamp(c + ivec2(i, j), ivec2(0), cmax);
+                float m = -1e30;
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        const ivec2 q = clamp(p + ivec2(dx, dy), ivec2(0), cmax) - c + 2;
+                        m = max(m, st[q.y * 5 + q.x]);
+                    }
+                sum += m;
+            }
     }
-    barrier();
-    // Structure of the cells -2 .. +17: gradient clearly above the cell-mean noise.
-    for (int i = lidx; i < ST * ST; i += 256) {
-        const ivec2 q = clamp(g0 - 2 + ivec2(i % ST, i / ST), ivec2(0), cmax);
-        const float gm = length(gradAt(q)) * 2.0;
-        const float sg = sqrt(kNoiseSlope * max(yAt(q), 0.0) + kNoiseFloor) * 0.25;
-        sMem[OFF_STR + i] = gm / max(sg, 0.15) > kStructureThreshold ? 1.0 : 0.0;
-    }
-    barrier();
-    for (int i = lidx; i < FT * FT; i += 256) {
-        const int x = i % FT, y = i / FT;  // cell g0 - 1 + (x, y); its structure neighbours are region cells (x .. x+2, y .. y+2)
-        float m = -1e30;
-        for (int dy = 0; dy < 3; ++dy)
-            for (int dx = 0; dx < 3; ++dx) m = max(m, sMem[OFF_STR + (y + dy) * ST + x + dx]);
-        sMem[OFF_STR3 + i] = m;
-    }
-    barrier();
-    const ivec2 c = g0 + lid;
-    if (c.x >= int(pc.cw) || c.y >= int(pc.ch)) return;
-    float sum = 0.0, dis3 = -1e30, disCell3 = -1e30, clip3 = 0.0;
+    float dis3 = -1e30, disCell3 = -1e30, clip3 = 0.0;
     for (int dy = 0; dy < 3; ++dy)
         for (int dx = 0; dx < 3; ++dx) {
-            sum += sMem[OFF_STR3 + (lid.y + dy) * FT + lid.x + dx];
             const ivec2 q = clamp(c + ivec2(dx - 1, dy - 1), ivec2(0), cmax);
             dis3 = max(dis3, imageLoad(lsR, q).a);
             disCell3 = max(disCell3, imageLoad(lfRW, q).a);
@@ -158,9 +160,6 @@ void weightPass(ivec2 g0, int lidx, ivec2 lid) {
 }
 
 void main() {
-    const int lidx = int(gl_LocalInvocationIndex);
-    const ivec2 lid = ivec2(gl_LocalInvocationID.xy);
-    const ivec2 g0 = ivec2(gl_WorkGroupID.xy) * 16;
     if (pc.pass == 1u) blurPass();
-    else weightPass(g0, lidx, lid);
+    else weightPass();
 }

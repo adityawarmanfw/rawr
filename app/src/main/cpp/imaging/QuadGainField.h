@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <thread>
@@ -281,6 +282,70 @@ inline void fitQuadNoise(std::vector<std::vector<std::vector<float>>>& perThread
 }
 }  // namespace detail
 
+namespace detail {
+// f(i) for every i in [0, count) on up to `threads` workers, each taking the next index: phones mix fast and slow
+// cores, and a fixed share per thread waits for the slowest.
+template <class F>
+inline void quadGainParallelFor(uint32_t count, uint32_t threads, F&& f) {
+    threads = std::min(std::clamp(threads, 1u, 16u), std::max(count, 1u));
+    std::atomic<uint32_t> next{0};
+    const auto work = [&] {
+        for (uint32_t i = next.fetch_add(1); i < count; i = next.fetch_add(1)) f(i);
+    };
+    std::vector<std::thread> pool;
+    for (uint32_t t = 1; t < threads; ++t) pool.emplace_back(work);
+    work();
+    for (auto& p : pool) p.join();
+}
+// The pixel noise model alone (fitQuadGainFieldFlat's flat-block scan and fitQuadNoise), for frames the local fit
+// handles: the same samples as the flat fit with the same `threads` (each of `threads` row groups keeps its first
+// kNoiseCap samples per level bin in row order), so the same noise model, but rows run dynamically.
+inline void fitQuadNoiseOnly(const uint16_t* raw, uint32_t width, uint32_t height, float black, float white,
+                             uint32_t threads, QuadGainField& field) {
+    constexpr uint32_t kRowStride = 7, kNoiseBins = 48, kNoiseCap = 1024;
+    const uint32_t bw = width / 2, bh = height / 2;
+    if (bw < 16 || bh < 16 || !(white > black)) return;
+    const float range = white - black, mMin = std::max(8.0f, 0.02f * range), mMax = 0.9f * range;
+    threads = std::clamp(threads, 1u, 16u);
+    std::vector<uint8_t> noiseBin(size_t(std::ceil(mMax)) + 2);
+    for (size_t i = 0; i < noiseBin.size(); ++i)
+        noiseBin[i] = uint8_t(std::min<double>(kNoiseBins - 1, std::max(0.0, std::log(std::max(double(i), double(mMin)) / mMin) /
+                                                                              std::log(mMax / mMin) * kNoiseBins)));
+    const auto mean = [&](uint32_t bx, uint32_t by) {
+        const uint16_t* p = raw + size_t(2 * by) * width + 2 * bx;
+        return 0.25f * ((float(p[0]) + float(p[1])) + (float(p[width]) + float(p[width + 1]))) - black;
+    };
+    const uint32_t rows = bh > 4 ? (bh - 4 + kRowStride - 1) / kRowStride : 0;  // by = 2 + 7 row, by + 2 < bh
+    struct Sample {
+        uint8_t bin;
+        float v;
+    };
+    std::vector<std::vector<Sample>> perRow(rows);
+    quadGainParallelFor(rows, threads, [&](uint32_t row) {
+        const uint32_t by = 2 + kRowStride * row;
+        std::vector<Sample>& out = perRow[row];
+        for (uint32_t bx = 2; bx + 2 < bw; ++bx) {
+            const float m = mean(bx, by);
+            if (m < mMin || m > mMax) continue;
+            const float nb = 0.25f * ((mean(bx - 2, by) + mean(bx + 2, by)) + (mean(bx, by - 2) + mean(bx, by + 2)));
+            if (std::fabs(m - nb) >= 0.03f * m + 1.0f) continue;
+            const uint16_t* p = raw + size_t(2 * by) * width + 2 * bx;
+            const uint16_t* q = p + 4;
+            const float diagonal = (float(p[0]) + float(p[width + 1])) - (float(p[1]) + float(p[width])) -
+                                   ((float(q[0]) + float(q[width + 1])) - (float(q[1]) + float(q[width])));
+            out.push_back({noiseBin[size_t(m)], 0.125f * diagonal * diagonal});
+        }
+    });
+    std::vector<std::vector<std::vector<float>>> samples(threads, std::vector<std::vector<float>>(kNoiseBins));
+    for (uint32_t row = 0; row < rows; ++row)
+        for (const Sample& s : perRow[row]) {
+            std::vector<float>& bin = samples[row % threads][s.bin];
+            if (bin.size() < kNoiseCap) bin.push_back(s.v);
+        }
+    fitQuadNoise(samples, mMin, mMax, field);
+}
+}  // namespace detail
+
 inline QuadGainField fitQuadGainFieldFlat(const uint16_t* raw, uint32_t width, uint32_t height, float black, float white,
                                           uint32_t threads = 1) {
     QuadGainField field;
@@ -487,9 +552,8 @@ inline bool fitLocalQuadField(const uint16_t* raw, uint32_t width, uint32_t heig
         double n = 0.0, s[4] = {0, 0, 0, 0}, q[4] = {0, 0, 0, 0};
     };
     std::vector<Cell> cells(size_t(ty) * tx * 4);
-    threads = std::clamp(threads, 1u, 16u);
-    const auto work = [&](uint32_t t) {
-        for (uint32_t iy = t; iy < ty; iy += threads) {
+    detail::quadGainParallelFor(ty, threads, [&](uint32_t iy) {
+        {
             std::vector<Cell> row(size_t(tx) * 4);
             const auto blockMean = [&](uint32_t bx, uint32_t by) {
                 const uint16_t* p = raw + size_t(2 * by) * width + 2 * bx;
@@ -499,7 +563,9 @@ inline bool fitLocalQuadField(const uint16_t* raw, uint32_t width, uint32_t heig
                 if (by % kStride != 0) continue;
                 const uint16_t* r0 = raw + size_t(2 * by) * width;
                 const uint16_t* r1 = r0 + width;
-                for (uint32_t bx = 2; bx + 2 < bw; ++bx) {
+                for (uint32_t ix = 0; ix < tx; ++ix) {
+                  Cell* tile = &row[size_t(ix) * 4 + (by & 1u) * 2u];
+                  for (uint32_t bx = std::max(ix * tb, 2u), bxEnd = std::min((ix + 1) * tb, bw - 2); bx < bxEnd; ++bx) {
                     float v[4] = {float(r0[2 * bx]) - black, float(r0[2 * bx + 1]) - black,
                                   float(r1[2 * bx]) - black, float(r1[2 * bx + 1]) - black};
                     const float m = 0.25f * ((v[0] + v[1]) + (v[2] + v[3]));
@@ -514,25 +580,20 @@ inline bool fitLocalQuadField(const uint16_t* raw, uint32_t width, uint32_t heig
                     v[2] += 0.5f * (gx - gy);
                     v[3] -= 0.5f * (gx + gy);
                     const float inv = 1.0f / m;
-                    Cell& c = row[size_t(bx / tb) * 4 + ((by & 1u) * 2u + (bx & 1u))];
+                    Cell& c = tile[bx & 1u];
                     c.n += 1.0;
                     for (int k = 0; k < 4; ++k) {
                         const float r = std::clamp(v[k] * inv, 0.5f, 1.5f);
                         c.s[k] += r;
                         c.q[k] += double(r) * r;
                     }
+                  }
                 }
             }
             for (uint32_t ix = 0; ix < tx; ++ix)
                 for (uint32_t ph = 0; ph < 4; ++ph) cells[(size_t(iy) * tx + ix) * 4 + ph] = row[size_t(ix) * 4 + ph];
         }
-    };
-    {
-        std::vector<std::thread> pool;
-        for (uint32_t t = 1; t < threads; ++t) pool.emplace_back(work, t);
-        work(0);
-        for (auto& p : pool) p.join();
-    }
+    });
     // Tile values [ty][tx][phase][k]; NaN where a tile holds too few blocks.
     const size_t planeSize = size_t(ty) * tx;
     std::vector<float> g(planeSize * 16, std::nanf("")), se(planeSize * 16, std::nanf(""));
@@ -646,11 +707,10 @@ inline bool fitLocalQuadField(const uint16_t* raw, uint32_t width, uint32_t heig
 // polynomial + grid fit as the fallback on frames too small for tiles. Both fill the pixel noise model.
 inline QuadGainField fitQuadGainField(const uint16_t* raw, uint32_t width, uint32_t height, float black, float white,
                                       uint32_t threads = 1) {
-    QuadGainField flat = fitQuadGainFieldFlat(raw, width, height, black, white, threads);
-    QuadGainField local = flat;
-    local.grid.fill(0.0f);
-    if (!detail::fitLocalQuadField(raw, width, height, black, white, threads, local)) return flat;
-    return local;
+    QuadGainField local;
+    detail::fitQuadNoiseOnly(raw, width, height, black, white, threads, local);
+    if (detail::fitLocalQuadField(raw, width, height, black, white, threads, local)) return local;
+    return fitQuadGainFieldFlat(raw, width, height, black, white, threads);
 }
 
 // Divides the field out of a quad frame in place (CPU path; the GPU applies it while loading the raw).
