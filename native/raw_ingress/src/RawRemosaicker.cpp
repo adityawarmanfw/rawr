@@ -288,7 +288,6 @@ void RawRemosaicker::releaseScratch() noexcept {
     rawr::vk::destroyOwnedImage(d, scratch_.raw);
     rawr::vk::destroyOwnedImage(d, scratch_.green);
     rawr::vk::destroyOwnedImage(d, scratch_.moments);
-    rawr::vk::destroyOwnedImage(d, scratch_.pd);
     rawr::vk::destroyOwnedImage(d, scratch_.cell);
     rawr::vk::destroyOwnedImage(d, scratch_.ls);
     rawr::vk::destroyOwnedImage(d, scratch_.lf);
@@ -299,9 +298,10 @@ void RawRemosaicker::releaseScratch() noexcept {
 }
 
 void RawRemosaicker::ensureScratch(std::uint32_t width, std::uint32_t height, std::uint32_t block, bool needsDiff,
-                                   bool needsMoments, bool needsPd, bool needsConvert) {
+                                   bool needsField, bool needsMoments, bool needsPd, bool needsConvert) {
     if (scratch_.raw.image && scratch_.width == width && scratch_.height == height && scratch_.block == block &&
-        scratch_.needsDiff == needsDiff && scratch_.needsMoments == needsMoments && scratch_.needsPd == needsPd &&
+        scratch_.needsDiff == needsDiff && scratch_.needsField == needsField && scratch_.needsMoments == needsMoments &&
+        scratch_.needsPd == needsPd &&
         scratch_.needsConvert == needsConvert)
         return;
     releaseScratch();
@@ -336,25 +336,26 @@ void RawRemosaicker::ensureScratch(std::uint32_t width, std::uint32_t height, st
         const std::uint32_t bw = (width + block - 1) / block, bh = (height + block - 1) / block;
         scratch_.raw = rawr::vk::createOwnedImage(context_.physicalDevice, d, width, height, VK_FORMAT_R16_UINT,
                                                   VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        // Green also serves as the disparity input (the loaded raw, binding 10): the disparity passes are done with
+        // it before any remosaic pass writes green.
         scratch_.green = rawr::vk::createOwnedImage(context_.physicalDevice, d, width, height, VK_FORMAT_R16_UINT,
-                                                    VK_IMAGE_USAGE_STORAGE_BIT);
+                                                    VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         // Detail block moments: one texel per red/blue block (bx >> 1, by); a 1x1 placeholder otherwise. The
         // disparity correction keeps its regression terms here first (one texel per 4 x 4-block cell).
         const std::uint32_t momentsWidth = std::max(needsMoments ? (bw + 1) / 2 : 1u, needsPd ? (bw + 3) / 4 : 1u);
         const std::uint32_t momentsHeight = std::max(needsMoments ? bh : 1u, needsPd ? (bh + 3) / 4 : 1u);
         scratch_.moments = rawr::vk::createOwnedImage(context_.physicalDevice, d, momentsWidth, momentsHeight,
                                                       VK_FORMAT_R32G32B32A32_SFLOAT, VK_IMAGE_USAGE_STORAGE_BIT);
-        // Disparity input (the loaded raw); a 1x1 placeholder otherwise.
-        scratch_.pd = rawr::vk::createOwnedImage(context_.physicalDevice, d, needsPd ? width : 1, needsPd ? height : 1,
-                                                 VK_FORMAT_R16_UINT,
-                                                 VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         // Chroma stage cell grids (1x1 placeholders otherwise: the remosaic set always binds them).
         const std::uint32_t cells = needsConvert ? width / 4 : 1u, cellRows = needsConvert ? height / 4 : 1u;
         for (auto* grid : {&scratch_.cell, &scratch_.ls, &scratch_.lf, &scratch_.wm})
             *grid = rawr::vk::createOwnedImage(context_.physicalDevice, d, cells, cellRows, VK_FORMAT_R16G16B16A16_SFLOAT,
                                                VK_IMAGE_USAGE_STORAGE_BIT);
-        // Detail needs no block statistics; retain a valid minimal descriptor when phase fitting is off.
-        make(needsDiff ? std::max<VkDeviceSize>(VkDeviceSize(bw) * bh * 8u, kGainFieldFloats * 4u) : VkDeviceSize(4),
+        // Block statistics (Standard/Fast, phase fit); Detail with the gain field holds only its coefficients;
+        // a valid minimal descriptor otherwise.
+        make(needsDiff    ? std::max<VkDeviceSize>(VkDeviceSize(bw) * bh * 8u, kGainFieldFloats * 4u)
+             : needsField ? VkDeviceSize(kGainFieldFloats * 4u)
+                          : VkDeviceSize(4),
              scratch_.diff, scratch_.diffMemory);
     } catch (...) {
         releaseScratch();
@@ -364,6 +365,7 @@ void RawRemosaicker::ensureScratch(std::uint32_t width, std::uint32_t height, st
     scratch_.height = height;
     scratch_.block = block;
     scratch_.needsDiff = needsDiff;
+    scratch_.needsField = needsField;
     scratch_.needsMoments = needsMoments;
     scratch_.needsPd = needsPd;
     scratch_.needsConvert = needsConvert;
@@ -395,7 +397,7 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
     const auto width = f.hexadecaToQuad ? f.width / 2u : f.width;
     const auto height = f.hexadecaToQuad ? f.height / 2u : f.height;
     const auto block = f.hexadecaToQuad ? 2u : f.block;
-    ensureScratch(width, height, block, f.quality != Quality::Detail || f.phaseFit || field, f.quality == Quality::Detail,
+    ensureScratch(width, height, block, f.quality != Quality::Detail || f.phaseFit, field, f.quality == Quality::Detail,
                   disparity, convert);
     // The slot has retired before record(). Always refresh descriptors:
     // callers may destroy/recreate buffers and views with recycled handle
@@ -407,7 +409,7 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
         VkDescriptorImageInfo green{VK_NULL_HANDLE, scratch_.green.view, VK_IMAGE_LAYOUT_GENERAL};
         VkDescriptorBufferInfo diff{scratch_.diff, 0, VK_WHOLE_SIZE};
         VkDescriptorImageInfo moments{VK_NULL_HANDLE, scratch_.moments.view, VK_IMAGE_LAYOUT_GENERAL};
-        VkDescriptorImageInfo pd{VK_NULL_HANDLE, scratch_.pd.view, VK_IMAGE_LAYOUT_GENERAL};
+        VkDescriptorImageInfo pd{VK_NULL_HANDLE, scratch_.green.view, VK_IMAGE_LAYOUT_GENERAL};  // see ensureScratch
         VkDescriptorImageInfo cell{VK_NULL_HANDLE, scratch_.cell.view, VK_IMAGE_LAYOUT_GENERAL};
         VkDescriptorImageInfo ls{VK_NULL_HANDLE, scratch_.ls.view, VK_IMAGE_LAYOUT_GENERAL};
         VkDescriptorImageInfo lf{VK_NULL_HANDLE, scratch_.lf.view, VK_IMAGE_LAYOUT_GENERAL};
@@ -499,8 +501,7 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
     toWrite[0].image = scratch_.raw.image;
     toWrite[1].image = scratch_.green.image;
     toWrite[2].image = scratch_.moments.image;
-    toWrite[3].image = scratch_.pd.image;
-    std::uint32_t transitions = 4;
+    std::uint32_t transitions = 3;
     if (convert)
         for (auto* image : {&scratch_.cell, &scratch_.ls, &scratch_.lf, &scratch_.wm})
             toWrite[transitions++].image = image->image;
@@ -574,7 +575,7 @@ void RawRemosaicker::record(VkCommandBuffer command, std::uint32_t slot, const F
         region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         region.imageExtent = {f.width, f.height, 1};
         // With the disparity correction the load goes to its input image.
-        vkCmdCopyBufferToImage(command, f.source, disparity ? scratch_.pd.image : scratch_.raw.image,
+        vkCmdCopyBufferToImage(command, f.source, disparity ? scratch_.green.image : scratch_.raw.image,
                                VK_IMAGE_LAYOUT_GENERAL, 1, &region);
         VkMemoryBarrier b{};
         b.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;

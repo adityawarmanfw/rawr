@@ -38,10 +38,11 @@ BlockRemosaicGpu::BlockRemosaicGpu(const vulkan::VulkanContext& vk, uint32_t w, 
                                VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
                                    VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                                buffer_[s], memory_[s], mapped_[s]);
-            output_[s] = rawr::vk::createOwnedImage(vk_.physicalDevice(), vk_.device(), w, windowHeight_,
-                                                    VK_FORMAT_R16_UINT,
-                                                    VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
         }
+        // One output image for both slots: the remosaicker's shared scratch already runs the windows one after
+        // another on the queue, and each window waits for the previous one's copy out before it writes the image.
+        output_ = rawr::vk::createOwnedImage(vk_.physicalDevice(), vk_.device(), w, windowHeight_, VK_FORMAT_R16_UINT,
+                                             VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
         VkCommandPoolCreateInfo pi{};
         pi.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
         pi.queueFamilyIndex = vk_.queueFamily();
@@ -242,15 +243,16 @@ void BlockRemosaicGpu::submitWindow(uint32_t slot, uint32_t block, uint32_t orde
     b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
     b.dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
     b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    b.image = output_[slot].image;
+    b.image = output_.image;
     b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0,
+    // After the previous window's copy out of the shared output image (earlier in submission order).
+    vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0,
                          nullptr, 0, nullptr, 1, &b);
     rawr::raw_ingress::RawRemosaicker::Frame f;
     f.source = io.source;
     f.sourceOffset = io.sourceOffset;
     f.sourceRange = io.sourceRange;
-    f.destination = output_[slot].view;
+    f.destination = output_.view;
     f.width = width_;
     f.height = windowRows_;
     f.rowStrideBytes = io.rowStrideBytes;
@@ -285,7 +287,7 @@ void BlockRemosaicGpu::submitWindow(uint32_t slot, uint32_t block, uint32_t orde
     region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     region.imageOffset = {0, static_cast<int32_t>(io.copyFirstRow), 0};
     region.imageExtent = {width_, io.copyRows, 1};
-    vkCmdCopyImageToBuffer(command, output_[slot].image, VK_IMAGE_LAYOUT_GENERAL, io.copyTo, 1, &region);
+    vkCmdCopyImageToBuffer(command, output_.image, VK_IMAGE_LAYOUT_GENERAL, io.copyTo, 1, &region);
     VkMemoryBarrier host{};
     host.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
     host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -320,9 +322,9 @@ void BlockRemosaicGpu::waitAll() noexcept {
 void BlockRemosaicGpu::destroy() noexcept {
     waitAll();
     remosaic_.reset();
+    rawr::vk::destroyOwnedImage(vk_.device(), output_);
     for (uint32_t s = 0; s < kSlots; ++s) {
         if (fence_[s]) vkDestroyFence(vk_.device(), fence_[s], nullptr);
-        rawr::vk::destroyOwnedImage(vk_.device(), output_[s]);
         if (mapped_[s]) vkUnmapMemory(vk_.device(), memory_[s]);
         if (buffer_[s]) vkDestroyBuffer(vk_.device(), buffer_[s], nullptr);
         if (memory_[s]) vkFreeMemory(vk_.device(), memory_[s], nullptr);

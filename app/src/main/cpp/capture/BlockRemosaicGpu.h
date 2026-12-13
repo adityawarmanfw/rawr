@@ -23,7 +23,7 @@ namespace rawrcam::capture {
 // the host copies the next one in and the previous one out. Owns two
 // strip-sized source/result buffers in host-cached memory (the shader only
 // reads them for the initial copy, so the Bayer result is read back into
-// them), two output images, and the remosaicker scratch; a run is synchronous.
+// them), one output image, and the remosaicker scratch; a run is synchronous.
 // A run that throws before writing anything leaves the buffer untouched
 // (callers fall back to the CPU path); one that fails after a strip has been
 // written back throws PartialFailure, which must not fall back.
@@ -91,7 +91,7 @@ class BlockRemosaicGpu final {
     VkBuffer buffer_[kSlots]{};
     VkDeviceMemory memory_[kSlots]{};
     void* mapped_[kSlots]{};
-    rawr::vk::OwnedImage output_[kSlots];
+    rawr::vk::OwnedImage output_;  // shared by both slots (see the constructor)
     bool pending_[kSlots]{};
     VkCommandPool pool_{};
     VkCommandBuffer command_[kSlots]{};

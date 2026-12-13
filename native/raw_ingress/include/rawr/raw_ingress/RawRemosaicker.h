@@ -108,12 +108,12 @@ class RawRemosaicker final {
     explicit RawRemosaicker(const rawr::vk::GpuContext& context, std::shared_ptr<Pipelines> pipelines);
     void destroy() noexcept;
     void ensureScratch(std::uint32_t width, std::uint32_t height, std::uint32_t block, bool needsDiff,
-                       bool needsMoments, bool needsPd, bool needsConvert);
+                       bool needsField, bool needsMoments, bool needsPd, bool needsConvert);
     void releaseScratch() noexcept;
 
     struct Scratch {
-        bool needsDiff = false, needsMoments = false, needsPd = false, needsConvert = false;
-        rawr::vk::OwnedImage raw, green, moments, pd;
+        bool needsDiff = false, needsField = false, needsMoments = false, needsPd = false, needsConvert = false;
+        rawr::vk::OwnedImage raw, green, moments;  // green doubles as the disparity input
         // Convert cell grids (4 x 4 px): statistics, coarse (+ ratio disagreement), fine, weights.
         rawr::vk::OwnedImage cell, ls, lf, wm;
         VkBuffer diff = VK_NULL_HANDLE;
