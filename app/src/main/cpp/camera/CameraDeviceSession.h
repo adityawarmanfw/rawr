@@ -174,7 +174,7 @@ class CameraDeviceSession final {
     bool captureConfigured_ = false;
     std::vector<CameraKeySetting> stillKeys_;
     // the still asks for its own sensor mode and hands over a quad (2x2) frame that Rawr remosaics
-    // (1x 50MP Q, Tele 50MP Q). The camera's AWB measures that frame as if it were Bayer and lands yellow, so in Auto
+    // (1x 50MP Q, Tele 50MP Q, and the 50>25 Q lenses, whose frame is remosaiced before the reduction). The camera's AWB measures that frame as if it were Bayer and lands yellow, so in Auto
     // WB the still takes the viewfinder's AWB gains and transform (the viewfinder streams plain Bayer).
     bool stillHoldsViewfinderWb_ = false;
     std::string stillKeysCameraId_;
