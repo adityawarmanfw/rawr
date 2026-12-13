@@ -16,7 +16,7 @@ namespace rawrcam::imaging {
 //
 // The stage leaves every green site exactly as Detail made it (all luminance detail stays Detail's) and replaces the
 // red and blue sites by est = G_hat * Lf_c / Lf_G: Detail's local green (Hamilton-Adams: a directional average plus
-// the colour Laplacian of the raw samples in own-colour blocks, the edge-sensing direction picked) times the smooth colour ratio of the fine
+// the site's own colour Laplacian, the edge-sensing direction picked) times the smooth colour ratio of the fine
 // colour plane (Gaussian, sigma 1.25 cells = 5 px, of the block means). Gated per cell:
 //  * colour: where the fine and coarse (sigma 2 cells) ratio maps agree (|rf / rs - 1| < delta) and the cell's own
 //    ratio sits within 3 sigma of noise of the coarse ratio, so colour that changes within a cell (thin coloured
@@ -31,8 +31,8 @@ namespace rawrcam::imaging {
 //
 // A cell is 4 x 4 pixels (2 x 2 blocks: one R, two G, one B), so every smoothing runs on a grid 16x smaller
 // than the pixels. Windows start on a multiple of 4 rows (strips: 8) and have width, height multiple of 4.
-// Mirrors native/raw_ingress/shaders/raw_convert.comp (cell grids) and raw_remosaic.comp passes 8 and 17 (cell
-// statistics with Detail's green pass; the pixel pass in place on Detail's Bayer out).
+// Mirrors native/raw_ingress/shaders/raw_convert.comp (cell grids) and raw_remosaic.comp passes 8, 9 and 17 (cell
+// statistics, Detail, the pixel pass).
 struct QuadConvert {
     static constexpr float kSigmaCoarse = 2.0f, kSigmaFine = 1.25f;
     static constexpr int kRadCoarse = 6, kRadFine = 4;  // int(3 sigma + 0.5)
@@ -257,21 +257,9 @@ inline void quadConvert(const uint16_t* quad, const uint16_t* detailIn, uint16_t
         const float bot = p[size_t(y0 + 1) * cw + x0] * (1.0f - fx) + p[size_t(y0 + 1) * cw + x0 + 1] * fx;
         return top * (1.0f - fy) + bot * fy;
     };
-    const auto rf = [](int v, int n) { return v < 0 ? -v : v >= n ? 2 * n - 2 - v : v; };
     const auto det = [&](int x, int y) {  // Detail output, black removed, reflected at the window border
+        const auto rf = [](int v, int n) { return v < 0 ? -v : v >= n ? 2 * n - 2 - v : v; };
         return float(detailIn[size_t(rf(y, int(height))) * width + size_t(rf(x, int(width)))]) - black;
-    };
-    // Colour sample of colour c at a site of that colour (reflected), for the Hamilton-Adams term: the raw sample where
-    // the site lies in a block of its own colour, else the pixel's smooth colour level `level`. Detail's colour-line
-    // value there would need its fit at every neighbour (the GPU's pixel pass then could not run in place on Detail's
-    // output) and, in noise, carries more of the green's noise; the smooth level measured cleaner at night and
-    // kept as much red/blue detail on foliage (tmp/quadplus rbdetail.py, snr.py).
-    const auto colourSample = [&](int x, int y, int c, float level) {
-        x = rf(x, int(width));
-        y = rf(y, int(height));
-        const int bpy = (y >> 1) & 1, bpx = (x >> 1) & 1;
-        const int blockColour = (bpy == ry && bpx == rx) ? 0 : (bpy == by && bpx == bx) ? 2 : 1;
-        return blockColour == c ? float(quad[size_t(y) * width + size_t(x)]) - black : level;
     };
     detail::quadConvertParallel(height, threads, [&](uint32_t y0r, uint32_t y1r) {
         for (uint32_t y = y0r; y < y1r; ++y) {
@@ -292,13 +280,10 @@ inline void quadConvert(const uint16_t* quad, const uint16_t* detailIn, uint16_t
                     if (wco > 0.0f || wc > 0.0f) {
                         const int px = int(x), py = int(y);
                         const float lfc = up(Lf[cb], cx, cy, fx, fy), lfg = up(Lf[1], cx, cy, fx, fy);
-                        const float ratio = lfc / std::max(lfg, Q::kDarkRatioFloor);
                         const float ghat = detail::quadConvertGreenAt(
-                            colourSample(px, py, cb, lfc), colourSample(px - 2, py, cb, lfc),
-                            colourSample(px + 2, py, cb, lfc), colourSample(px, py - 2, cb, lfc),
-                            colourSample(px, py + 2, cb, lfc), det(px - 1, py), det(px + 1, py), det(px, py - 1),
-                            det(px, py + 1), lfg / std::max(lfc, Q::kDarkRatioFloor));
-                        const float est = ghat * ratio;
+                            d, det(px - 2, py), det(px + 2, py), det(px, py - 2), det(px, py + 2), det(px - 1, py),
+                            det(px + 1, py), det(px, py - 1), det(px, py + 1), lfg / std::max(lfc, Q::kDarkRatioFloor));
+                        const float est = ghat * (lfc / std::max(lfg, Q::kDarkRatioFloor));
                         result = result * (1.0f - wco) + est * wco;
                         result = result * (1.0f - wc) + est * wc;
                     }
