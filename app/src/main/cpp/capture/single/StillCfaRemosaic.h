@@ -119,12 +119,17 @@ inline bool remosaicBlockCfaBuffer(std::vector<uint8_t>& raw16, uint32_t width, 
 }
 // Quad merge (FrozenBurst::quadMerge; a quad lens with the per-position correction): the frame stays quad. The gain
 // field (fitted once per burst into `fieldCache`; its noise model also drives the hot pixel tests), the disparity
-// correction and the per-frame hot pixel repair (imaging/QuadHotPixel.h) are applied in place, on the GPU when `gpu`
-// can. `candidates` receives the relaxed test's pixels for imaging::steadyQuadDefects. Returns true when the GPU did it.
+// correction when `disparity` and the per-frame hot pixel repair (imaging/QuadHotPixel.h) are applied in place, on the
+// GPU when `gpu` can. `candidates` receives the relaxed test's pixels for imaging::steadyQuadDefects. Returns true when
+// the GPU did it.
+// `disparity` follows the lens's own "Correct per-position response" (quadDisparityFor), not the merge's forced one: on
+// a sensor without one lens per 2x2 block the correction reads ordinary edge detail as disparity and flattens the
+// blocks along edges (X300 Ultra main: the edges' within-block split -27%), which the merge keeps as 2-px stair steps
+// and beads in the JPEG and the merged DNG (tmp/qmart/syn).
 inline bool quadOutBlockCfaBuffer(std::vector<uint8_t>& raw16, uint32_t width, uint32_t height,
                                   const metadata::CameraContextMetadata& context, const std::array<float, 4>& black,
                                   BlockRemosaicGpu* gpu, float white, std::optional<imaging::QuadGainField>* fieldCache,
-                                  std::vector<uint32_t>* candidates) {
+                                  std::vector<uint32_t>* candidates, bool disparity) {
     if (context.cfaBlock != 2u || !context.photoPhaseFit) throw std::invalid_argument("quad_out_needs_quad_phase_fit");
     const float blackMean = 0.25f * (black[0] + black[1] + black[2] + black[3]);
     const auto field = quadGainFieldFor(raw16, width, height, context, blackMean, white, fieldCache);
@@ -133,7 +138,7 @@ inline bool quadOutBlockCfaBuffer(std::vector<uint8_t>& raw16, uint32_t width, u
             BlockRemosaicGpu::QuadOut quadOut;
             quadOut.candidates = candidates;
             gpu->run(raw16, 2u, context.rawPreviewCfa, imaging::CfaRemosaicQuality::Detail, blackMean,
-                     field ? &*field : nullptr, true, false, &quadOut);
+                     field ? &*field : nullptr, disparity, false, &quadOut);
             return true;
         } catch (const BlockRemosaicGpu::PartialFailure&) {
             throw;  // some rows are already corrected: the CPU path must not run over them
@@ -145,7 +150,8 @@ inline bool quadOutBlockCfaBuffer(std::vector<uint8_t>& raw16, uint32_t width, u
     auto* raw = reinterpret_cast<uint16_t*>(raw16.data());
     const float slope = field ? field->noiseSlope : 0.0f, floor = field ? field->noiseFloor : 0.0f;
     if (field && field->active) imaging::applyQuadGainField(raw, width, height, blackMean, *field, threads);
-    imaging::correctQuadDisparity(raw, width, height, context.rawPreviewCfa, blackMean, slope, floor, threads);
+    if (disparity)
+        imaging::correctQuadDisparity(raw, width, height, context.rawPreviewCfa, blackMean, slope, floor, threads);
     const auto strict = imaging::findQuadHotPixels(raw, width, height, blackMean, slope, floor, 1.0f, threads);
     if (candidates) {
         imaging::QuadHotOptions relaxed;
@@ -156,7 +162,7 @@ inline bool quadOutBlockCfaBuffer(std::vector<uint8_t>& raw16, uint32_t width, u
     return false;
 }
 // Quad merge: the Bayer base, remosaiced from the burst's reference as the journal holds it (gain field, disparity
-// and hot pixels already corrected by quadOutBlockCfaBuffer). Always Detail, whatever the lens's photo remosaic: no
+// where the lens has it, and hot pixels already corrected by quadOutBlockCfaBuffer). Always Detail, whatever the lens's photo remosaic: no
 // chroma stage, the colour stays the sensor's. The caller knows the frames are quad (MultiframeTuning::quadMerge): a
 // journaled context does not keep cfaBlock, only the colour order (rawPreviewCfa). Returns true when the GPU did it.
 inline bool quadMergeBayerBase(std::vector<uint8_t>& raw16, uint32_t width, uint32_t height,

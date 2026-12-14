@@ -747,20 +747,25 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames, bool quadMerge)
     const bool reduced = capture::reducedRawRequested(*reducedContext);
     const auto output = reduced ? capture::reducedRawSize(*reducedContext, width, height) : capture::ReducedRawSize{width, height};
     const uint32_t outputWidth = output.width, outputHeight = output.height;
-    // Quad merge: the frames stay quad (gain field, disparity, hot pixels; capture::quadOutBlockCfaBuffer) for Rexture's
-    // quad mode. Only a full-resolution quad lens; anything else remosaics as before.
+    // Quad merge: the frames stay quad (gain field, disparity where the lens has it, hot pixels;
+    // capture::quadOutBlockCfaBuffer) for Rexture's quad mode. Only a full-resolution quad lens; anything else
+    // remosaics as before.
     const bool quadOut = quadMerge && !reduced && !quadHalf && context->cfaBlock == 2u && width % 4u == 0 &&
                          height % 4u == 0;
+
+    // The merge reads the quad samples themselves: without the per-position gain field the blocks' gain differences
+    // would print as a grid, and the hot pixel tests take their noise model from its fit. So quad merge applies the
+    // gain field whatever the lens's "Correct per-position response". The disparity correction still follows the
+    // lens's own setting (quadDisparity): it is for one lens per 2x2 block, and elsewhere it flattens the blocks along
+    // edges into stair steps the merge keeps. Only this burst's processing sees the forced setting: the frames keep the
+    // lens's own context (reducedContext, taken above). A separate pointer: `context` itself is the session identity
+    // the frame loop compares against.
+    const bool quadDisparity = capture::quadDisparityFor(*context);
     if (quadMerge)
         appendDiagnostic("QUAD_MERGE tag=" + std::to_string(tag) + " on=" + (quadOut ? "1" : "0") +
                          " cfaBlock=" + std::to_string(context->cfaBlock) + " phaseFit=" +
-                         (context->photoPhaseFit ? "1" : "0") + " reduced=" + (reduced ? "1" : "0") +
-                         " half=" + (quadHalf ? "1" : "0"));
-    // The merge reads the quad samples themselves: without the per-position correction the blocks' gain differences
-    // would print as a grid, and the hot pixel tests take their noise model from its fit. So quad merge applies it
-    // (gain field and disparity) whatever the lens's "Correct per-position response". Only this burst's processing
-    // sees it: the frames keep the lens's own context (reducedContext, taken above). A separate pointer: `context`
-    // itself is the session identity the frame loop compares against.
+                         (context->photoPhaseFit ? "1" : "0") + " disparity=" + (quadDisparity ? "1" : "0") +
+                         " reduced=" + (reduced ? "1" : "0") + " half=" + (quadHalf ? "1" : "0"));
     rawrcam::metadata::CameraContextMetadataPtr quadContext = context;
     if (quadOut && !context->photoPhaseFit) {
         auto corrected = std::make_shared<rawrcam::metadata::CameraContextMetadata>(*context);
@@ -1093,7 +1098,7 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames, bool quadMerge)
                 std::vector<uint8_t>().swap(packedBuffers[writeSeq & 1u]);
                 zeroCopyBegin = std::chrono::steady_clock::now();
                 const auto quality = capture::photoRemosaicQuality(*context);
-                const bool disparity = capture::quadDisparityFor(*quadContext);
+                const bool disparity = quadDisparity;
                 const auto& black = frames.back().metadata.blackLevelPhysicalRggb;
                 std::vector<uint32_t> candidates;
                 capture::BlockRemosaicGpu::QuadOut quadOutRun;
@@ -1274,7 +1279,7 @@ uint32_t SessionEngine::prepareFullSizeBurst(uint32_t maxFrames, bool quadMerge)
                 onGpu = capture::quadOutBlockCfaBuffer(packed, width, height, *quadContext,
                                                        frames.back().metadata.blackLevelPhysicalRggb, gpuRemosaic.get(),
                                                        frames.back().metadata.effectiveWhiteLevel, &gainField,
-                                                       &candidates);
+                                                       &candidates, quadDisparity);
                 quadCandidates.resize(frames.size());
                 quadCandidates.back() = std::move(candidates);
             } else {
