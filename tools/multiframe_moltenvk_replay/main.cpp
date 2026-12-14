@@ -486,6 +486,8 @@ struct TuneOpts {
     std::string quadHotSteady = "count";     // --quad-hot-steady count|mean: how weak steady defects are found
     int quadHotMin = 0;                      // --quad-hot-min N: frames a steady defect must be listed in (0: max(3, N/4))
     float quadHotRelaxed = 4.0f;             // --quad-hot-relaxed S: sigmas of the relaxed per-frame test (count)
+    bool quadDisparity = true;               // --quad-disparity 0: skip the per-position disparity correction
+    bool quadPre = true;                     // --quad-pre 0: frames are already corrected (app RZSL dump)
     int quadHot = -1;                        // --quad-hot 0|1: repair hot/dead quad pixels (default: on for direct only)
     std::string crop;                        // "X,Y,W,H" (multiples of 4): raw-pixel inputs only, a test window
     std::string writeRawburst;               // --write-rawburst DIR: the frames after the quad preprocessing (and, for
@@ -804,6 +806,7 @@ int replay(const std::string& path, const std::filesystem::path& outputDir, cons
         const auto meta = frameMetadata(frame.metadata);
         const float black = meta.blackLevelPhysicalRggb[0];
         auto* raw = reinterpret_cast<std::uint16_t*>(frame.gpuPacket.data());
+        if (!tune.quadPre) break;
         if (fi == 0) quadField = rawrcam::imaging::fitQuadGainField(raw, width, height, black, meta.effectiveWhiteLevel, quadThreads);
         if (quadField.active) rawrcam::imaging::applyQuadGainField(raw, width, height, black, quadField, quadThreads);
         if (!quadHot || !steadyMean) continue;
@@ -825,7 +828,7 @@ int replay(const std::string& path, const std::filesystem::path& outputDir, cons
     std::vector<std::vector<std::uint32_t>> relaxedLists;
     rawrcam::imaging::QuadHotOptions relaxed;
     relaxed.sigmas = tune.quadHotRelaxed;
-    for (std::size_t fi = 0; quadMode && fi < bundle.frames.size(); ++fi) {
+    for (std::size_t fi = 0; quadMode && tune.quadPre && fi < bundle.frames.size(); ++fi) {
         auto& frame = bundle.frames[fi];
         const auto meta = frameMetadata(frame.metadata);
         const float black = meta.blackLevelPhysicalRggb[0];
@@ -846,11 +849,12 @@ int replay(const std::string& path, const std::filesystem::path& outputDir, cons
                       << (steadyMean ? 0 : relaxedLists.back().size()) << '\n';
         };
         if (quadHot && !hotAfter) repair();
-        rawrcam::imaging::correctQuadDisparity(raw, width, height, order, black, quadField.noiseSlope, quadField.noiseFloor,
-                                               quadThreads);
+        if (tune.quadDisparity)
+            rawrcam::imaging::correctQuadDisparity(raw, width, height, order, black, quadField.noiseSlope,
+                                                   quadField.noiseFloor, quadThreads);
         if (quadHot && hotAfter) repair();
     }
-    if (quadHot && !steadyMean) {
+    if (quadHot && !steadyMean && tune.quadPre) {
         const auto steadyBegin = Clock::now();
         steadyHot = rawrcam::imaging::steadyQuadDefects(
             relaxedLists, tune.quadHotMin > 0 ? std::uint32_t(tune.quadHotMin)
@@ -1298,7 +1302,6 @@ int replay(const std::string& path, const std::filesystem::path& outputDir, cons
     if (!tune.exportMergedDng.empty()) {
         // The app's merged-DNG path: project_cfa_u16 from the R32F CFA plane
         // with the 16-bit code scale, black/white tags scaled to match.
-        if (!result.cfaImage) throw std::invalid_argument("--export-merged-dng requires an HDR+ merge");
         rawr::raw_multiframe_output::MultiframeOutputAdapter adapter;
         adapter.initialize(context.pd, context.dev, context.qf,
                            [&](const VkSubmitInfo& info, VkFence fence) {
@@ -1311,8 +1314,10 @@ int replay(const std::string& path, const std::filesystem::path& outputDir, cons
         projection.whiteLevel = refMeta.effectiveWhiteLevel;
         projection.cfa = bundle.cfa;
         projection.codeScale = rawr::raw_multiframe_output::sixteenBitCodeScale(projection.whiteLevel);
-        projection.sourceIsCfaR32f = true;
-        const auto packed = adapter.projectMerged(result.cfaImage, result.cfaView, projection);
+        // Rexture has no CFA plane: the app samples its RGB output at the CFA sites (MfsrCaptureJob projectMerged).
+        projection.sourceIsCfaR32f = result.cfaView != VK_NULL_HANDLE;
+        const auto packed = projection.sourceIsCfaR32f ? adapter.projectMerged(result.cfaImage, result.cfaView, projection)
+                                                       : adapter.projectMerged(result.output, result.outputView, projection);
         std::vector<std::uint16_t> codes(std::size_t(width) * height);
         for (std::uint32_t y = 0; y < height; ++y)
             std::memcpy(codes.data() + std::size_t(y) * width, packed.pixels.data() + std::size_t(y) * packed.rowStrideBytes,
@@ -1622,6 +1627,8 @@ int main(int argc, char** argv) {
             else if (a == "--quad-fallback") tune.quadFallback = need(a.c_str());
             else if (a == "--crop") tune.crop = need(a.c_str());
             else if (a == "--write-rawburst") tune.writeRawburst = need(a.c_str());
+            else if (a == "--quad-disparity") tune.quadDisparity = std::stoi(need(a.c_str())) != 0;
+            else if (a == "--quad-pre") tune.quadPre = std::stoi(need(a.c_str())) != 0;
             else if (a == "--quad-hot") tune.quadHot = std::stoi(need(a.c_str()));
             else if (a == "--quad-hot-order") tune.quadHotOrder = need(a.c_str());
             else if (a == "--quad-hot-steady") tune.quadHotSteady = need(a.c_str());
