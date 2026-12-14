@@ -38,6 +38,17 @@ class BlockRemosaicGpu final {
     BlockRemosaicGpu& operator=(const BlockRemosaicGpu&) = delete;
     // The shader covers Fast/Standard for any block and High/Detail for quad only.
     static bool supports(uint32_t block, imaging::CfaRemosaicQuality);
+    // Quad (block 2) bursts merged as quad: no remosaic. The result is the frame after the gain field and the disparity
+    // correction, with its hot pixels repaired when `hotPixels` (imaging/QuadHotPixel.h, `quality` is ignored). With
+    // `candidates`, it receives the relaxed per-frame test's candidates (frame pixel indices, sorted) for
+    // imaging::steadyQuadDefects over the burst; `listed` is how many the GPU found (more than kHotCapacity: the list
+    // was cut there).
+    struct QuadOut {
+        bool hotPixels = true;
+        std::vector<uint32_t>* candidates = nullptr;
+        uint32_t listed = 0;
+    };
+    static constexpr uint32_t kHotCapacity = 1u << 17;  // ~13-23k on a 50 MP night frame
     // `black` is the mean raw black level in sample units. `fit` (quad only, may be null): the frame's
     // QuadGainField; when active it is divided out of each sample as the strip is loaded, exactly as
     // imaging::applyQuadGainField does on the CPU. `disparity` (quad only) then corrects the phase-detect
@@ -45,14 +56,15 @@ class BlockRemosaicGpu final {
     // `convert` (quad Detail, dimensions a multiple of 4) adds the chroma stage after Detail
     // (imaging::quadConvert), which needs wider strip margins.
     void run(std::vector<uint8_t>& pixels, uint32_t block, uint32_t order, imaging::CfaRemosaicQuality quality,
-             float black, const imaging::QuadGainField* fit = nullptr, bool disparity = false, bool convert = false);
+             float black, const imaging::QuadGainField* fit = nullptr, bool disparity = false, bool convert = false,
+             QuadOut* quadOut = nullptr);
     // Zero copy, same result as run(): the camera's RAW16 buffer (`rowStrideBytes` per row, no pending fence) is
     // imported and each strip window read from it in place; the GPU writes each strip's rows straight into
     // `resultSlot`'s frame-sized host buffer (result()). No CPU copy in or out. Synchronous: on return the result is
     // complete and the camera buffer is no longer read. Throws on any failure (nothing the caller owns is written).
     void runImported(AHardwareBuffer* ahb, uint32_t rowStrideBytes, uint32_t resultSlot, uint32_t block, uint32_t order,
                      imaging::CfaRemosaicQuality quality, float black, const imaging::QuadGainField* fit = nullptr,
-                     bool disparity = false, bool convert = false);
+                     bool disparity = false, bool convert = false, QuadOut* quadOut = nullptr);
     // The Bayer frame (width x height RAW16, tight rows) of runImported's `slot`; valid until its next run.
     const uint8_t* result(uint32_t slot) const { return static_cast<const uint8_t*>(resultMapped_[slot % kSlots]); }
 
@@ -68,12 +80,18 @@ class BlockRemosaicGpu final {
         uint32_t rowFirst = 0, rowEnd = 0;
     };
     // Records and submits one window on `slot`; waitSlot blocks until it is done.
+    // quadOut: the quad out pass instead of the remosaic, its candidates from the window rows [hotRowFirst, hotRowEnd)
+    // (both 0: the rows written).
     void submitWindow(uint32_t slot, uint32_t block, uint32_t order, imaging::CfaRemosaicQuality, float black,
                       const imaging::QuadGainField* field, bool disparity, bool convert, float noiseSlope,
-                      float noiseFloor, uint32_t firstRow, const WindowIo& io);
+                      float noiseFloor, uint32_t firstRow, const WindowIo& io, const QuadOut* quadOut = nullptr,
+                      uint32_t hotRowFirst = 0, uint32_t hotRowEnd = 0);
+    // The candidate list (allocated at the first quad out run that asks for candidates), zeroed / read back per frame.
+    void beginHotList(const QuadOut* quadOut);
+    void endHotList(QuadOut* quadOut);
     // Whether run()/runImported() take the chroma stage, and the layout they use with it.
     bool prepareRun(uint32_t block, imaging::CfaRemosaicQuality quality, const imaging::QuadGainField* fit,
-                    bool& disparity, bool convert, const imaging::QuadGainField*& field);
+                    bool& disparity, bool convert, const imaging::QuadGainField*& field, bool quadOut = false);
     void allocateHostBuffer(VkDeviceSize bytes, VkBufferUsageFlags usage, VkBuffer& buffer, VkDeviceMemory& memory,
                             void*& mapped);
     // run()'s two strip buffers: allocated by the constructor, released by runImported (which never uses them)
@@ -105,5 +123,8 @@ class BlockRemosaicGpu final {
     VkBuffer result_[kSlots]{};
     VkDeviceMemory resultMemory_[kSlots]{};
     void* resultMapped_[kSlots]{};
+    VkBuffer hotList_{};
+    VkDeviceMemory hotListMemory_{};
+    void* hotListMapped_ = nullptr;
 };
 }  // namespace rawrcam::capture

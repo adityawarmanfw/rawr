@@ -108,9 +108,11 @@ bool BlockRemosaicGpu::supports(uint32_t block, imaging::CfaRemosaicQuality qual
     return block == 4u && (quality == Q::Fast || quality == Q::Standard);
 }
 bool BlockRemosaicGpu::prepareRun(uint32_t block, imaging::CfaRemosaicQuality quality, const imaging::QuadGainField* fit,
-                                  bool& disparity, bool convert, const imaging::QuadGainField*& field) {
+                                  bool& disparity, bool convert, const imaging::QuadGainField*& field, bool quadOut) {
+    if (quadOut && block != 2) throw std::runtime_error("block_remosaic_quad_out_block");
     field = fit && fit->active && block == 2 ? fit : nullptr;
     if (block != 2) disparity = false;
+    if (quadOut) convert = false;
     // The chroma stage (Detail+): quad Detail, 4-aligned frame (a window starts on a multiple of 8 rows, or is the frame).
     convert = convert && block == 2 && quality == imaging::CfaRemosaicQuality::Detail && width_ % 4 == 0 &&
               height_ % 4 == 0 && width_ >= 32 && height_ >= 32;
@@ -122,13 +124,29 @@ bool BlockRemosaicGpu::prepareRun(uint32_t block, imaging::CfaRemosaicQuality qu
     }
     return convert;
 }
+void BlockRemosaicGpu::beginHotList(const QuadOut* quadOut) {
+    if (!quadOut || !quadOut->hotPixels || !quadOut->candidates) return;
+    if (!hotList_)
+        allocateHostBuffer(VkDeviceSize(kHotCapacity + 1u) * 4u, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, hotList_,
+                           hotListMemory_, hotListMapped_);
+    static_cast<uint32_t*>(hotListMapped_)[0] = 0;  // coherent; no submission of this run reads it yet
+}
+void BlockRemosaicGpu::endHotList(QuadOut* quadOut) {
+    if (!quadOut || !quadOut->hotPixels || !quadOut->candidates) return;
+    const auto* words = static_cast<const uint32_t*>(hotListMapped_);
+    quadOut->listed = words[0];
+    const uint32_t n = std::min(words[0], kHotCapacity);
+    quadOut->candidates->assign(words + 1, words + 1 + n);
+    std::sort(quadOut->candidates->begin(), quadOut->candidates->end());
+}
 void BlockRemosaicGpu::run(std::vector<uint8_t>& pixels, uint32_t block, uint32_t order,
                            imaging::CfaRemosaicQuality quality, float black, const imaging::QuadGainField* fit,
-                           bool disparity, bool convert) {
+                           bool disparity, bool convert, QuadOut* quadOut) {
     if (pixels.size() != frameBytes_ || !supports(block, quality)) throw std::runtime_error("block_remosaic_invalid");
     ensureStripBuffers();  // after runImported released them
     const imaging::QuadGainField* field = nullptr;
-    convert = prepareRun(block, quality, fit, disparity, convert, field);
+    convert = prepareRun(block, quality, fit, disparity, convert, field, quadOut != nullptr);
+    beginHotList(quadOut);
     const float noiseSlope = fit ? fit->noiseSlope : 0.0f, noiseFloor = fit ? fit->noiseFloor : 0.0f;
     // Strips are written back only after their wait: until the first wait succeeds, `pixels` is untouched.
     bool written = false;
@@ -136,11 +154,13 @@ void BlockRemosaicGpu::run(std::vector<uint8_t>& pixels, uint32_t block, uint32_
     try {
         remosaicInStripsOverlapped(
             pixels, width_, height_, layout_, windows,
-            [&](uint8_t*, uint32_t slot, uint32_t, uint32_t firstRow) {
-                // The window is staged in the slot's buffer; the whole window's Bayer goes back into it.
+            [&](uint8_t*, uint32_t slot, uint32_t strip, uint32_t firstRow) {
+                // The window is staged in the slot's buffer; the whole window's Bayer goes back into it (only its
+                // core rows reach the frame: they alone list hot pixel candidates).
                 const WindowIo io{buffer_[slot], 0, VK_WHOLE_SIZE, width_ * 2, buffer_[slot], 0, 0, windowRows_};
                 submitWindow(slot, block, order, quality, black, field, disparity, convert, noiseSlope, noiseFloor,
-                             firstRow, io);
+                             firstRow, io, quadOut, layout_.coreStart(strip) - firstRow,
+                             layout_.coreEnd(strip, height_) - firstRow);
             },
             [&](uint32_t slot) {
                 waitSlot(slot);
@@ -151,10 +171,11 @@ void BlockRemosaicGpu::run(std::vector<uint8_t>& pixels, uint32_t block, uint32_
         if (!written) throw;
         throw PartialFailure("block_remosaic_strip_failed");
     }
+    endHotList(quadOut);
 }
 void BlockRemosaicGpu::runImported(AHardwareBuffer* ahb, uint32_t rowStrideBytes, uint32_t resultSlot, uint32_t block,
                                    uint32_t order, imaging::CfaRemosaicQuality quality, float black,
-                                   const imaging::QuadGainField* fit, bool disparity, bool convert) {
+                                   const imaging::QuadGainField* fit, bool disparity, bool convert, QuadOut* quadOut) {
     if (!ahb || rowStrideBytes < width_ * 2 || rowStrideBytes % 4 || !supports(block, quality))
         throw std::runtime_error("block_remosaic_import_invalid");
     const auto getProperties = vk_.getAhbProperties();
@@ -212,7 +233,8 @@ void BlockRemosaicGpu::runImported(AHardwareBuffer* ahb, uint32_t rowStrideBytes
         check(vkBindBufferMemory(vk_.device(), imported, importedMemory, 0));
 
         const imaging::QuadGainField* field = nullptr;
-        convert = prepareRun(block, quality, fit, disparity, convert, field);
+        convert = prepareRun(block, quality, fit, disparity, convert, field, quadOut != nullptr);
+        beginHotList(quadOut);
         const float noiseSlope = fit ? fit->noiseSlope : 0.0f, noiseFloor = fit ? fit->noiseFloor : 0.0f;
         const uint32_t strips = layout_.count(height_);
         const VkDeviceSize rowBytes = VkDeviceSize(width_) * 2;
@@ -233,9 +255,10 @@ void BlockRemosaicGpu::runImported(AHardwareBuffer* ahb, uint32_t rowStrideBytes
             const WindowIo io{imported,           sourceOffset,      sourceRange,       rowStrideBytes,
                               result_[resultSlot], destinationOffset, coreStart - start, coreEnd - start};
             submitWindow(slot, block, order, quality, black, field, disparity, convert, noiseSlope, noiseFloor, start,
-                         io);
+                         io, quadOut);
         }
         for (uint32_t s = 0; s < kSlots; ++s) waitSlot(s);
+        endHotList(quadOut);
     } catch (...) {
         release();
         throw;
@@ -245,7 +268,8 @@ void BlockRemosaicGpu::runImported(AHardwareBuffer* ahb, uint32_t rowStrideBytes
 void BlockRemosaicGpu::submitWindow(uint32_t slot, uint32_t block, uint32_t order, imaging::CfaRemosaicQuality quality,
                                     float black, const imaging::QuadGainField* field, bool disparity,
                                     bool convert, float noiseSlope, float noiseFloor, uint32_t firstRow,
-                                    const WindowIo& io) {
+                                    const WindowIo& io, const QuadOut* quadOut, uint32_t hotRowFirst,
+                                    uint32_t hotRowEnd) {
     using Q = imaging::CfaRemosaicQuality;
     VkCommandBuffer command = command_[slot];
     check(vkResetCommandBuffer(command, 0));
@@ -281,6 +305,18 @@ void BlockRemosaicGpu::submitWindow(uint32_t slot, uint32_t block, uint32_t orde
     f.convertClip = std::max(black + 1.0f, 1020.0f);
     f.noiseSlope = noiseSlope;
     f.noiseFloor = noiseFloor;
+    if (quadOut) {
+        f.quadOut = true;
+        f.hotPixels = quadOut->hotPixels;
+        if (quadOut->hotPixels && quadOut->candidates) {
+            f.hotList = hotList_;
+            f.hotListBytes = VkDeviceSize(kHotCapacity + 1u) * 4u;
+        }
+        f.hotRow0 = firstRow;
+        f.hotFrameHeight = height_;
+        f.hotRowFirst = hotRowFirst;
+        f.hotRowEnd = hotRowEnd;
+    }
     // The remosaicker's scratch is shared by both slots; its recorded barriers order them on the queue.
     remosaic_->record(command, slot, f);
     VkMemoryBarrier host{};
@@ -328,6 +364,12 @@ void BlockRemosaicGpu::destroy() noexcept {
         result_[s] = {};
         resultMemory_[s] = {};
     }
+    if (hotListMapped_) vkUnmapMemory(vk_.device(), hotListMemory_);
+    if (hotList_) vkDestroyBuffer(vk_.device(), hotList_, nullptr);
+    if (hotListMemory_) vkFreeMemory(vk_.device(), hotListMemory_, nullptr);
+    hotListMapped_ = nullptr;
+    hotList_ = {};
+    hotListMemory_ = {};
     if (pool_) vkDestroyCommandPool(vk_.device(), pool_, nullptr);
     pool_ = {};
 }
