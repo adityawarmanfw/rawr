@@ -149,11 +149,21 @@ Sums sumsAt(ivec2 q0) {
         for (int dx = -1; dx <= 1; ++dx) {
             ivec2 q = q0 + ivec2(dx, dy);
             if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, size))) continue;
+#ifdef RX_QUAD
+            // Quad: the base frame's samples come from its Bayer remosaic (bayerBaseI), not its quad blocks. Where the
+            // companions are rejected (thin detail on sky or a plain wall: arbitrary flow there makes the robustness
+            // strict), the merge is the base frame alone, and its quad red / blue blocks 4 px apart made 2-px stair
+            // steps along those edges (in the JPEG and the merged DNG). The remosaic gives Bayer sites, as the Bayer
+            // path has; the companions still bring their quad samples.
+            int cc = rxChannel(q, rxBayerCfa(p.cfa));
+            float v = rxNormFromRaw(float(imageLoad(bayerBaseI, q).x), q, p.black, p.white);
+#else
             int cc = rxChannel(q, p.cfa);
+            float v = rxNormFromRaw(float(imageLoad(rawU16, q).x), q, p.black, p.white);
+#endif
             float s = cc == 1 ? 1.0 : 1.0 / (RB_WIDEN * RB_WIDEN);
             float z = max(0.0, s * (qi.x * float(dx * dx) + 2.0 * qi.y * float(dx * dy) + qi.z * float(dy * dy)));
             float ww = exp(-0.5 * z);
-            float v = rxNormFromRaw(float(imageLoad(rawU16, q).x), q, p.black, p.white);
             rs[cc] += v * ww;
             rw[cc] += ww;
         }
