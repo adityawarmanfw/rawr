@@ -701,6 +701,8 @@ data class SettingsValues(
     val multiframeRextureDetailRestore: Boolean = true,
     val multiframeRextureGrain: MultiframeRextureGrain = MultiframeRextureGrain.Full,
     val multiframeRextureLongFrame: Boolean = false,
+    // Rexture on a quad Photo CFA lens: merge the quad frames as they are instead of remosaicing each to Bayer first.
+    val multiframeQuadMerge: Boolean = false,
     val multiframeCpuAlign: MultiframeCpuAlign = MultiframeCpuAlign.Auto,
     val multiframeTuning: MultiframeTuning = MultiframeTuning(),
     val customGpuDriverEnabled: Boolean = false,

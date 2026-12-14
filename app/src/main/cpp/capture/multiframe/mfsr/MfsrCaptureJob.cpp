@@ -27,6 +27,7 @@
 #include "capture/multiframe/MergedEdgeCrop.h"
 #include "capture/multiframe/MultiframeDescription.h"
 #include "capture/multiframe/MultiframeQueueHelpers.h"
+#include "capture/multiframe/RawBurstUpload.h"
 #include "capture/multiframe/RzslCaptureWriter.h"
 #include "capture/multiframe/StripMerge.h"
 #include "capture/multiframe/mfsr/MergeProcessor.h"
@@ -36,6 +37,7 @@
 #include "capture/single/SingleFrameCaptureContextBuilder.h"
 #include "capture/single/SingleFrameCaptureDevelop.h"
 #include "capture/single/SingleFrameCaptureOutputs.h"
+#include "capture/single/StillCfaRemosaic.h"
 #include "capture/single/StillEdgeCrop.h"
 #include "color/ColorMath.h"
 #include "color/FilmExposure.h"
@@ -218,7 +220,8 @@ void MfsrCaptureJob::runStages(Published& published) {
     }
     const auto strips = job && job->setRowWindow
                             ? stripWindows(ctx.rawWidth, ctx.rawHeight, stripPixels, 256, 128,
-                                           /*balanced=*/std::strcmp(stripReason, "memory") == 0)
+                                           /*balanced=*/std::strcmp(stripReason, "memory") == 0,
+                                           /*rowAlign=*/work->tuning.quadMerge ? 4u : 2u)
                             : std::vector<StripWindow>{};
     const bool stripMode = strips.size() > 1;
     const bool jpegRequested = work->jpegRequested && !stripMode;
@@ -251,6 +254,10 @@ void MfsrCaptureJob::runStages(Published& published) {
         t.outputScale = 1.0f;
         return t;
     }();
+    // Quad merge (FrozenBurst::quadMerge): the journal holds the corrected quad frames, merged as they are; the
+    // reference remosaiced to Bayer (quadMergeBayerBase) is the merge's base view and the base DNG.
+    const bool quadMerge = tuning.quadMerge != 0;
+    std::shared_ptr<std::vector<std::uint8_t>> quadBase;
     auto frozenTonemap = work->frozenTonemap;
     const auto baseFrameMode = work->baseFrameMode;
     const auto sharpnessScores = work->sharpnessScores;
@@ -435,7 +442,7 @@ void MfsrCaptureJob::runStages(Published& published) {
         return baseAdapter.readBase(job->frames[job->referenceIndex].raw.image);
     };
     if (baseRequested) try {
-            const bool baseFromJournal = multiframeCopyFixes() && static_cast<bool>(job->readJournalFrame);
+            const bool baseFromJournal = quadMerge || (multiframeCopyFixes() && static_cast<bool>(job->readJournalFrame));
             std::shared_ptr<rawrcam::imaging::RawSnapshot> baseFrame;
             if (!baseFromJournal) {
                 const auto baseReadBegin = std::chrono::steady_clock::now();
@@ -453,7 +460,12 @@ void MfsrCaptureJob::runStages(Published& published) {
                         packed.width = ctx.rawWidth;
                         packed.height = ctx.rawHeight;
                         packed.rowStrideBytes = ctx.rawWidth * static_cast<std::uint32_t>(sizeof(std::uint16_t));
-                        try {
+                        if (quadMerge) {
+                            // The journal's reference is quad: the DNG gets the Bayer base, never that frame.
+                            if (!quadBase) throw std::runtime_error("quad_base_missing");
+                            packed.pixels = std::move(*quadBase);
+                            quadBase.reset();
+                        } else try {
                             job->readJournalFrame(job->referenceIndex, packed.pixels);
                             if (packed.pixels.size() != std::size_t(packed.rowStrideBytes) * packed.height)
                                 throw std::runtime_error("journal frame size");
@@ -598,6 +610,63 @@ void MfsrCaptureJob::runStages(Published& published) {
     };
     try {
         auto& coordinator = ctx.burstCoordinator;
+        // Quad merge: the Bayer base, built once from the journal's reference; each merge (window) gets its rows.
+        std::optional<RawBurstUpload> quadBaseUpload;
+        rawr::zsl_ring::GpuRawImageView quadBaseView{};
+        struct QuadBaseReset {
+            rawr::raw_gpu_pipeline::AndroidBurstCoordinator& coordinator;
+            ~QuadBaseReset() { coordinator.setRextureQuad(false, VK_NULL_HANDLE); }
+        } quadBaseReset{coordinator};  // declared after the upload: the view is cleared before the image goes
+        if (quadMerge) {
+            if (tuning.mergeAlgorithm != kMergeAlgorithmRexture || !job->readJournalFrame ||
+                !job->referenceMetadata.cameraContext)
+                throw std::runtime_error("quad_merge_needs_rexture_journal");
+            if (work->awaitDurable) work->awaitDurable();  // the reference is read from the journal
+            const auto begin = std::chrono::steady_clock::now();
+            auto base = std::make_shared<std::vector<std::uint8_t>>();
+            job->readJournalFrame(job->referenceIndex, *base);
+            if (base->size() != std::size_t(ctx.rawWidth) * ctx.rawHeight * sizeof(std::uint16_t))
+                throw std::runtime_error("quad_base_journal_frame_size");
+            const auto& black = job->referenceMetadata.blackLevelPhysicalRggb;
+            const float blackMean = 0.25f * (black[0] + black[1] + black[2] + black[3]);
+            bool onGpu = false;
+            {
+                std::unique_ptr<BlockRemosaicGpu> gpu;
+                try {
+                    gpu = std::make_unique<BlockRemosaicGpu>(ctx.vulkan, ctx.rawWidth, ctx.rawHeight);
+                } catch (const std::exception& e) {
+                    LOGE("QUAD_MERGE_BASE_GPU_UNAVAILABLE %s", e.what());
+                }
+                onGpu = quadMergeBayerBase(*base, ctx.rawWidth, ctx.rawHeight, *job->referenceMetadata.cameraContext,
+                                           blackMean, gpu.get());
+            }
+            quadBase = std::move(base);
+            quadBaseUpload.emplace().initialize(ctx.vulkan, std::size_t(ctx.rawWidth) *
+                                                      (stripMode ? strips.front().rows : ctx.rawHeight) *
+                                                      sizeof(std::uint16_t));
+            LOGI("QUAD_MERGE_BASE requestId=%llu ref=%u gpu=%d ms=%.1f", static_cast<unsigned long long>(requestId),
+                 job->referenceIndex, onGpu ? 1 : 0, wallMs(begin));
+        }
+        // The Bayer base rows [y0, y0 + rows) as the merge's base view (replacing the previous window's).
+        const auto setQuadBaseRows = [&](std::uint32_t y0, std::uint32_t rows) {
+            if (!quadMerge) return;
+            coordinator.setRextureQuad(false, VK_NULL_HANDLE);
+            if (quadBaseView.image) quadBaseUpload->release(quadBaseView);
+            quadBaseView = {};
+            const std::size_t rowBytes = std::size_t(ctx.rawWidth) * sizeof(std::uint16_t);
+            quadBaseView = quadBaseUpload->addFilled(ctx.vulkan, ctx.queue0Mutex, ctx.rawWidth, rows,
+                                                    job->referenceMetadata.timestampNs, [&](std::uint8_t* dst) {
+                                                        std::memcpy(dst, quadBase->data() + std::size_t(y0) * rowBytes,
+                                                                    std::size_t(rows) * rowBytes);
+                                                    });
+            coordinator.setRextureQuad(true, quadBaseView.view);
+        };
+        // After the last merge: the base image and its staging buffer go before the outputs develop.
+        const auto releaseQuadBase = [&] {
+            coordinator.setRextureQuad(false, VK_NULL_HANDLE);
+            quadBaseView = {};
+            quadBaseUpload.reset();
+        };
         if (stripMode) {
             // Each window: its rows of every frame from the journal, merged and
             // projected like a whole burst, then crossfaded into the full CFA.
@@ -615,6 +684,7 @@ void MfsrCaptureJob::runStages(Published& published) {
                 CAPTURE_DEBUG_LOG("MERGE_STRIP_BEGIN requestId=%llu y0=%u rows=%u frames=%zu algorithm=%u",
                      static_cast<unsigned long long>(requestId), window.y0, window.rows, job->frames.size(), tuning.mergeAlgorithm);
                 job->setRowWindow(window.y0, window.rows);
+                setQuadBaseRows(window.y0, window.rows);
                 auto& stripHot = job->referenceMetadata.hotPixelMap;
                 stripHot.clear();
                 for (std::size_t i = 0; i + 1 < hotPixels.size(); i += 2)
@@ -667,6 +737,7 @@ void MfsrCaptureJob::runStages(Published& published) {
             }
             job->referenceMetadata.hotPixelMap = hotPixels;
             job->setRowWindow(0, 0);
+            releaseQuadBase();
             mergeResult->timings = total;
             mergeResult->outputExtent = {ctx.rawWidth, ctx.rawHeight};
             stitched = std::move(packed);
@@ -727,8 +798,10 @@ void MfsrCaptureJob::runStages(Published& published) {
                     mergedDualSlot.reset();
                 }
             diagnostics::CaptureStageTimer mergeTiming("merge_whole_compute_and_load", requestId);
+            setQuadBaseRows(0, ctx.rawHeight);
             mergeResult = MergeProcessor::run(ctx.vulkan, coordinator, *job, ctx.rawWidth, ctx.rawHeight, ctx.cfa,
                                               tuning, dumpRzslRequested, queueSubmit, mergeSubmit);
+            releaseQuadBase();
         }
         if (work->awaitDurable) work->awaitDurable();  // outputs follow: the journal must be durable first
         if (startBaseDng) std::exchange(startBaseDng, {})();
@@ -918,7 +991,8 @@ void MfsrCaptureJob::runStages(Published& published) {
                 // when reference geometry matches the merged grid (scale 1x);
                 // otherwise the adapter keeps derived-only behavior.
                 rawr::raw_multiframe_output::SensorClipParams sensorClip{};
-                if (job->referenceIndex < job->frames.size() &&
+                // Not for a quad merge: its reference is the quad frame, not the merged grid's mosaic.
+                if (!quadMerge && job->referenceIndex < job->frames.size() &&
                     job->frames[job->referenceIndex].raw.view != VK_NULL_HANDLE) {
                     sensorClip.refRawView = job->frames[job->referenceIndex].raw.view;
                     sensorClip.refWidth = ctx.rawWidth;

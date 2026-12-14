@@ -250,6 +250,7 @@ internal object CaptureRecipe {
             put("rextureGrain", v.multiframeRextureGrain.name)
             put("rextureLongFrame",
                 v.multiframeRextureLongFrame && value.mergeAlgorithm == MultiframeMergeAlgorithm.Rexture && value.maxFrames >= 3)
+            put("quadMerge", v.multiframeQuadMerge && value.mergeAlgorithm == MultiframeMergeAlgorithm.Rexture)
         })
     }.toString()
 }

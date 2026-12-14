@@ -97,6 +97,17 @@ internal fun MultiframeSettings(state: SettingsUiState, dispatch: SettingsDispat
                     testTag = SettingsTestTags.row("Multiframe", "long_frame")
                 ) { dispatch.invoke(SetMultiframeRextureLongFrame(it)) }
                 SettingDivider()
+                SettingsSwitchRow(
+                    title = "Quad Merge",
+                    checked = state.values.multiframeQuadMerge,
+                    supportingText = "Experimental. On full-resolution quad lenses, merges the frames as the sensor " +
+                        "gives them instead of remosaicing each to Bayer first: more colour detail and faster " +
+                        "processing, but moving parts can show colour speckle. Applies the per-position correction " +
+                        "itself. Best with 12 or more frames. Other lenses are unaffected.",
+                    enabled = enabled,
+                    testTag = SettingsTestTags.row("Multiframe", "quad_merge")
+                ) { dispatch.invoke(SetMultiframeQuadMerge(it)) }
+                SettingDivider()
                 DropdownChoiceRow(
                     title = "CPU Alignment",
                     selected = state.values.multiframeCpuAlign,

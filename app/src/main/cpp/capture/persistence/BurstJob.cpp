@@ -51,6 +51,8 @@ CaptureJob makeBurstJob(multiframe::MultiframeWorkItem& work) {
     job.filmEnabled = work.filmEnabled;
     job.film = work.filmLook;
     job.tuning = work.tuning;
+    // What the frames are belongs to the burst, not the settings.
+    job.tuning.quadMerge = burst.quadMerge ? 1u : 0u;
     job.baseFrameMode = work.baseFrameMode;
     // Never persist a score vector that disagrees with the burst; a size
     // mismatch means a bug upstream, and readers treat empty as "unmeasured".
@@ -306,6 +308,8 @@ std::unique_ptr<multiframe::MultiframeWorkItem> loadBurst(const std::string& pat
     });
     auto& b = *work->capture;
     b.recoveryImages = uploaded;
+    // A quad merge builds its Bayer base from the journal's reference, loaded whole or not.
+    if (!lazy && job.tuning.quadMerge) b.readJournalFrame = journalFrameReader(path);
     b.metadata = job.metadata;
     b.referenceIndex = job.referenceIndex;
     b.referenceMetadata = job.frame.metadata;

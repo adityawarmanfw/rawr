@@ -127,7 +127,8 @@ class SessionEngine {
     void setPersistZslRingEnabled(bool enabled);
     void setExperimentalMultiframeEnabled(bool enabled);
     void setPersistentEngineEnabled(bool enabled);
-    uint32_t prepareExperimentalMultiframe(uint32_t maxFrames, bool rextureLongFrame);
+    // quadMerge: Rexture merges a quad Photo CFA lens's full-size burst as quad (prepareFullSizeBurst).
+    uint32_t prepareExperimentalMultiframe(uint32_t maxFrames, bool rextureLongFrame, bool quadMerge = false);
     // 0 off, 1 auto, 2 on, 3 torch.
     void setFlashMode(int mode);
     uint64_t startPreparedMultiframeCapture(rawrcam::encoding::dng::DngCaptureContext baseDng,
@@ -370,8 +371,10 @@ class SessionEngine {
     void observeFullSizeBurstFrame(const metadata::FrameMetadataSnapshot& metadata,
                                    const color::FrameColorTransform& color);
     // Merged mode on a capture-stream lens: requests a burst of full-size
-    // stills, waits for them, uploads them and prepares the merge. Frames, or 0.
-    uint32_t prepareFullSizeBurst(uint32_t maxFrames);
+    // stills, waits for them, uploads them and prepares the merge. Frames, or 0. quadMerge (quad lens with the
+    // per-position correction): the frames are journaled as quad (gain field, disparity, hot pixels repaired) for
+    // Rexture's quad merge instead of remosaiced.
+    uint32_t prepareFullSizeBurst(uint32_t maxFrames, bool quadMerge = false);
     // Long shutter on a viewfinder-stream lens: a burst of post-shutter
     // frames at that shutter, adopted as the prepared merge (0: none).
     uint32_t prepareLongExposureBurst(uint32_t maxFrames, int64_t exposureTimeNs);

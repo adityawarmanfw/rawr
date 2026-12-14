@@ -61,6 +61,9 @@ struct FrozenBurst {
     bool pressWindowBase = false;
     // Their per-frame Bayer sharpness (NaN: not measured), index-aligned with frames.
     std::vector<float> pressWindowScores;
+    // Full-size quad bursts merged as quad (SessionEngine::prepareFullSizeBurst): the frames are the quad samples after
+    // the gain field, the disparity correction and the hot pixel repair; the journal records it (MultiframeTuning).
+    bool quadMerge = false;
     rawrcam::metadata::FrameMetadataSnapshot referenceMetadata{};
     rawrcam::color::FrameColorTransform referenceColor{};
 };

@@ -61,6 +61,10 @@ struct MultiframeTuning {
     // Appended (journal prefix-compatible): Rexture CPU alignment, 0 = Auto (by the GPU's measured alignment cost), 1 = always on,
     // 2 = off. Journals without it read Auto.
     std::uint32_t cpuAlignMode = 0;
+    // Appended (journal prefix-compatible): 1 = the frames are a quad lens's quad samples (gain field, disparity and
+    // hot pixels already corrected; FrozenBurst::quadMerge), merged by Rexture's quad mode around a Bayer copy of the
+    // base. Set from the burst, never from the settings. Journals without it read 0 (Bayer frames).
+    std::uint32_t quadMerge = 0;
 };
 
 }  // namespace rawrcam::capture::multiframe
