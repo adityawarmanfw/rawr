@@ -54,8 +54,8 @@ enum class AgxPreset(val label: String, val nativeId: Int, val defaults: AgxValu
         6.5f, -10.0f,
         3.1f, 4.5f, 1.15f, 0.0f, 0.182f, 0.2f, 0.0f, 1.0f, 0.0f, 2.2f,
         1.0f, 0.0f, 0.9f, 1.25f, 1.0f,
-        0.1f, 0.0f, 0.1f, 0.0f, 0.15f, 0.028f,
-        0.5f, 1.0f, 0.1f, 0.0f, 0.1f, 0.0f, 0.25f, 0.0f)),
+        0.1f, 0.0f, 0.1f, 0.0f, 0.0f, 0.034f,
+        0.5f, 1.0f, 0.1f, 0.0f, 0.1f, 0.0f, 0.5f, 0.0f)),
     Default("AgX", 0, agx(
         6.5f, -10.0f,
         3.0f, 3.3f, 1.5f, 0.0f, 0.18f, 0.0f, 0.0f, 1.0f, 0.0f, 2.2f,
