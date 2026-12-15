@@ -1,6 +1,7 @@
 #include "encoding/jpeg/JpegCaptureWriter.h"
 #include "encoding/jpeg/JpegExif.h"
 #include "encoding/jpeg/JpegAspectCrop.h"
+#include "encoding/jpeg/JpegIccProfile.h"
 
 #include <android/log.h>
 #include <gainmap/UltrahdrMux.h>
@@ -108,6 +109,8 @@ int tjSubsampling(ChromaSubsampling s) {
 JpegCaptureWriter::~JpegCaptureWriter() { reset(); }
 
 namespace {
+// Every JPEG is encoded in sRGB; the profile makes that explicit for viewers that would otherwise guess.
+const std::vector<unsigned char>& iccFor(const JpegCaptureContext&) { return iccApp2Segment(false); }
 // Pure byte mux (MPF + GContainer/hdrgm XMP + ISO 21496-1); ported constants
 // live in gainmap::UltrahdrMux.
  bool assembleUltraHdr(const unsigned char* baseJpeg, std::size_t baseSize, const unsigned char* mapJpeg,
@@ -122,6 +125,8 @@ namespace {
      params.hdrCapacityMinLog2 = context.ultraHdr.hdrCapacityMinLog2;
      params.hdrCapacityMaxLog2 = context.ultraHdr.hdrCapacityMaxLog2;
      params.multiChannel = context.ultraHdr.multiChannelMap;
+     params.iccApp2 = iccFor(context).data();
+     params.iccApp2Size = iccFor(context).size();
     gainmap::UltrahdrMuxResult result = gainmap::UltrahdrMux::assembleParts(
         baseJpeg, baseSize, mapJpeg, mapSize, exif.empty() ? nullptr : exif.data(), exif.size(), params, out);
     if (!result.ok) {
@@ -158,7 +163,8 @@ bool writeUltraHdrFallback(int fd, const unsigned char* baseJpeg, std::size_t ba
     };
     if (!writeAll(fd, baseJpeg, 2u) || !writeAll(fd, exifHeader, sizeof(exifHeader)) ||
         !writeAll(fd, exif.data(), exif.size()) || !writeAll(fd, xmpHeader, sizeof(xmpHeader)) ||
-        !writeAll(fd, xmp.data(), xmp.size()) || !writeAll(fd, baseJpeg + 2u, baseSize - 2u)) {
+        !writeAll(fd, xmp.data(), xmp.size()) ||
+        !writeAll(fd, iccFor(context).data(), iccFor(context).size()) || !writeAll(fd, baseJpeg + 2u, baseSize - 2u)) {
         return false;
     }
     encodeMsOut = baseMs;
@@ -323,7 +329,8 @@ bool JpegCaptureWriter::start(std::uint64_t requestId, const void* rgba8, std::s
                         };
                         if (!writeAll(fd, soi, sizeof(soi)) || !writeAll(fd, exifHeader, sizeof(exifHeader)) ||
                             !writeAll(fd, exif.data(), exif.size()) || !writeAll(fd, xmpHeader, sizeof(xmpHeader)) ||
-                            !writeAll(fd, xmp.data(), xmp.size()) || !writeBody()) {
+                            !writeAll(fd, xmp.data(), xmp.size()) ||
+                            !writeAll(fd, iccFor(context).data(), iccFor(context).size()) || !writeBody()) {
                             done.error = "JPEG write failed: " + std::string(std::strerror(errno));
                         }
                     }
