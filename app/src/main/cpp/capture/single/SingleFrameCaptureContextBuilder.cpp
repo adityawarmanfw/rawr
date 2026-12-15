@@ -124,6 +124,24 @@ develop::rendered::RenderedStillContext makeSingleFrameRenderContext(
             }
         }
         rendered.diagnosticsEnabled = jpeg->develop.pipelineDiagnosticsEnabled;
+        // Full-resolution RGB gain map fit on the GPU for single-frame stills
+        // up to 13 MP: the renderer already has the wide-range map in VRAM and
+        // the CPU fit + highlight colour restore cost ~165 ms per shot. Larger
+        // frames (50 MP) and diagnostic dumps keep the CPU path until the
+        // parity and memory budgets are proven there.
+        // Aspect-cropped shots also stay on the CPU path: the writer crops base
+        // and map after fit, while the CPU fit runs on the cropped map. Fitting
+        // the uncropped frame would leak the ceiling/range of pixels outside the
+        // selected aspect into EXIF.
+        if (rendered.ultraHdrEnabled && !rendered.diagnosticsEnabled) {
+            const auto& output = jpeg->output;
+            const auto& uh = output.ultraHdr;
+            const uint64_t pixels = uint64_t(rendered.width) * rendered.height;
+            if (uh.fullResMap && uh.gamma == 1.0f && uh.gainMapMinLog2 == 0.0f && uh.gainMapMaxLog2 > 0.0f &&
+                uh.offsetSdr > 0.0f && uh.offsetHdr > 0.0f && !(output.aspectNum && output.aspectDen) &&
+                pixels <= 13'000'000u)
+                rendered.gainMapFitParams = uh;
+        }
         rendered.cfaPattern = captured.metadata.cameraContext->rawPreviewCfa;
         rendered.lensShading = develop::highlight::LensShadingMapSnapshot::fromMetadata(
             captured.metadata, jpeg->develop.lensShadingCorrectionEnabled);
