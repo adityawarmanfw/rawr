@@ -49,6 +49,8 @@ data class ViewfinderQuickState(
     val dynamicRange: com.rawr.camera.settings.model.AutoKeyExposure = com.rawr.camera.settings.model.AutoKeyExposure.Off,
     /** Photo only; null is off. */
     val captureSharpening: com.rawr.camera.settings.model.CaptureSharpeningLevel? = null,
+    /** Photo or video denoise, whichever the current capture mode renders with. */
+    val denoise: Boolean = false,
     val dcps: List<DcpQuickState> = emptyList(),
     val levelMeterEnabled: Boolean = false,
     /** Recording locks the rail like it locks the render profile. */
@@ -81,6 +83,7 @@ internal fun SettingsValues.toViewfinderQuickState(
         antiFlicker = antiFlicker,
         dynamicRange = if (isVideo) videoAutoKeyExposure else autoKeyExposure,
         captureSharpening = photoCaptureSharpeningLevel.takeIf { photoCaptureSharpeningEnabled },
+        denoise = if (isVideo) videoDenoiseEnabled else photoDenoise is com.rawr.camera.settings.model.DenoiseConfig.Wavelet,
         highlight = HighlightQuickState(
             mode = when {
                 !enabled -> HighlightQuickMode.Off
