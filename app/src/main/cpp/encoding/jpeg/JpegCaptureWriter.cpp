@@ -109,8 +109,9 @@ int tjSubsampling(ChromaSubsampling s) {
 JpegCaptureWriter::~JpegCaptureWriter() { reset(); }
 
 namespace {
-// Every JPEG is encoded in sRGB; the profile makes that explicit for viewers that would otherwise guess.
-const std::vector<unsigned char>& iccFor(const JpegCaptureContext&) { return iccApp2Segment(false); }
+const std::vector<unsigned char>& iccFor(const JpegCaptureContext& context) {
+    return iccApp2Segment(context.outputGamut == OutputGamut::DisplayP3);
+}
 // Pure byte mux (MPF + GContainer/hdrgm XMP + ISO 21496-1); ported constants
 // live in gainmap::UltrahdrMux.
  bool assembleUltraHdr(const unsigned char* baseJpeg, std::size_t baseSize, const unsigned char* mapJpeg,

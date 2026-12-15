@@ -156,6 +156,8 @@ using rawrcam::jni::DenoiseIntent;
 // into each capture's JPEG context at the shutter, so a later change never reaches it.
 std::atomic<uint32_t> gPhotoAspectNum{0};
 std::atomic<uint32_t> gPhotoAspectDen{0};
+// JPEG output primaries (Display P3 when set), frozen into each capture at the shutter the same way.
+std::atomic<bool> gPhotoDisplayP3{false};
 using rawrcam::jni::parseDenoiseSpec;
 void fillJpegContext(JNIEnv* env, rawrcam::capture::JpegCaptureRequest& jpeg, jint fd, jint rotation,
                      int64_t wallClockMillis, int16_t utcOffsetMinutes, const std::string& make,
@@ -188,6 +190,9 @@ void fillJpegContext(JNIEnv* env, rawrcam::capture::JpegCaptureRequest& jpeg, ji
                                   ? rawrcam::encoding::jpeg::ChromaSubsampling::Yuv444
                                   : (jpegSubsampling == 1 ? rawrcam::encoding::jpeg::ChromaSubsampling::Yuv422
                                                           : rawrcam::encoding::jpeg::ChromaSubsampling::Yuv420);
+    jpeg.output.outputGamut = gPhotoDisplayP3.load(std::memory_order_relaxed)
+                                  ? rawrcam::encoding::jpeg::OutputGamut::DisplayP3
+                                  : rawrcam::encoding::jpeg::OutputGamut::SRgb;
     jpeg.output.ultraHdr.enabled = ultraHdrEnabled == JNI_TRUE;
     jpeg.output.ultraHdr.gainmapQuality = std::clamp(static_cast<int>(ultraHdrGainmapQuality), 1, 100);
 }
@@ -198,6 +203,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreview
     const bool valid = num > 0 && den > 0;
     gPhotoAspectNum.store(valid ? static_cast<uint32_t>(num) : 0u, std::memory_order_relaxed);
     gPhotoAspectDen.store(valid ? static_cast<uint32_t>(den) : 0u, std::memory_order_relaxed);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setPhotoDisplayP3(
+    JNIEnv*, jobject, jboolean enabled) {
+    gPhotoDisplayP3.store(enabled == JNI_TRUE, std::memory_order_relaxed);
 }
 extern "C" JNIEXPORT jlong JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_create(
     JNIEnv* env, jobject, jstring filesDir, jstring nativeLibraryDir, jstring customDriverPath) {

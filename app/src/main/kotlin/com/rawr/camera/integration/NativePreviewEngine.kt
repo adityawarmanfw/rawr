@@ -33,6 +33,8 @@ class NativePreviewEngine {
     external fun setVideoSurface(handle: Long, surface: Surface?, width: Int, height: Int, bitDepth: Int): Boolean
     /** Photo aspect for the next shutters (JPEG crop); 0:0 = full frame. Thread-safe, no posting needed. */
     external fun setPhotoAspect(num: Int, den: Int)
+    /** JPEG output primaries for the next shutters: false = sRGB, true = Display P3. Thread-safe. */
+    external fun setPhotoDisplayP3(enabled: Boolean)
     external fun setVideoPreviewCrop(handle: Long, width: Int, height: Int, aspectNum: Int, aspectDen: Int)
     external fun prewarmVideo(handle: Long, width: Int, height: Int, bitDepth: Int)
     external fun releaseVideoProcessing(handle: Long)

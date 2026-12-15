@@ -48,6 +48,9 @@ class RawPreviewCoordinator(application: Application) : AutoCloseable {
     /** Frozen into each capture at the shutter, so it is set at once rather than posted. */
     fun setPhotoAspect(num: Int, den: Int) = native.setPhotoAspect(num, den)
 
+    /** Frozen into each capture at the shutter, like the aspect. */
+    fun setPhotoDisplayP3(enabled: Boolean) = native.setPhotoDisplayP3(enabled)
+
     fun clearVideoPreviewCrop() = postNative { native.setVideoPreviewCrop(nativeHandle, 0, 0, 0, 0) }
 
     /**
