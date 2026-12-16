@@ -1,6 +1,7 @@
 #include "vk_test_common.hpp"
 #include "post_demosaic/PostDemosaicProcessor.h"
 #include "capture_sharpening/CaptureSharpening.h"
+#include "capture_sharpening/FineDetail.h"
 
 #include <dual/Dual.hpp>
 #include <rcd/Rcd.hpp>
@@ -79,6 +80,8 @@ struct Arguments {
     bool preserveReconstructedHighlights = false;
     uint32_t captureSharpenIterations = 0;
     float captureSharpenRadius = 0.0f;  // > 0: fixed radius instead of the auto estimate  // RT capture sharpening after demosaic (app levels: 2, 3, 4, 6)
+    float fineDetail = 0.0f;  // > 0: fine-detail sharpening in the capture sharpening slot (strength, 1 = fitted curve)
+    float fineDetailNoise[2] = {-1.0f, 0.0f};  // its noise model a, b (green variance = a x + b); required with --fine-detail
     bool quadfix = false;
     bool quadfixFastMedian = false;
     float exposureEV = 0.0f;
@@ -252,6 +255,11 @@ Arguments parseArguments(int argc, char** argv) {
         else if (value == "--preserve-reconstructed") args.preserveReconstructedHighlights = true;
         else if (value == "--capture-sharpen-radius" && i + 1 < argc) args.captureSharpenRadius = std::stof(argv[++i]);
         else if (value == "--capture-sharpen" && i + 1 < argc) args.captureSharpenIterations = static_cast<uint32_t>(std::stoul(argv[++i]));
+        else if (value == "--fine-detail" && i + 1 < argc) args.fineDetail = std::stof(argv[++i]);
+        else if (value == "--fine-detail-noise" && i + 1 < argc) {
+            if (std::sscanf(argv[++i], "%f,%f", &args.fineDetailNoise[0], &args.fineDetailNoise[1]) != 2)
+                throw std::runtime_error("--fine-detail-noise expects a,b");
+        }
         else if (value == "--exposure-ev" && i + 1 < argc) {
             args.exposureEV = std::stof(argv[++i]);
             args.hasExposureEV = true;
@@ -364,6 +372,8 @@ Arguments parseArguments(int argc, char** argv) {
     if (args.appColoropp && (args.preserveReconstructedHighlights ||
                              args.rtHighlightCompression != 0 || !args.singleVariant || !args.singleRecovery))
         throw std::runtime_error("--app-coloropp requires --single-recovery 1");
+    if (args.fineDetail > 0.0f && (args.captureSharpenIterations > 0 || args.fineDetailNoise[0] < 0.0f))
+        throw std::runtime_error("--fine-detail needs --fine-detail-noise a,b and replaces --capture-sharpen");
     if (args.demosaicedRgb && (args.linearRgb || args.dumpDemosaic || args.quadfix))
         throw std::runtime_error("--demosaiced-rgb cannot be combined with linear RGB, dump, or quadfix");
     if (args.film && (args.spirvDir.empty() || args.hanatosPath.empty() || args.gamutPath.empty())) {
@@ -992,6 +1002,22 @@ int main(int argc, char** argv) {
                                                 VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
                     vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0,
                                          0, nullptr, 0, nullptr, 1, &csReady);
+                }
+                std::unique_ptr<rawr::capsharp::FineDetail> fineDetail;
+                if (args.fineDetail > 0.0f) {  // the same slot: in place on the demosaiced pre-WB image
+                    fineDetail = std::make_unique<rawr::capsharp::FineDetail>(
+                        rawr::vk::GpuContext{context.pd, context.dev, context.qf});
+                    rawr::capsharp::FineDetailInfo fd{};
+                    fd.commandBuffer = command;
+                    fd.width = config.width;
+                    fd.height = config.height;
+                    fd.image = source.i;
+                    fd.view = source.v;
+                    for (int c = 0; c < 3; ++c) fd.whiteBalance[c] = config.wbRgb[c];
+                    fd.strength = args.fineDetail;
+                    fd.noiseA = args.fineDetailNoise[0];
+                    fd.noiseB = args.fineDetailNoise[1];
+                    if (!fineDetail->record(fd)) throw std::runtime_error("fine detail record failed");
                 }
                 post.record(command, source.i, source.v, clipImage.i, clipImage.v,
                             config.wbRgb, recovery, {}, VK_NULL_HANDLE, args.preserveReconstructedHighlights,
