@@ -563,6 +563,9 @@ void MfsrCaptureJob::runStages(Published& published) {
         rawrcam::capture::applySingleFrameDevelopTimings(jpegContext.output, *result);
         outputInfo.demosaicLabel = "single-frame demosaic on the stitched merge";
         outputInfo.jpegInput = "stitched strip merge CFA";
+        outputInfo.chromaDenoiseLabel = result->context && result->context->chromaDenoise
+                                            ? "chroma (measured per image, merged)"
+                                            : "off";
         {
             const bool filmActual = completed.filmRendered && !jpegContext.output.filmDescription.empty();
             jpegContext.output.imageDescription =
