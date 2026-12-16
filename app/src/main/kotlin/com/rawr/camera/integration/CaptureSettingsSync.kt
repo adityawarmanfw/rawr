@@ -115,6 +115,12 @@ internal class CaptureSettingsSync(
             previewCoordinator.setAutoMinFps(com.rawr.camera.settings.model.autoMinFpsForId(it))
         }
         syncSetting({ it.persistZslRingEnabled }) { previewCoordinator.setPersistZslRingEnabled(it) }
+        // Rawr 17U fork: Video mode and fps reach the engine before the camera opens (this binding is part of the
+        // initial-config gate). At 60 fps the 1x pads more sensor rows; sent later, the first viewfinder frames
+        // were cropped for 30 fps and then jumped ~12% sideways (4K60 opening).
+        syncSetting({ it.isVideo to com.rawr.camera.settings.model.videoFpsOrDefault(it.videoFps) }) { (video, fps) ->
+            previewCoordinator.setVideoMode(video, fps)
+        }
         syncSetting({ it.photoLensShadingEnabled }) { previewCoordinator.setLensShadingCorrectionEnabled(it) }
         // The viewfinder frames what the current mode saves.
         syncSetting({ if (it.isVideo) it.videoDistortionCorrectionEnabled else it.distortionCorrectionEnabled }) {
