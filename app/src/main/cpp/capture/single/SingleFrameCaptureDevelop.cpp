@@ -48,8 +48,9 @@ bool SingleFrameCaptureDevelop::start(const std::shared_ptr<const rawrcam::imagi
         }
         const auto& camera = *captured.metadata.cameraContext;
         const auto& jpegContext = request;
-        const auto turns = geometry::presentationQuarterTurns(camera.geometry.sensorOrientationDegrees,
-                                                              jpegContext.output.deviceRotationDegrees);
+        const auto turns = geometry::stillQuarterTurns(camera.geometry.sensorOrientationDegrees,
+                                                       jpegContext.output.deviceRotationDegrees,
+                                                       camera.lensFacing == rawrcam::geometry::kLensFacingFront);
         context_ = makeSingleFrameRenderContext(captured, tonemapParams, aePostGain, turns, filmEnabled, filmLook,
                                                 &request, diagnostic_);
 
