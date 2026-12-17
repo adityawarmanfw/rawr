@@ -121,7 +121,7 @@ private fun FilmStockGridPart(
     }
 }
 
-/** One-tap preset chips, grouped Factory / Yours. Same action as the preset list rows. */
+/** One-tap preset chips, grouped Yours / Factory (your own looks first). Same action as the preset list rows. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FilmSimPresetChips(
@@ -131,20 +131,6 @@ internal fun FilmSimPresetChips(
     onSelect: (String) -> Unit
 ) {
     Column {
-        FilmOptionLabel("Factory")
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = SettingsSliderVerticalPadding)
-        ) {
-            factory.forEach { preset ->
-                CompactFilterChip(
-                    selected = selectedId == preset.id,
-                    onClick = { onSelect(preset.id) },
-                    label = preset.name
-                )
-            }
-        }
         if (user.isNotEmpty()) {
             FilmOptionLabel("Yours")
             FlowRow(
@@ -159,6 +145,20 @@ internal fun FilmSimPresetChips(
                         label = preset.name
                     )
                 }
+            }
+        }
+        FilmOptionLabel("Factory")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = SettingsSliderVerticalPadding)
+        ) {
+            factory.forEach { preset ->
+                CompactFilterChip(
+                    selected = selectedId == preset.id,
+                    onClick = { onSelect(preset.id) },
+                    label = preset.name
+                )
             }
         }
     }
