@@ -1218,6 +1218,11 @@ struct NativeCameraController::Impl final : CameraEventSink {
         };
         control.recordingFps = recordingFpsPreference > 0 && fixedFpsSupported() ? recordingFpsPreference : 0;
         cadencePolicy.setRecordingFps(control.recordingFps);
+        // Rawr 17U fork: the fresh controls above start in Photo; Video mode and its fps must be in the session
+        // parameters. Without this the session opened at 10..30 fps and the 17U's 1x switched sensor mode
+        // (full rows -> 60 fps padded rows) a few frames later: the viewfinder jumped ~12% sideways at 4K60.
+        control.videoMode = cadencePolicy.videoMode();
+        control.videoPreviewFps = cadencePolicy.videoFps();
         if (!sameCameraRestart) cadencePolicy.clearShutterAngle();
         applyHeldShutterLocked();
         // Vendor full-size modes (vivo X300 Ultra 50 MP) crash the camera
