@@ -247,6 +247,23 @@ class SettingsBackupStoreTest {
             store.prepare(store.read(plain), setOf(BackupSection.LensProfiles)).merge(customised).controlArrangement)
     }
 
+    @Test fun theMemPlacesAreBackedUpWithSettings() {
+        val night = com.rawr.camera.mem.MemSlot(
+            "NIGHT", com.rawr.camera.model.ExposureMode.Manual, "ss:66000000", "iso:800", "ev:0",
+            com.rawr.camera.model.WhiteBalanceMode.ManualTempTint, 4300, -5,
+            com.rawr.camera.model.FocusMode.Mf, .4f, "base", dng = true, jpeg = false, rawrAe = true
+        )
+        val places = listOf(null, night, null, null, null)
+        val uri = export(defaults.copy(memSlots = places), setOf(BackupSection.Settings))
+        val restored = store.prepare(store.read(uri), setOf(BackupSection.Settings)).merge(defaults)
+        assertEquals(places, restored.memSlots.let { saved -> List(5) { saved.getOrNull(it) } })
+
+        // Other sections leave the places alone.
+        val plain = export(defaults.copy(lensProfiles = builtIn), BackupSection.entries.toSet())
+        assertEquals(places, store.prepare(store.read(plain), setOf(BackupSection.LensProfiles))
+            .merge(defaults.copy(memSlots = places, lensProfiles = builtIn)).memSlots)
+    }
+
     @Test fun currentBackupCanImportOnlyOneOfItsSections() {
         val uri = export(defaults.copy(locationTagging = true, lensProfiles = builtIn), BackupSection.entries.toSet())
         val result = store.prepare(store.read(uri), setOf(BackupSection.LensProfiles)).merge(defaults)

@@ -18,6 +18,8 @@ sealed interface CaptureQuickEvent {
     /** The user rearranged the capture-screen slots or drawers. */
     data class SetArrangement(val arrangement: com.rawr.camera.model.ControlArrangement) : CaptureQuickEvent
     data class SetLevelMeter(val enabled: Boolean) : CaptureQuickEvent
+    /** The MEM places were saved, renamed or deleted. */
+    data class SetMemSlots(val slots: List<com.rawr.camera.mem.MemSlot?>) : CaptureQuickEvent
     data object ToggleRawrAe : CaptureQuickEvent
     data class SetMetering(val metering: RawrMetering) : CaptureQuickEvent
     /** Any rawr AE setting; the drawer sends the whole value with one field changed. */

@@ -621,6 +621,8 @@ data class SettingsValues(
     val lensVariants: Map<String, String> = emptyMap(),
     /** What the user placed in each capture-screen slot and drawer. */
     val controlArrangement: com.rawr.camera.model.ControlArrangement = com.rawr.camera.model.ControlArrangement.Default,
+    /** The saved MEM places, in order; empty (or shorter than the five places) means the rest are empty. */
+    val memSlots: List<com.rawr.camera.mem.MemSlot?> = emptyList(),
     val antiFlicker: AntiFlicker = AntiFlicker.Auto,
     val exposureStep: ExposureStep = ExposureStep.Third,
     val highlightProtection: HighlightProtection = HighlightProtection.High,
