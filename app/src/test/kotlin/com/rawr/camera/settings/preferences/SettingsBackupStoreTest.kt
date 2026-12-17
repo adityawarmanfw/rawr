@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
+import com.rawr.camera.settings.restoreDefault
 import com.rawr.camera.settings.BackupExportSelection
 import com.rawr.camera.settings.architecture.SettingsEditor
 import com.rawr.camera.settings.model.*
@@ -413,7 +414,7 @@ class SettingsBackupStoreTest {
     @Test fun theBackupTellsWhereItCameFrom() {
         val before = System.currentTimeMillis()
         val info = store.read(export(defaults, setOf(BackupSection.LensProfiles))).info
-        assertTrue(info.fromThisPhone)
+        assertTrue(info.sameModel)
         assertEquals(android.os.Build.MODEL, info.model)
         assertNotNull(info.deviceName)
         assertNotNull(info.androidVersion)
@@ -431,10 +432,23 @@ class SettingsBackupStoreTest {
             zip.write("""{$schema,"self_timer":{"type":"string","value":"FiveSeconds"}}""".toByteArray()); zip.closeEntry()
         }
         val info = store.read(Uri.fromFile(file)).info
-        assertFalse(info.fromThisPhone)
+        assertFalse(info.sameModel)
         assertEquals("vivo V2562", info.deviceName)
         assertEquals("1.2", info.appVersion)
         assertEquals(1797503334882L, info.createdAtMs)
+    }
+
+    @Test fun aBackupThatNamesNoPhoneCountsAsAnotherPhone() {
+        val file = temp()
+        ZipOutputStream(file.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("manifest.json")); zip.write("""{"format":1,"sections":["settings"]}""".toByteArray()); zip.closeEntry()
+            zip.putNextEntry(ZipEntry("settings.json"))
+            zip.write("""{$schema,"self_timer":{"type":"string","value":"FiveSeconds"}}""".toByteArray()); zip.closeEntry()
+        }
+        val info = store.read(Uri.fromFile(file)).info
+        assertFalse(info.sameModel)
+        assertNull(info.deviceName)
+        assertFalse(restoreDefault(BackupSection.LensProfiles, info))
     }
 
     @Test fun theAppLanguageTravelsWithTheInterface() {

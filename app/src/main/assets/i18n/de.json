@@ -1952,7 +1952,6 @@
   "Fine detail (experimental)": "Feindetail (experimentell)",
   "Android": "Android",
   "Made on": "Erstellt auf",
-  "This phone": "Dieses Telefon",
   "Unknown phone": "Unbekanntes Telefon",
   "From another phone: Capture, Video encoder and Lens profiles are tuned to the phone they came from, so they start unticked.": "Von einem anderen Telefon: Aufnahme, Video-Encoder und Objektivprofile sind auf das ursprüngliche Telefon abgestimmt und daher zunächst nicht ausgewählt.",
   "Interface": "Oberfläche",
@@ -1974,5 +1973,6 @@
   "Looks you made or imported": "Looks, die du erstellt oder importiert hast",
   "Current photo and video image settings and JPEG": "Aktuelle Bildeinstellungen für Foto und Video sowie JPEG",
   "Pick what goes in: settings, saved looks, lens profiles and LUT profiles, as one zip. Save location and GPU driver stay on this phone.": "Wähle, was enthalten ist: Einstellungen, gespeicherte Looks, Objektivprofile und LUT-Profile, als eine Zip-Datei. Speicherort und GPU-Treiber bleiben auf diesem Telefon.",
-  "Pick a zip, then choose what to restore": "Wähle eine Zip-Datei und dann, was wiederhergestellt wird"
+  "Pick a zip, then choose what to restore": "Wähle eine Zip-Datei und dann, was wiederhergestellt wird",
+  "Same model as this phone": "Gleiches Modell wie dieses Telefon"
 }

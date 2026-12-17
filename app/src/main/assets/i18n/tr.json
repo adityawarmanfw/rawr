@@ -2322,7 +2322,6 @@
   "Fine detail (experimental)": "İnce detay (deneysel)",
   "Android": "Android",
   "Made on": "Oluşturulan cihaz:",
-  "This phone": "Bu telefon",
   "Unknown phone": "Bilinmeyen telefon",
   "From another phone: Capture, Video encoder and Lens profiles are tuned to the phone they came from, so they start unticked.": "Başka bir telefondan: Çekim, Video Kodlayıcı ve Lens profilleri kaynak telefona göre ayarlıdır, bu yüzden işaretsiz başlar.",
   "Interface": "Arayüz",
@@ -2344,5 +2343,6 @@
   "Looks you made or imported": "Oluşturduğunuz veya içe aktardığınız görünümler",
   "Current photo and video image settings and JPEG": "Fotoğraf ve video için geçerli görüntü ayarları ve JPEG",
   "Pick what goes in: settings, saved looks, lens profiles and LUT profiles, as one zip. Save location and GPU driver stay on this phone.": "Nelerin dahil olacağını seçin: ayarlar, kayıtlı görünümler, lens profilleri ve LUT profilleri, tek bir zip olarak. Kayıt konumu ve GPU sürücüsü bu telefonda kalır.",
-  "Pick a zip, then choose what to restore": "Bir zip seçin, sonra neyin geri yükleneceğini seçin"
+  "Pick a zip, then choose what to restore": "Bir zip seçin, sonra neyin geri yükleneceğini seçin",
+  "Same model as this phone": "Bu telefonla aynı model"
 }

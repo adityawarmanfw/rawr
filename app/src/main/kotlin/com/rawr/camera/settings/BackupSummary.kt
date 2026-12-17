@@ -9,7 +9,7 @@ internal val phoneTunedSections = setOf(BackupSection.Capture, BackupSection.Vid
 
 /** Whether [section] starts ticked in the restore dialog. */
 internal fun restoreDefault(section: BackupSection, info: BackupInfo): Boolean =
-    section.defaultOn && (info.fromThisPhone || section !in phoneTunedSections)
+    section.defaultOn && (info.sameModel || section !in phoneTunedSections)
 
 /**
  * The lines the restore dialog shows above the sections: where the backup came from, which app made it and
@@ -17,31 +17,22 @@ internal fun restoreDefault(section: BackupSection, info: BackupInfo): Boolean =
  */
 internal fun backupSummary(info: BackupInfo, tr: (String) -> String, formatDate: (Long) -> String): List<String> =
     buildList {
-        val device = info.deviceName ?: tr("Unknown phone")
-        val thisPhone = if (info.fromThisPhone && info.deviceName != null) " (" + tr("This phone") + ")" else ""
-        add(
-            listOfNotNull(
-                tr("Made on") + " " + device + thisPhone,
-                info.androidVersion?.let { tr("Android") + " " + it }
-            ).joinToString(" · ")
-        )
-        listOfNotNull(
-            info.appVersion?.let { version ->
-                "Rawr $version" + (info.appBuildType?.takeIf { it != "release" }?.let { " ($it)" } ?: "")
-            },
-            info.createdAtMs?.let(formatDate)
-        ).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(" · ")) }
-        listOfNotNull(
-            info.lensProfileCount?.let { tr("Lens profiles") + ": " + it },
-            info.lutProfileCount?.let { tr("LUT profiles") + ": " + it }
-        ).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(" · ")) }
-        if (!info.fromThisPhone) {
+        add(tr("Made on") + " " + (info.deviceName ?: tr("Unknown phone")))
+        if (info.sameModel && info.deviceName != null) add(tr("Same model as this phone"))
+        info.androidVersion?.let { add(tr("Android") + " " + it) }
+        info.appVersion?.let { version ->
+            add("Rawr $version" + (info.appBuildType?.takeIf { it != "release" }?.let { " ($it)" } ?: ""))
+        }
+        info.createdAtMs?.let { add(formatDate(it)) }
+        info.lensProfileCount?.let { add(tr("Lens profiles") + ": " + it) }
+        info.lutProfileCount?.let { add(tr("LUT profiles") + ": " + it) }
+        if (!info.sameModel) {
             add(tr("From another phone: Capture, Video encoder and Lens profiles are tuned to the phone they came from, so they start unticked."))
         }
     }
 
 /**
- * The message after a restore. Restoring in add mode says what each library got: "Saved looks: added 2 ·
+ * The message after a restore. Restoring in add mode says what each library got: "Saved looks: added 2,
  * skipped 1 (you already have it)", so a skipped item is never a surprise.
  */
 internal fun restoreMessage(report: RestoreReport, tr: (String) -> String): String {
@@ -49,7 +40,7 @@ internal fun restoreMessage(report: RestoreReport, tr: (String) -> String): Stri
         val added = report.added[section] ?: 0
         val skipped = report.skipped[section] ?: 0
         tr(section.label) + ": " + tr("added") + " " + added +
-            if (skipped > 0) " · " + tr("skipped") + " " + skipped + " (" + tr("you already have them") + ")" else ""
+            if (skipped > 0) ", " + tr("skipped") + " " + skipped + " (" + tr("you already have them") + ")" else ""
     }
     return (listOf(tr("Backup restored")) + lines).joinToString("\n")
 }

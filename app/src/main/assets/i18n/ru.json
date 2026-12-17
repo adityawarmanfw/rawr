@@ -1952,7 +1952,6 @@
   "Fine detail (experimental)": "Мелкие детали (экспериментально)",
   "Android": "Android",
   "Made on": "Создано на",
-  "This phone": "Этот телефон",
   "Unknown phone": "Неизвестный телефон",
   "From another phone: Capture, Video encoder and Lens profiles are tuned to the phone they came from, so they start unticked.": "С другого телефона: «Съёмка», «Видеокодировщик» и «Профили объективов» настроены под исходный телефон, поэтому по умолчанию не отмечены.",
   "Interface": "Интерфейс",
@@ -1974,5 +1973,6 @@
   "Looks you made or imported": "Стили, которые вы создали или импортировали",
   "Current photo and video image settings and JPEG": "Текущие настройки изображения для фото и видео и JPEG",
   "Pick what goes in: settings, saved looks, lens profiles and LUT profiles, as one zip. Save location and GPU driver stay on this phone.": "Выберите, что включить: настройки, сохранённые стили, профили объективов и профили LUT, в одном zip. Папка сохранения и драйвер GPU остаются на этом телефоне.",
-  "Pick a zip, then choose what to restore": "Выберите zip, затем что восстановить"
+  "Pick a zip, then choose what to restore": "Выберите zip, затем что восстановить",
+  "Same model as this phone": "Та же модель, что и этот телефон"
 }

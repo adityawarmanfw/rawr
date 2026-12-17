@@ -129,7 +129,7 @@ class BackupInfo internal constructor(
     val androidVersion: String?,
     val createdAtMs: Long?,
     /** False only when the backup names a phone and it is not this one. */
-    val fromThisPhone: Boolean,
+    val sameModel: Boolean,
     val lensProfileCount: Int?,
     val lutProfileCount: Int?
 ) {
@@ -354,7 +354,8 @@ class SettingsBackupStore(
             model = model,
             androidVersion = text("androidVersion"),
             createdAtMs = manifest?.optLong("createdAtMs", 0L)?.takeIf { it > 0 },
-            fromThisPhone = (model == null || model == Build.MODEL) && (device == null || device == Build.DEVICE),
+            // A backup that names no model (older apps did not) is treated as another phone: its lenses cannot be trusted.
+            sameModel = model != null && model == Build.MODEL && (device == null || device == Build.DEVICE),
             lensProfileCount = if (BackupSection.LensProfiles in found) values.lensProfiles?.size else null,
             lutProfileCount = if (BackupSection.Luts in found) values.userLutProfiles.size else null
         )
@@ -441,7 +442,7 @@ class SettingsBackupStore(
             if (BackupSection.LensProfiles in chosen) {
                 val lenses = if (adding) {
                     val mine = current.effectiveLensProfiles(deviceLensesIfNeeded(current))
-                    val result = LibraryMerge.lenses(backup.lensProfiles.orEmpty(), mine, contents.info.fromThisPhone)
+                    val result = LibraryMerge.lenses(backup.lensProfiles.orEmpty(), mine, contents.info.sameModel)
                     added[BackupSection.LensProfiles] = result.added.size
                     skipped[BackupSection.LensProfiles] = result.skipped
                     result.added

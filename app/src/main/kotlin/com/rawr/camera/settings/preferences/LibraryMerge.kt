@@ -59,12 +59,12 @@ internal object LibraryMerge {
      * "Name (2)": tuned lenses are what people share. Lenses from another phone model come in switched off:
      * their camera ids may not exist here, and a lens the camera cannot open must not be the one in use.
      */
-    fun lenses(backup: List<LensProfile>, mine: List<LensProfile>, fromThisPhone: Boolean): Result<LensProfile> {
+    fun lenses(backup: List<LensProfile>, mine: List<LensProfile>, sameModel: Boolean): Result<LensProfile> {
         val have = mine.mapTo(mutableSetOf()) { lensIdentity(it) }
         val names = mine.mapTo(mutableSetOf()) { it.name }
         val added = backup.filter { have.add(lensIdentity(it)) }.map { lens ->
             val name = uniqueName(lens.name, names).also { names += it }
-            lens.copy(name = name, enabled = lens.enabled && fromThisPhone)
+            lens.copy(name = name, enabled = lens.enabled && sameModel)
         }
         return Result(added, backup.size - added.size)
     }

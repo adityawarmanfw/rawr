@@ -42,10 +42,10 @@ class LibraryRestoreTest {
 
     private fun restore(
         mine: SettingsValues, theirs: SettingsValues, sections: Set<BackupSection>, add: Boolean,
-        fromThisPhone: Boolean = true
+        sameModel: Boolean = true
     ): Pair<SettingsValues, RestoreReport> {
         val read = store.read(export(theirs, sections))
-        val contents = if (fromThisPhone) read else BackupContents(
+        val contents = if (sameModel) read else BackupContents(
             read.sections, read.values, read.lutFiles, read.dcpFiles,
             BackupInfo(2, null, null, "other", "Other", null, null, false, null, null), read.language
         )
@@ -140,7 +140,7 @@ class LibraryRestoreTest {
 
     @Test fun lensesFromAnotherPhoneComeInSwitchedOff() {
         val theirs = defaults.copy(lensProfiles = builtIn + LensProfile(name = "Tele", cameraId = "2"))
-        val (result, _) = restore(defaults, theirs, setOf(BackupSection.LensProfiles), add = true, fromThisPhone = false)
+        val (result, _) = restore(defaults, theirs, setOf(BackupSection.LensProfiles), add = true, sameModel = false)
         assertTrue(result.lensProfiles!!.first { it.name == "Main" }.enabled)
         assertFalse(result.lensProfiles!!.first { it.name == "Tele" }.enabled)
     }
