@@ -1933,5 +1933,8 @@
   "Photo aspect ratio": "Foto-Seitenverhältnis",
   "Video aspect ratio": "Video-Seitenverhältnis",
   "Full frame": "Vollbild",
-  "Digital and IMAX": "Digital und IMAX"
+  "Digital and IMAX": "Digital und IMAX",
+  "Fine Detail Sharpening": "Feindetail-Schärfung",
+  "Capture sharpening boosts fine texture by its own noise level instead of deconvolving. JPEG only; uses the Capture Sharpening level.": "Die Aufnahmeschärfung hebt feine Textur anhand ihres eigenen Rauschpegels an, statt zu entfalten. Nur JPEG; nutzt die Stufe der Aufnahmeschärfung.",
+  "Fine detail (experimental)": "Feindetail (experimentell)"
 }

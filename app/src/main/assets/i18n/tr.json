@@ -2303,5 +2303,8 @@
   "Photo aspect ratio": "Fotoğraf en-boy oranı",
   "Video aspect ratio": "Video en-boy oranı",
   "Full frame": "Tam kare",
-  "Digital and IMAX": "Dijital ve IMAX"
+  "Digital and IMAX": "Dijital ve IMAX",
+  "Fine Detail Sharpening": "İnce detay keskinleştirme",
+  "Capture sharpening boosts fine texture by its own noise level instead of deconvolving. JPEG only; uses the Capture Sharpening level.": "Çekim keskinleştirme, ince dokuyu dekonvolüsyon yerine kendi gürültü düzeyine göre güçlendirir. Yalnızca JPEG; Çekim keskinleştirme düzeyini kullanır.",
+  "Fine detail (experimental)": "İnce detay (deneysel)"
 }

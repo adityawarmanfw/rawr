@@ -1933,5 +1933,8 @@
   "Photo aspect ratio": "Соотношение сторон фото",
   "Video aspect ratio": "Соотношение сторон видео",
   "Full frame": "Весь кадр",
-  "Digital and IMAX": "Цифровой и IMAX"
+  "Digital and IMAX": "Цифровой и IMAX",
+  "Fine Detail Sharpening": "Резкость мелких деталей",
+  "Capture sharpening boosts fine texture by its own noise level instead of deconvolving. JPEG only; uses the Capture Sharpening level.": "Резкость при съёмке усиливает мелкую текстуру по уровню собственного шума, а не деконволюцией. Только JPEG; использует уровень резкости при съёмке.",
+  "Fine detail (experimental)": "Мелкие детали (экспериментально)"
 }
