@@ -99,6 +99,8 @@ class SettingsActivity : ComponentActivity() {
 
     /** The backup dialog on show, if any; drawn over Settings in [setContent]. */
     private var backupDialog by mutableStateOf<BackupDialogRequest?>(null)
+    /** Title and details of a finished restore that has more to say than a toast can show. */
+    private var restoreNotice by mutableStateOf<Pair<String, String>?>(null)
 
     private val backupExportSelection = BackupExportSelection()
     private val backupExportFolderPicker =
@@ -149,6 +151,19 @@ class SettingsActivity : ComponentActivity() {
                     lensHardware = lensHardware
                 )
                 backupDialog?.let { request -> BackupDialog(request) { backupDialog = null } }
+                // A toast shows two lines at most, which cut the "skipped" part off; the result gets a dialog.
+                restoreNotice?.let { notice ->
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { restoreNotice = null },
+                        title = { androidx.compose.material3.Text(notice.first) },
+                        text = { androidx.compose.material3.Text(notice.second) },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(onClick = { restoreNotice = null }) {
+                                androidx.compose.material3.Text(tr("OK"))
+                            }
+                        }
+                    )
+                }
             }
         }
     }
@@ -245,13 +260,16 @@ class SettingsActivity : ComponentActivity() {
         action: String,
         offered: List<BackupSection>,
         summary: List<String> = emptyList(),
+        subtitle: String? = null,
         isOn: (BackupSection) -> Boolean = { it.defaultOn },
         restoring: Boolean = false,
         onCancel: () -> Unit = {},
         onChosen: (Set<BackupSection>, Boolean) -> Unit
     ) {
         // Only a restore can add to what is on the phone, and only a restore replaces anything.
-        backupDialog = BackupDialogRequest(title, action, offered, summary, isOn, restoring, restoring, onCancel, onChosen)
+        backupDialog = BackupDialogRequest(
+            title, subtitle, action, offered, summary, isOn, restoring, restoring, onCancel, onChosen
+        )
     }
 
     private fun chooseExportSections() {
@@ -320,11 +338,12 @@ class SettingsActivity : ComponentActivity() {
                 }
                 val info = contents.info
                 chooseSections(
-                    tr("Restore") + " " + name,
+                    tr("Restore"),
                     tr("Restore"),
                     BackupSection.entries.filter { it in contents.sections },
                     summary = backupSummary(info, ::tr) { java.text.DateFormat.getDateTimeInstance(
                         java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it)) },
+                    subtitle = name,
                     isOn = { restoreDefault(it, info) },
                     restoring = true,
                     onCancel = { store.discard(contents) }
@@ -349,11 +368,12 @@ class SettingsActivity : ComponentActivity() {
                                 if (language != null && language != I18n.CUSTOM && language in I18n.choices(this)) {
                                     I18n.select(this, language)
                                 }
-                                Toast.makeText(
-                                    this,
-                                    restoreMessage(restored.report, ::tr),
-                                    if (restored.report.isEmpty) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
-                                ).show()
+                                val message = restoreMessage(restored.report, ::tr)
+                                if (restored.report.isEmpty) {
+                                    Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                                } else {
+                                    restoreNotice = message.substringBefore('\n') to message.substringAfter('\n')
+                                }
                             }.onFailure {
                                 Toast.makeText(this, it.message ?: "Unable to restore backup", Toast.LENGTH_LONG).show()
                             }

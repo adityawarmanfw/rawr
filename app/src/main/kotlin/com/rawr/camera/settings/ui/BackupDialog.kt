@@ -1,17 +1,18 @@
 package com.rawr.camera.settings.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -26,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rawr.camera.i18n.tr
 import com.rawr.camera.settings.preferences.BackupSection
@@ -33,6 +36,8 @@ import com.rawr.camera.settings.preferences.BackupSection
 /** What the backup dialog shows and what happens with the answer; the same dialog serves export and restore. */
 internal class BackupDialogRequest(
     val title: String,
+    /** A quiet line under the title, e.g. the file name. */
+    val subtitle: String? = null,
     val action: String,
     val offered: List<BackupSection>,
     /** Facts about the backup, shown above the sections (the first line larger). */
@@ -70,48 +75,57 @@ internal fun BackupDialog(request: BackupDialogRequest, onDone: () -> Unit) {
     AlertDialog(
         modifier = Modifier.testTag(BackupDialogTags.DIALOG),
         onDismissRequest = { request.onCancel(); onDone() },
-        title = { Text(request.title) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                request.summary.forEachIndexed { index, line ->
+        title = {
+            Column {
+                Text(request.title)
+                request.subtitle?.let {
                     Text(
-                        line,
-                        style = if (index == 0) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
-                        color = if (index == 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = if (index == 0) 0.dp else 2.dp)
+                        it,
+                        style = noteStyle(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.MiddleEllipsis,
+                        modifier = Modifier.padding(top = 4.dp)
                     )
                 }
-                if (request.summary.isNotEmpty()) Spacer(Modifier.height(12.dp))
-                if (settings.isNotEmpty()) {
-                    GroupHeading(tr("Settings"), if (request.restoring) tr("Each one replaces what you have.") else null)
-                    settings.forEach { SectionRow(it, checked) }
+            }
+        },
+        text = {
+            Column {
+                // Only the sections scroll; the "add" switch stays in view below them.
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    if (request.summary.isNotEmpty()) SummaryCard(request.summary)
+                    if (settings.isNotEmpty()) {
+                        GroupHeading(tr("Settings"), if (request.restoring) tr("Each one replaces what you have.") else null)
+                        settings.forEach { SectionRow(it, checked) }
+                    }
+                    if (libraries.isNotEmpty()) {
+                        GroupHeading(tr("Your libraries"), tr("Things you made or imported."))
+                        libraries.forEach { SectionRow(it, checked) }
+                    }
                 }
-                if (libraries.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    GroupHeading(tr("Your libraries"), tr("Things you made or imported."))
-                    libraries.forEach { SectionRow(it, checked) }
-                    if (request.offerAdd) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 8.dp).alpha(if (anyLibrary) 1f else 0.4f)
-                                .clickable(enabled = anyLibrary) { add = !add }
-                                .testTag(BackupDialogTags.ADD_ROW),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(tr("Add to mine instead of replacing"), style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    tr("Keeps what you have and adds only what is new."),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = add && anyLibrary,
-                                onCheckedChange = { add = it },
-                                enabled = anyLibrary,
-                                modifier = Modifier.testTag(BackupDialogTags.ADD_SWITCH)
+                if (request.offerAdd && libraries.isNotEmpty()) {
+                    HorizontalDivider(Modifier.padding(top = 8.dp))
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp).alpha(if (anyLibrary) 1f else 0.4f)
+                            .clickable(enabled = anyLibrary) { add = !add }
+                            .testTag(BackupDialogTags.ADD_ROW),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(tr("Add to mine instead of replacing"), style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                tr("Keeps what you have and adds only what is new."),
+                                style = noteStyle(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        Switch(
+                            checked = add && anyLibrary,
+                            onCheckedChange = { add = it },
+                            enabled = anyLibrary,
+                            modifier = Modifier.testTag(BackupDialogTags.ADD_SWITCH)
+                        )
                     }
                 }
             }
@@ -136,10 +150,35 @@ internal fun BackupDialog(request: BackupDialogRequest, onDone: () -> Unit) {
     )
 }
 
+/** Small text in the normal font: the theme's small style is monospace, which wraps too much for sentences. */
+@Composable
+private fun noteStyle() = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Default)
+
+/** Who made the backup, in a quiet box so it reads as information, not as a choice. */
+@Composable
+private fun SummaryCard(lines: List<String>) {
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 16.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        lines.forEachIndexed { index, line ->
+            Text(
+                line,
+                style = if (index == 0) MaterialTheme.typography.bodyMedium else noteStyle(),
+                color = if (index == 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
 @Composable
 private fun GroupHeading(title: String, note: String?) {
-    Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-    if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.padding(top = 8.dp, bottom = 4.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        if (note != null) Text(note, style = noteStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
@@ -147,15 +186,14 @@ private fun SectionRow(section: BackupSection, checked: MutableMap<BackupSection
     Row(
         Modifier.fillMaxWidth().clickable { checked[section] = checked[section] != true }
             .testTag(BackupDialogTags.section(section)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(checked = checked[section] == true, onCheckedChange = { checked[section] = it })
-        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-            Text(tr(section.label), style = MaterialTheme.typography.bodyMedium)
+        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+            Text(tr(section.label), style = MaterialTheme.typography.bodyLarge)
             Text(
                 tr(section.description),
-                style = MaterialTheme.typography.bodySmall,
+                style = noteStyle(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
