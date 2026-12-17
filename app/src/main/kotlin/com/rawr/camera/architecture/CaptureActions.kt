@@ -35,6 +35,9 @@ data class SetVideoTorch(val on: Boolean) : PresentationCaptureAction
 
 data object CycleOutputFormat : PresentationCaptureAction
 
+/** Sets the output format directly (a saved MEM slot), without depending on the order the button cycles in. */
+data class SetOutputFormat(val format: com.rawr.camera.model.CaptureOutputFormat) : PresentationCaptureAction
+
 data object ToggleMonitorPanel : PresentationCaptureAction
 
 data object ToggleWhiteBalancePanel : PresentationCaptureAction

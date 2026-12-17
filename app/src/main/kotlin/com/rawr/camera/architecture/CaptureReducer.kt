@@ -47,6 +47,11 @@ object CaptureReducer {
             }
         }
 
+        is SetOutputFormat -> {
+            // A DNG-only lens shows DNG; the saved choice returns on other lenses.
+            if (state.capabilities.dngOnly) state else state.copy(dngEnabled = action.format.dng, jpegEnabled = action.format.jpeg)
+        }
+
         ToggleMonitorPanel -> {
             state.copy(
                 monitorPanelOpen = !state.monitorPanelOpen,
