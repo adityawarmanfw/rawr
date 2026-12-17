@@ -126,7 +126,9 @@ internal class DrawerContext(
     val onEditSlot: (ControlSlot?) -> Unit,
     val onClose: () -> Unit,
     /** Undo and redo for the look's controls, kept while the drawer is closed. */
-    val lookHistory: LookHistory
+    val lookHistory: LookHistory,
+    /** The MEM places and what applies them. */
+    val mem: MemSession
 ) {
     /** Look and Customize are locked while recording, so a drawer with nothing else in it has nothing to offer. */
     fun usable(pages: List<DrawerPage>): Boolean =
@@ -362,6 +364,7 @@ private fun DrawerPageContent(page: DrawerPage, context: DrawerContext) {
                 context.onQuickEvent(CaptureQuickEvent.SetArrangement(context.quick.arrangement.copy(minimal = !context.quick.arrangement.minimal)))
             }
         )
+        DrawerPage.Mem -> MemPage(context)
         DrawerPage.Look, DrawerPage.Customize -> Unit
     }
 }

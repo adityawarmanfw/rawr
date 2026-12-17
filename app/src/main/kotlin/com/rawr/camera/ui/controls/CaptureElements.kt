@@ -84,20 +84,33 @@ internal class ElementContext(
     val onOpenMultiframeSettings: () -> Unit,
     val onOpenFilmSimSettings: () -> Unit,
     /** Opens [edge]'s drawer; with a page, at that page. */
-    val onOpenDrawer: (DrawerEdge, DrawerPage?) -> Unit
+    val onOpenDrawer: (DrawerEdge, DrawerPage?) -> Unit,
+    /** What the MEM key shows and does. */
+    val mem: MemKey = MemKey()
 ) {
     val mutedLabel: Color get() = if (overPreview) PreviewLabelMuted else MutedLabelColor
 
     /** The same context for something laid over the image: labels get their shadow and lighter tint. */
     fun overImage(): ElementContext = if (overPreview) this else ElementContext(
         state, dispatch, quick, onQuickEvent, videoLocked, true, showViewfinderControls, onToggleViewfinderControls,
-        onSelectRulers, onOpenWhiteBalance, onOpenMonitoring, onOpenMultiframeSettings, onOpenFilmSimSettings, onOpenDrawer
+        onSelectRulers, onOpenWhiteBalance, onOpenMonitoring, onOpenMultiframeSettings, onOpenFilmSimSettings, onOpenDrawer, mem
     )
 
     /** Hold on an element whose details live on a drawer page opens that page, wherever the user put it. */
     fun openPage(page: DrawerPage): (() -> Unit)? =
         quick.arrangement.drawerOf(page)?.let { edge -> { onOpenDrawer(edge, page) } }
 }
+
+/**
+ * The MEM key: [value] is the place in use (its name, or its number) or a dash; [onOff] puts back the settings
+ * from before a slot was applied.
+ */
+internal class MemKey(
+    val value: String = "—",
+    val active: Boolean = false,
+    val canOff: Boolean = false,
+    val onOff: () -> Unit = {}
+)
 
 private val ExposureCycle = listOf(
     ExposureMode.Auto,
@@ -326,6 +339,20 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
                 description = "Capture sharpening ${current?.label ?: "Off"}. Tap for ${next?.label ?: "Off"}.",
                 onHold = context.openPage(DrawerPage.Image), holdLabel = "Image controls"
             ) { context.onQuickEvent(CaptureQuickEvent.SetCaptureSharpening(next)) }
+        }
+        CaptureElement.Mem -> {
+            val open = context.openPage(DrawerPage.Mem)
+            SettingElement(
+                context, element, modifier,
+                caption = "MEM", value = context.mem.value,
+                active = context.mem.active, enabled = !quick.locked && (open != null || context.mem.canOff),
+                description = when {
+                    open == null && context.mem.canOff -> "MEM. Hold to turn MEM off and put back the settings from before. Put the MEM page in a drawer in Customize to open it."
+                    open == null -> "MEM. Put the MEM page in a drawer in Customize."
+                    else -> "MEM ${context.mem.value}. Tap to open, hold to turn MEM off."
+                },
+                onHold = if (context.mem.canOff) context.mem.onOff else null, holdLabel = "Turn MEM off"
+            ) { open?.invoke() }
         }
         CaptureElement.DcpProfile -> DcpElement(context, modifier)
         CaptureElement.Grid -> {

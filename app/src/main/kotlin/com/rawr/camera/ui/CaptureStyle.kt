@@ -112,7 +112,8 @@ internal fun CaptureText(
     emphasized: Boolean = false,
     glow: Color? = null,
     /** Shrinks the text a step at a time until it fits its width, instead of ending in an ellipsis. */
-    fit: Boolean = false
+    fit: Boolean = false,
+    textAlign: TextAlign = TextAlign.Center
 ) {
     var fitScale by remember(label, size) { mutableFloatStateOf(1f) }
     // The glow draws the label several times in one pass; each copy steps from the same scale, so it is one step.
@@ -124,7 +125,7 @@ internal fun CaptureText(
             style = CaptureLabelStyle.copy(
                 fontSize = (size * fitScale).sp,
                 fontWeight = if (emphasized) FontWeight.SemiBold else CaptureLabelStyle.fontWeight,
-                textAlign = TextAlign.Center,
+                textAlign = textAlign,
                 shadow = if (overPreview) ViewfinderTextStyle.shadow else null
             ),
             color = tint ?: if (glow != null) glow else color, maxLines = maxLines, overflow = TextOverflow.Ellipsis
