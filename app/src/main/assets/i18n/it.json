@@ -1296,7 +1296,6 @@
   "Set only on one low-ISO viewfinder frame sent before full-size stills (High-res photos).": "Impostato solo su un fotogramma del mirino a ISO bassa inviato prima delle foto a piena risoluzione (foto ad alta risoluzione).",
   "Set when each capture session starts (photo or video).": "Impostato all'avvio di ogni sessione di scatto (foto o video).",
   "Settings could not be saved. Changes may be lost when the app closes.": "Impossibile salvare le impostazioni. Le modifiche potrebbero andare perse alla chiusura dell'app.",
-  "Settings, lens profiles and, if chosen, LUT profiles as a zip. Save location and GPU driver stay on this phone.": "Impostazioni, profili obiettivo e, se scelti, profili LUT in uno zip. Posizione di salvataggio e driver GPU restano su questo telefono.",
   "Sharpening: capture sharpening applied to photos (JPEG). OFF, LOW, MED, SHARP or MAX; tap to cycle.": "Nitidezza: nitidezza di scatto applicata alle foto (JPEG). OFF, LOW, MED, SHARP o MAX; tocca per cambiare.",
   "Shoulder start: where the highlight roll-off begins. Lower starts compressing highlights earlier.": "Inizio della spalla: dove comincia il roll-off delle luci. Più basso comprime le luci prima.",
   "Shoulder: shape of the highlight roll-off into white. Higher makes the highlights compress more abruptly.": "Spalla: forma del roll-off delle luci verso il bianco. Più alto comprime le luci in modo più brusco.",
@@ -1973,5 +1972,7 @@
   "skipped": "saltati",
   "you already have them": "li hai già",
   "Looks you made or imported": "Look che hai creato o importato",
-  "Current photo and video image settings and JPEG": "Impostazioni immagine attuali di foto e video e JPEG"
+  "Current photo and video image settings and JPEG": "Impostazioni immagine attuali di foto e video e JPEG",
+  "Pick what goes in: settings, saved looks, lens profiles and LUT profiles, as one zip. Save location and GPU driver stay on this phone.": "Scegli cosa includere: impostazioni, look salvati, profili obiettivo e profili LUT, in un unico zip. Posizione di salvataggio e driver GPU restano su questo telefono.",
+  "Pick a zip, then choose what to restore": "Scegli uno zip, poi cosa ripristinare"
 }

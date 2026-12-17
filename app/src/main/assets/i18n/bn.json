@@ -1523,7 +1523,6 @@
   "Set when each capture session starts (photo or video).": "প্রতিটি ক্যাপচার সেশন শুরুর সময় সেট হয় (ছবি বা ভিডিও)।",
   "Settings": "সেটিংস",
   "Settings could not be saved. Changes may be lost when the app closes.": "সেটিংস সংরক্ষণ করা যায়নি। অ্যাপ বন্ধ হলে পরিবর্তন হারিয়ে যেতে পারে।",
-  "Settings, lens profiles and, if chosen, LUT profiles as a zip. Save location and GPU driver stay on this phone.": "সেটিংস, লেন্স প্রোফাইল এবং বেছে নিলে LUT প্রোফাইল zip হিসেবে। সংরক্ষণের অবস্থান ও GPU ড্রাইভার এই ফোনেই থাকে।",
   "Setup": "সেটআপ",
   "Shade": "শেড",
   "Shadows": "শ্যাডোসমূহ",
@@ -2343,5 +2342,7 @@
   "skipped": "বাদ গেছে",
   "you already have them": "আপনার কাছে আগে থেকেই আছে",
   "Looks you made or imported": "আপনার তৈরি বা ইমপোর্ট করা লুক",
-  "Current photo and video image settings and JPEG": "ফটো ও ভিডিওর বর্তমান ছবির সেটিংস ও JPEG"
+  "Current photo and video image settings and JPEG": "ফটো ও ভিডিওর বর্তমান ছবির সেটিংস ও JPEG",
+  "Pick what goes in: settings, saved looks, lens profiles and LUT profiles, as one zip. Save location and GPU driver stay on this phone.": "কী কী থাকবে বেছে নিন: সেটিংস, সংরক্ষিত লুক, লেন্স প্রোফাইল ও LUT প্রোফাইল, একটি zip-এ। সংরক্ষণের জায়গা ও GPU ড্রাইভার এই ফোনেই থাকে।",
+  "Pick a zip, then choose what to restore": "একটি zip বেছে নিন, তারপর কী পুনরুদ্ধার করবেন তা বাছুন"
 }

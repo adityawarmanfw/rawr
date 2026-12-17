@@ -1196,7 +1196,6 @@
   "Set when each capture session starts (photo or video).": "Задається на початку кожної сесії зйомки (фото або відео).",
   "Settings": "Налаштування",
   "Settings could not be saved. Changes may be lost when the app closes.": "Не вдалося зберегти налаштування. Зміни можуть загубитися при закритті застосунку.",
-  "Settings, lens profiles and, if chosen, LUT profiles as a zip. Save location and GPU driver stay on this phone.": "Налаштування, профілі об'єктивів і, якщо вибрано, профілі LUT у zip. Місце збереження й драйвер GPU лишаються на цьому телефоні.",
   "Setup": "Налаштування",
   "Shade": "Тінь",
   "Shadows": "Тіні",
@@ -1973,5 +1972,7 @@
   "skipped": "пропущено",
   "you already have them": "вже є",
   "Looks you made or imported": "Луки, які ви створили або імпортували",
-  "Current photo and video image settings and JPEG": "Поточні налаштування зображення для фото і відео та JPEG"
+  "Current photo and video image settings and JPEG": "Поточні налаштування зображення для фото і відео та JPEG",
+  "Pick what goes in: settings, saved looks, lens profiles and LUT profiles, as one zip. Save location and GPU driver stay on this phone.": "Виберіть, що включити: налаштування, збережені луки, профілі об'єктивів і профілі LUT, в одному zip. Місце збереження та драйвер GPU залишаються на цьому телефоні.",
+  "Pick a zip, then choose what to restore": "Виберіть zip, потім що відновити"
 }

@@ -1162,7 +1162,6 @@
   "Set when each capture session starts (photo or video).": "Definido quando cada sessão de captura arranca (foto ou vídeo).",
   "Settings": "Definições",
   "Settings could not be saved. Changes may be lost when the app closes.": "Não foi possível guardar as definições. As alterações podem perder-se quando a app fechar.",
-  "Settings, lens profiles and, if chosen, LUT profiles as a zip. Save location and GPU driver stay on this phone.": "Definições, perfis de lente e, se escolhidos, perfis LUT num zip. O local de gravação e o driver de GPU ficam neste telemóvel.",
   "Setup": "Configuração",
   "Shade": "Sombra",
   "Shadows": "Sombras",
@@ -1973,5 +1972,7 @@
   "skipped": "ignorados",
   "you already have them": "já os tem",
   "Looks you made or imported": "Looks que criou ou importou",
-  "Current photo and video image settings and JPEG": "Ajustes atuais de imagem de foto e vídeo e JPEG"
+  "Current photo and video image settings and JPEG": "Ajustes atuais de imagem de foto e vídeo e JPEG",
+  "Pick what goes in: settings, saved looks, lens profiles and LUT profiles, as one zip. Save location and GPU driver stay on this phone.": "Escolha o que incluir: definições, looks guardados, perfis de lente e perfis LUT, num só zip. O local de gravação e o driver de GPU ficam neste telemóvel.",
+  "Pick a zip, then choose what to restore": "Escolha um zip e depois o que restaurar"
 }

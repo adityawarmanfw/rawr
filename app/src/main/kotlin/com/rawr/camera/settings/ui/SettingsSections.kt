@@ -131,8 +131,12 @@ internal fun SettingsSectionContent(
             LanguageSettings()
         }
 
+        SettingsSection.Backup -> {
+            BackupSettings(onExportBackup, onImportBackup)
+        }
+
         SettingsSection.About -> {
-            AboutSettings(onExportBackup, onImportBackup)
+            AboutSettings()
         }
 
         SettingsSection.CameraDevice -> {

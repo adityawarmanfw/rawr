@@ -1263,7 +1263,6 @@
   "Set only on one low-ISO viewfinder frame sent before full-size stills (High-res photos).": "Réglé seulement sur une image de viseur à ISO bas envoyée avant les photos pleine taille (photos haute résolution).",
   "Set when each capture session starts (photo or video).": "Réglé au démarrage de chaque session de capture (photo ou vidéo).",
   "Settings could not be saved. Changes may be lost when the app closes.": "Les réglages n'ont pas pu être enregistrés. Les modifications peuvent être perdues à la fermeture de l'app.",
-  "Settings, lens profiles and, if chosen, LUT profiles as a zip. Save location and GPU driver stay on this phone.": "Réglages, profils d'objectif et, si choisis, profils LUT dans un zip. L'emplacement d'enregistrement et le pilote GPU restent sur ce téléphone.",
   "Sharpening: capture sharpening applied to photos (JPEG). OFF, LOW, MED, SHARP or MAX; tap to cycle.": "Netteté : accentuation de capture appliquée aux photos (JPEG). OFF, LOW, MED, SHARP ou MAX ; touchez pour changer.",
   "Shoulder start: where the highlight roll-off begins. Lower starts compressing highlights earlier.": "Début de l'épaule : où commence l'atténuation des hautes lumières. Plus bas compresse les hautes lumières plus tôt.",
   "Shoulder: shape of the highlight roll-off into white. Higher makes the highlights compress more abruptly.": "Épaule : forme de l'atténuation des hautes lumières vers le blanc. Plus haut compresse les hautes lumières plus brusquement.",
@@ -1973,5 +1972,7 @@
   "skipped": "ignorés",
   "you already have them": "vous les avez déjà",
   "Looks you made or imported": "Looks que vous avez créés ou importés",
-  "Current photo and video image settings and JPEG": "Réglages d'image actuels photo et vidéo, et JPEG"
+  "Current photo and video image settings and JPEG": "Réglages d'image actuels photo et vidéo, et JPEG",
+  "Pick what goes in: settings, saved looks, lens profiles and LUT profiles, as one zip. Save location and GPU driver stay on this phone.": "Choisissez ce qui est inclus : réglages, looks enregistrés, profils d'objectif et profils LUT, dans un seul zip. L'emplacement d'enregistrement et le pilote GPU restent sur ce téléphone.",
+  "Pick a zip, then choose what to restore": "Choisissez un zip, puis ce qu'il faut restaurer"
 }

@@ -200,6 +200,7 @@ private fun SettingsHome(dispatch: SettingsDispatch, searchQuery: String, onSear
             SettingsHomeEntry(SettingsSection.Jpeg, Icons.Rounded.Image),
             SettingsHomeEntry(SettingsSection.VideoEncoder, Icons.Rounded.Videocam),
             SettingsHomeEntry(SettingsSection.Storage, Icons.Rounded.Folder),
+            SettingsHomeEntry(SettingsSection.Backup, Icons.Rounded.Download),
             SettingsHomeEntry(SettingsSection.Experimental, Icons.Rounded.Science),
             SettingsHomeEntry(SettingsSection.Language, Icons.Rounded.Language),
             SettingsHomeEntry(SettingsSection.Debug, Icons.Rounded.BugReport),

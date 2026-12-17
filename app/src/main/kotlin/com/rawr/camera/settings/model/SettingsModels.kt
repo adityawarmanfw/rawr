@@ -35,6 +35,7 @@ enum class SettingsSection(val title: String) {
     Monitoring("Monitoring"),
     ControlStyle("Control Style"),
     Storage("Storage"),
+    Backup("Backup"),
     VideoEncoder("Video Encoder"),
     Experimental("Experimental"),
     GpuDriver("GPU Driver"),

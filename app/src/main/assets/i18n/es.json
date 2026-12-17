@@ -1302,7 +1302,6 @@
   "Set only on one low-ISO viewfinder frame sent before full-size stills (High-res photos).": "Solo se fija en un fotograma de visor de ISO bajo enviado antes de las fotos a tamaño completo (fotos de alta resolución).",
   "Set when each capture session starts (photo or video).": "Se fija al iniciar cada sesión de captura (foto o vídeo).",
   "Settings could not be saved. Changes may be lost when the app closes.": "No se pudieron guardar los ajustes. Los cambios pueden perderse al cerrar la app.",
-  "Settings, lens profiles and, if chosen, LUT profiles as a zip. Save location and GPU driver stay on this phone.": "Ajustes, perfiles de lente y, si los eliges, perfiles LUT en un zip. La ubicación de guardado y el controlador de GPU se quedan en este teléfono.",
   "Sharpening: capture sharpening applied to photos (JPEG). OFF, LOW, MED, SHARP or MAX; tap to cycle.": "Nitidez: enfoque de captura aplicado a las fotos (JPEG). OFF, LOW, MED, SHARP o MAX; toca para cambiar.",
   "Shoulder start: where the highlight roll-off begins. Lower starts compressing highlights earlier.": "Inicio del hombro: dónde empieza la caída de las luces. Más bajo comprime las luces antes.",
   "Shoulder: shape of the highlight roll-off into white. Higher makes the highlights compress more abruptly.": "Hombro: forma de la caída de las luces hacia el blanco. Más alto comprime las luces de forma más brusca.",
@@ -1973,5 +1972,7 @@
   "skipped": "omitidos",
   "you already have them": "ya los tienes",
   "Looks you made or imported": "Looks que creaste o importaste",
-  "Current photo and video image settings and JPEG": "Ajustes de imagen actuales de foto y vídeo y JPEG"
+  "Current photo and video image settings and JPEG": "Ajustes de imagen actuales de foto y vídeo y JPEG",
+  "Pick what goes in: settings, saved looks, lens profiles and LUT profiles, as one zip. Save location and GPU driver stay on this phone.": "Elige qué incluir: ajustes, looks guardados, perfiles de lente y perfiles LUT, en un solo zip. La ubicación de guardado y el driver de GPU se quedan en este teléfono.",
+  "Pick a zip, then choose what to restore": "Elige un zip y luego qué restaurar"
 }
