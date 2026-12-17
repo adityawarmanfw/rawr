@@ -678,6 +678,13 @@ fun SettingsValues.isFilmPresetModified(): Boolean {
     return filmSimLook != base.look
 }
 
+/**
+ * What "unchanged" means for a film control: the selected preset's own value (the look Revert
+ * restores), or the catalog default when no preset is selected (Custom).
+ */
+fun SettingsValues.filmNumericBase(parameter: FilmSimNumericParameter): Float =
+    selectedFilmPreset()?.look?.numericValue(parameter) ?: FilmSimSpecs.forParameter(parameter).defaultValue
+
 fun SettingsValues.isUserFilmPreset(id: String): Boolean =
     filmPresets.any { it.id == id }
 object FilmFactoryPresets {
