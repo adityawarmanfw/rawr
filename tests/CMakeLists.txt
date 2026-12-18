@@ -74,6 +74,7 @@ target_link_libraries(renderer_dng_source_test PRIVATE rawr_tinydng)
 rawr_test(color_calibration_test
   "${RAWR_ROOT}/tests/native/color_calibration_test.cpp"
   "${APP}/color/ColorCalibration.cpp"
+  "${APP}/color/WbDisplayEstimate.cpp"
   "${APP}/color/DcpProfile.cpp"
   "${APP}/color/ColorMath.cpp")
 rawr_test(renderer_resample_test
