@@ -98,8 +98,13 @@ inline constexpr std::size_t kFilmicHighlights = kFilmicShadows + 1;       // co
 // Profile curve (DNG SDK dng_render SetExposure / SetShadows). Live tonemap uniforms.
 inline constexpr std::size_t kProfileExposure = kFilmicHighlights + 1;  // EV
 inline constexpr std::size_t kProfileShadows = kProfileExposure + 1;    // shadow clip amount (SDK default 5)
-inline constexpr std::size_t kCount = kProfileShadows + 1;
-static_assert(kCount == 142, "the look format only grows: append, never reorder");
+// Grading curves L, R, G, B (tonemap/look/GradingCurves.h): per channel the point count, then 16 x, y pairs in
+// stops from mid-grey (unused pairs 0). Fewer than 2 points, or x not increasing, leaves the channel identity.
+inline constexpr std::size_t kCurveMaxPoints = 16;
+inline constexpr std::size_t kCurveStride = 1 + 2 * kCurveMaxPoints;
+inline constexpr std::size_t kGradingCurves = kProfileShadows + 1;
+inline constexpr std::size_t kCount = kGradingCurves + 4 * kCurveStride;
+static_assert(kCount == 274, "the look format only grows: append, never reorder");
 // Defaults of a look that has no Dynamic Range values (older looks): Medium, no dehaze. *Ours*: Medium is the
 // look engine's default level (Kotlin LookSettings carries the same default).
 inline constexpr float kDefaultDrTarget = 7.0f;

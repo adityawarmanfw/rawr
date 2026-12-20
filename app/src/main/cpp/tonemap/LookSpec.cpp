@@ -113,6 +113,24 @@ DecodedLook decodeLook(const LookSpec& spec, bool exactEqualizer) {
     eq.smoothingHue = at(spec, c::kEqHueSmoothing, 1.f, 0.05f, 2.f);
     eq.whiteLevel = at(spec, c::kEqWhiteLevel, 1.f, -2.f, 16.f);
 
+    // Grading curves: a channel with fewer than two points, or points that do not increase in x, stays identity.
+    for (std::size_t ch = 0; ch < tonemap::look::curves::kChannels; ++ch) {
+        const std::size_t base = c::kGradingCurves + ch * c::kCurveStride;
+        const int n = static_cast<int>(std::lround(at(spec, base, 0.f, 0.f, static_cast<float>(c::kCurveMaxPoints))));
+        if (n < 2) continue;
+        tonemap::look::CurvePoints points;
+        points.n = n;
+        for (int k = 0; k < n; ++k) {
+            const std::size_t i = base + 1 + 2 * static_cast<std::size_t>(k);
+            points.p[k].x = at(spec, i, 0.f, tonemap::look::curves::kSpanMin, tonemap::look::curves::kSpanMax);
+            points.p[k].y = at(spec, i + 1, 0.f, tonemap::look::curves::kSpanMin, tonemap::look::curves::kSpanMax);
+        }
+        std::sort(points.p.begin(), points.p.begin() + n,
+                  [](const auto& a, const auto& b) { return a.x < b.x; });
+        tonemap::look::HermiteCurve prepared;
+        if (tonemap::look::buildHermite(points, prepared)) out.look.curves.ch[ch] = points;
+    }
+
     auto& t = out.tonemapper;
     t.kind = static_cast<tonemap::look::Tonemapper>(std::lround(at(spec, c::kTonemap, 0.f, 0.f, 4.f)));
 

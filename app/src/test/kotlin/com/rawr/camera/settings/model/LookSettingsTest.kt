@@ -12,7 +12,7 @@ class LookSettingsTest {
     @Test fun controlsFollowTheNativeLayout() {
         val c = LookSettings(tonemap = LookTonemap.Filmic, vibrance = 20f, filmicWhite = 5f, lookLutStrength = 0.4f)
             .toControls()
-        assertEquals(142, c.size)  // tonemap/LookSpec.h look_controls::kCount
+        assertEquals(274, c.size)  // tonemap/LookSpec.h look_controls::kCount
         assertEquals(2f, c[0])
         assertEquals(20f, c[2])
         assertEquals(5f, c[7])
@@ -20,6 +20,28 @@ class LookSettingsTest {
         assertEquals(0.4f, c[53])  // kLookLutStrength
         // Dynamic Range (kDrTarget..kDehazeDistance): the default look is Medium, no dehaze.
         assertEquals(listOf(7f, 0f, 0f, 0f, 0f, 0.2f), c.sliceArray(54 until 60).toList())
+    }
+
+    @Test fun gradingCurvesAreTidiedAndKeptInTheLook() {
+        assertTrue(GradingCurves().isNeutral)
+        val messy = listOf(CurvePoint(2f, 3f), CurvePoint(-4f, -6f), CurvePoint(2.05f, 9f), CurvePoint(50f, -50f),
+            CurvePoint(Float.NaN, 0f))
+        // Sorted, clamped to the span, a point closer than 0.1 stops to the one before is dropped, NaN is dropped.
+        assertEquals(listOf(CurvePoint(-4f, -6f), CurvePoint(2f, 3f), CurvePoint(8f, -10f)), GradingCurves.tidy(messy))
+        assertEquals(GradingCurves.IDENTITY, GradingCurves.tidy(listOf(CurvePoint(0f, 1f))))
+        assertEquals(16, GradingCurves.tidy((0 until 40).map { CurvePoint(-9f + it * 0.4f, it * 0.1f) }).size)
+        val look = LookSettings(curves = GradingCurves().with(1, listOf(CurvePoint(-8f, -8f), CurvePoint(0f, 0.5f), CurvePoint(6f, 6f))))
+        assertFalse(look.curves.isNeutral)
+        // The controls carry the count, then the points; a look without curves sends the identity.
+        val c = look.toControls()
+        val red = LookSettings.CURVES + LookSettings.CURVE_STRIDE
+        assertEquals(listOf(3f, -8f, -8f, 0f, 0.5f, 6f, 6f), c.sliceArray(red until red + 7).toList())
+        assertEquals(listOf(2f, -8f, -8f, 6f, 6f), c.sliceArray(LookSettings.CURVES until LookSettings.CURVES + 5).toList())
+        // Saved looks and recipes bring the curves back; older ones (no curves) read as neutral.
+        assertEquals(look, LookSettings.fromJson(org.json.JSONObject(look.toJson().toString())))
+        assertEquals(look.curves, LookSettings.fromRecipe(c.joinToString(","), null, ColorRenderProfile.RawrBase, null).curves)
+        assertTrue(LookSettings.fromRecipe(c.take(142).joinToString(","), null, ColorRenderProfile.RawrBase, null).curves.isNeutral)
+        assertFalse(LookSettings().toJson().has("curves"))
     }
 
     @Test fun localTonePresetsAreNumbers() {
@@ -98,8 +120,9 @@ class LookSettingsTest {
     }
 
     @Test fun appendedControlsFollowTheNativeLayout() {
-        // Indices are contiguous after Dynamic Range and end at kCount (native static_assert kCount == 142).
-        assertEquals((LookSettings.DR_TARGET + 6 until LookSettings.CONTROL_COUNT).toList(), LookControl.entries.map { it.index })
+        // Indices are contiguous after Dynamic Range and end where the grading curves start (native kGradingCurves = 142).
+        assertEquals((LookSettings.DR_TARGET + 6 until LookSettings.CURVES).toList(), LookControl.entries.map { it.index })
+        assertEquals(142, LookSettings.CURVES)
         // Defaults: darktable's, so a default look sends the values the native decode falls back to.
         val c = LookSettings().toControls()
         assertEquals(100f, c[LookControl.CbShadowsWeight.index])  // shadows fall-off 1.0 shown as %

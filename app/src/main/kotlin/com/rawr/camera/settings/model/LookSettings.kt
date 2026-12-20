@@ -1,5 +1,6 @@
 package com.rawr.camera.settings.model
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -117,6 +118,49 @@ enum class LookControl(val index: Int, val default: Float, val min: Float, val m
     fun clamp(v: Float): Float = v.coerceIn(min, max).let { if (choices != null) kotlin.math.round(it) else it }
 }
 
+/** A point of a grading curve: x and y in stops from mid-grey (scene light before the tonemap). */
+data class CurvePoint(val x: Float, val y: Float)
+
+/**
+ * The grading curves L (luminance), R, G and B, applied to scene light before the tonemap (darktable rgbcurve: L is
+ * the linked-channels curve with luminance preserved, R / G / B are the independent channels). Each channel keeps
+ * 2 to [MAX_POINTS] points, sorted, at least [MIN_DX] stops apart, inside [SPAN_MIN]..[SPAN_MAX].
+ */
+data class GradingCurves(
+    val l: List<CurvePoint> = IDENTITY,
+    val r: List<CurvePoint> = IDENTITY,
+    val g: List<CurvePoint> = IDENTITY,
+    val b: List<CurvePoint> = IDENTITY
+) {
+    fun channel(index: Int): List<CurvePoint> = when (index) { 0 -> l; 1 -> r; 2 -> g; else -> b }
+
+    /** Every point on the diagonal in every channel: the curves do nothing. */
+    val isNeutral: Boolean get() = (0 until 4).all { c -> channel(c).all { it.x == it.y } }
+
+    /** This set with [points] as channel [index] (0 L, 1 R, 2 G, 3 B), tidied up; fewer than 2 points = identity. */
+    fun with(index: Int, points: List<CurvePoint>): GradingCurves {
+        val tidy = tidy(points)
+        return when (index) { 0 -> copy(l = tidy); 1 -> copy(r = tidy); 2 -> copy(g = tidy); else -> copy(b = tidy) }
+    }
+
+    companion object {
+        const val MAX_POINTS = 16
+        const val SPAN_MIN = -10f
+        const val SPAN_MAX = 8f
+        const val MIN_DX = 0.1f
+        val IDENTITY = listOf(CurvePoint(-8f, -8f), CurvePoint(6f, 6f))
+
+        fun tidy(points: List<CurvePoint>): List<CurvePoint> {
+            val out = ArrayList<CurvePoint>()
+            points.filter { it.x.isFinite() && it.y.isFinite() }
+                .map { CurvePoint(it.x.coerceIn(SPAN_MIN, SPAN_MAX), it.y.coerceIn(SPAN_MIN, SPAN_MAX)) }
+                .sortedBy { it.x }
+                .forEach { p -> if (out.isEmpty() || p.x - out.last().x >= MIN_DX) out.add(p) }
+            return if (out.size < 2) IDENTITY else out.take(MAX_POINTS)
+        }
+    }
+}
+
 /** An AgX preset with the control values the look stores for it. */
 data class AgxLookData(val preset: AgxPreset, val values: AgxValues) {
     companion object {
@@ -165,6 +209,8 @@ data class LookSettings(
      * settings (a look read from an older recipe, which keeps them separately).
      */
     val agx: AgxLookData? = null,
+    /** Grading curves, applied before the tonemap. */
+    val curves: GradingCurves = GradingCurves(),
     /** Spatial tools (Local tone, Dehaze) in video and its viewfinder; photos always use the look's own settings. */
     val useInVideo: Boolean = true,
     /** The [LookControl]s that differ from their defaults (kept normalised by [with], so equal looks compare equal). */
@@ -206,6 +252,12 @@ data class LookSettings(
         it[DR_TARGET + 4] = if (dehazeOn) dehaze else 0f
         it[DR_TARGET + 5] = dehazeDistance
         for (c in LookControl.entries) it[c.index] = get(c)
+        for (ch in 0 until 4) {
+            val base = CURVES + ch * CURVE_STRIDE
+            val points = curves.channel(ch)
+            it[base] = points.size.toFloat()
+            points.forEachIndexed { k, p -> it[base + 1 + 2 * k] = p.x; it[base + 2 + 2 * k] = p.y }
+        }
     }
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -228,6 +280,11 @@ data class LookSettings(
         put("dynamicRangeDetail", localToneDetail.toDouble())
         put("dehaze", dehaze.toDouble()); put("dehazeDistance", dehazeDistance.toDouble())
         put("useInVideo", useInVideo)
+        if (!curves.isNeutral) put("curves", JSONObject().apply {
+            listOf("l", "r", "g", "b").forEachIndexed { ch, key ->
+                put(key, JSONArray().apply { curves.channel(ch).forEach { p -> put(JSONArray().put(p.x.toDouble()).put(p.y.toDouble())) } })
+            }
+        })
         agx?.let { data ->
             put("agxPreset", data.preset.name)
             put("agxValues", JSONObject().apply {
@@ -243,7 +300,10 @@ data class LookSettings(
         /** Dynamic Range: target, shadows, highlights, detail, dehaze strength, dehaze distance. */
         const val DR_TARGET = LOOK_LUT_STRENGTH + 1
         /** Appended controls ([LookControl]) follow Dynamic Range; native look_controls::kCount. */
-        const val CONTROL_COUNT = DR_TARGET + 6 + 82
+        /** Grading curves (L, R, G, B): per channel the point count, then 16 x, y pairs; native look_controls::kGradingCurves. */
+        const val CURVES = DR_TARGET + 6 + 82
+        const val CURVE_STRIDE = 1 + 2 * GradingCurves.MAX_POINTS
+        const val CONTROL_COUNT = CURVES + 4 * CURVE_STRIDE
         const val DR_TARGET_MIN = 3f
         const val DR_TARGET_MAX = 12f
 
@@ -278,6 +338,7 @@ data class LookSettings(
                 dehaze = f("dehaze", d.dehaze).takeIf { it > 0f || j.has("dehazeOn") }?.coerceIn(0f, 1f) ?: d.dehaze,
                 dehazeDistance = f("dehazeDistance", d.dehazeDistance).coerceIn(0f, 1f),
                 useInVideo = if (j.has("useInVideo")) j.optBoolean("useInVideo", true) else d.useInVideo,
+                curves = curvesFromJson(j.optJSONObject("curves")),
                 agx = agxFromJson(j)
             ).let { look ->
                 // Before the master switch an "off" look had no automatic compression and no sliders in use.
@@ -289,6 +350,25 @@ data class LookSettings(
                 LocalToneLevel.entries.firstOrNull { it.name == j.optString("dynamicRange") }?.let(look::withLocalTone) ?: look
             }.withParams { c -> j.optDouble(c.key, Double.NaN).toFloat() }
         }
+
+        private fun curvesFromJson(j: JSONObject?): GradingCurves {
+            if (j == null) return GradingCurves()
+            return listOf("l", "r", "g", "b").foldIndexed(GradingCurves()) { ch, acc, key ->
+                val array = j.optJSONArray(key) ?: return@foldIndexed acc
+                acc.with(ch, (0 until array.length()).mapNotNull { i ->
+                    val p = array.optJSONArray(i) ?: return@mapNotNull null
+                    CurvePoint(p.optDouble(0, Double.NaN).toFloat(), p.optDouble(1, Double.NaN).toFloat())
+                })
+            }
+        }
+
+        private fun curvesFromRecipe(at: (Int, Float) -> Float): GradingCurves =
+            (0 until 4).fold(GradingCurves()) { acc, ch ->
+                val base = CURVES + ch * CURVE_STRIDE
+                val n = at(base, 0f).toInt().coerceIn(0, GradingCurves.MAX_POINTS)
+                if (n < 2) acc
+                else acc.with(ch, (0 until n).map { k -> CurvePoint(at(base + 1 + 2 * k, 0f), at(base + 2 + 2 * k, 0f)) })
+            }
 
         private fun agxFromJson(j: JSONObject): AgxLookData? {
             val preset = AgxPreset.entries.firstOrNull { it.name == j.optString("agxPreset") } ?: return null
@@ -342,7 +422,7 @@ data class LookSettings(
                 dehazeOn = at(DR_TARGET + 4, 0f) > 0f,
                 dehaze = at(DR_TARGET + 4, 0f).takeIf { it > 0f }?.coerceIn(0f, 1f) ?: d.dehaze,
                 dehazeDistance = at(DR_TARGET + 5, d.dehazeDistance).coerceIn(0f, 1f)
-            ).withParams { c -> at(c.index, c.default) }
+            ).copy(curves = curvesFromRecipe(::at)).withParams { c -> at(c.index, c.default) }
         }
 
         /**
