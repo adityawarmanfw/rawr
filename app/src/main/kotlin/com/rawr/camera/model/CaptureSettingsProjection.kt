@@ -20,7 +20,8 @@ internal fun SettingsValues.toRenderProfileQuickState(): RenderProfileQuickState
             ?: selectedAgxLook()?.let { RenderProfileSelection.SavedAgx(it.id) }.takeIf { isAgxActive() }
             ?: RenderProfileSelection.Agx(regularAgxPreset()).takeIf { regularRenderProfile() == ColorRenderProfile.AgX }
             ?: RenderProfileSelection.BuiltIn(regularRenderProfile().takeIf { it in builtIns } ?: ColorRenderProfile.RawrBase),
-        agx = if (isAgxActive()) AgxQuickState(activeAgxValues(), activeAgxDefaults()) else null
+        agx = if (isAgxActive()) AgxQuickState(activeAgxValues(), activeAgxDefaults()) else null,
+        look = if (lookEngineEnabled) effectiveLook() else null
     )
 }
 

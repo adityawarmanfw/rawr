@@ -180,6 +180,7 @@ internal fun CollapsibleSettingsCard(
     title: String,
     summary: String? = null,
     initiallyExpanded: Boolean = false,
+    testTag: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
@@ -187,6 +188,7 @@ internal fun CollapsibleSettingsCard(
         SettingsRow(
             title = title,
             value = summary,
+            testTag = testTag,
             trailing = { Text(tr(if (expanded) "−" else "+"), style = MaterialTheme.typography.titleMedium) },
             onClick = { expanded = !expanded }
         )

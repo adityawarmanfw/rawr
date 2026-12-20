@@ -15,6 +15,7 @@ fun SettingsValues.withRenderProfile(selection: RenderProfileSelection): Setting
         val look = agxLooks.firstOrNull { it.id == selection.lookId }
         if (isLogActive || look == null) this else withAgxLook(look.base, look)
     }
+    is RenderProfileSelection.Look -> copy(look = selection.look)
     is RenderProfileSelection.Imported -> {
         if (isLogActive || userLutProfiles.none { it.id == selection.profileId && it.stages.isNotEmpty() }) this
         else if (isVideo) copy(videoColorRenderProfile = ColorRenderProfile.UserLut, videoUserLutProfileId = selection.profileId)

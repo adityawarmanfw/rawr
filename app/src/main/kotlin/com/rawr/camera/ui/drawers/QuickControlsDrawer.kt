@@ -543,10 +543,18 @@ private fun QuickImagePage(quick: ViewfinderQuickState, onQuickEvent: (CaptureQu
             )
         }
     }
-    val ranges = com.rawr.camera.settings.model.AutoKeyExposure.entries
-    SegmentedRow(
-        "dynamic_range", "Dynamic range", listOf("Off", "Low", "Medium", "Strong"), quick.dynamicRange.ordinal, !quick.locked
-    ) { onQuickEvent(CaptureQuickEvent.SetDynamicRange(ranges[it])) }
+    val localTone = quick.localTone
+    if (localTone != null) {
+        val tones = com.rawr.camera.settings.model.LocalToneLevel.entries
+        SegmentedRow(
+            "local_tone", "Local tone", tones.map { it.label }, localTone.level?.ordinal ?: -1, !quick.locked
+        ) { onQuickEvent(CaptureQuickEvent.SetLocalTone(tones[it])) }
+    } else {
+        val ranges = com.rawr.camera.settings.model.AutoKeyExposure.entries
+        SegmentedRow(
+            "dynamic_range", "Dynamic range", listOf("Off", "Low", "Medium", "Strong"), quick.dynamicRange.ordinal, !quick.locked
+        ) { onQuickEvent(CaptureQuickEvent.SetDynamicRange(ranges[it])) }
+    }
     val levels = com.rawr.camera.settings.model.CaptureSharpeningLevel.entries
     SegmentedRow(
         "sharpening", "Capture sharpening", listOf("Off", "Low", "Med", "Sharp", "Max"),

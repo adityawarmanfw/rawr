@@ -13,6 +13,8 @@
 #include <thread>
 
 #include "tonemap/ColorRenderProfile.h"
+#include "tonemap/LookEngineSync.h"
+#include "tonemap/RenderTransformLut.h"
 #include "vulkan/VulkanContext.h"
 namespace rawrcam::pipeline {
 class PreviewLookController final {
@@ -45,9 +47,24 @@ class PreviewLookController final {
     std::shared_ptr<spektrafilm_native::SpektraFilm> acquireFilm() const;
     // Configuration/profile/suppression methods require the session transition gate.
     bool selectProfile(tonemap_integration::ColorRenderProfile profile, std::string importedProfileId);
+    // Settings > Experimental > Look Engine. Returns false when the tone engine could not be rebuilt.
+    bool setLookEngine(bool enabled);
+    bool lookEngine() const noexcept { return lookEngine_; }
+    // The look the look engine renders (kept while it is off). *rebuilt: the tone engine was replaced (a new
+    // tonemap kind or Look LUT); otherwise the change is synced into the running engine. False on rebuild failure.
+    bool setLook(tonemap_integration::LookSpec spec, bool* rebuilt);
+    // Null while the look engine is off.
+    const tonemap_integration::LookSpec* look() const noexcept { return lookEngine_ ? &lookSpec_ : nullptr; }
+    // The look's Dynamic Range stage for the frame being recorded (any thread); nullopt while the look engine is
+    // off. Live: changes need no engine rebuild.
+    std::optional<tonemap_integration::LookDynamicRange> dynamicRange() const {
+        std::lock_guard<std::mutex> lock(dynamicRangeMutex_);
+        return dynamicRange_;
+    }
     void suppressForVideo(bool suppressed);
-    std::optional<tonemap::lut::LutChain> videoRenderLut() const;
+    std::optional<rawrcam::tonemap_integration::RenderTransformLut> videoRenderLut() const;
     void createTone();
+    bool rebuildTone(const char* failTag);
 
    private:
     struct PreparedFilm {
@@ -81,6 +98,9 @@ class PreviewLookController final {
     std::function<void(const tonemap::TonemapParams&)> publishTone_;
     std::function<void(uint32_t)> publishDivisor_;
     std::unique_ptr<tonemap::TonemapEngine> tonemap_;
+    // Look engine: keeps tonemap_ in step with lookSpec_. Declared after tonemap_ so it is
+    // destroyed first; reset it before tonemap_.
+    std::unique_ptr<tonemap_integration::LookEngineSync> lookSync_;
     tonemap::TonemapParams tonemapParams_ = tonemap::TonemapPresets::NeutralBaseline().params;
     std::shared_ptr<spektrafilm_native::SpektraFilm> film_;
     mutable std::mutex filmMutex_;
@@ -91,6 +111,11 @@ class PreviewLookController final {
     uint32_t filmArenaW_ = 0, filmArenaH_ = 0, previewWidth_ = 0, previewHeight_ = 0;
     tonemap_integration::ColorRenderProfile colorRenderProfile_ = tonemap_integration::ColorRenderProfile::RawrBase;
     std::string importedLutProfileId_;
+    bool lookEngine_ = false;
+    tonemap_integration::LookSpec lookSpec_{};
+    void publishDynamicRange();
+    mutable std::mutex dynamicRangeMutex_;
+    std::optional<tonemap_integration::LookDynamicRange> dynamicRange_;  // lookEngine_ ? decoded lookSpec_ : none
     std::mutex filmBuildMutex_;
     std::condition_variable filmBuildCv_;
     std::optional<FilmBuildRequest> pendingFilmBuild_;

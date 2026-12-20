@@ -16,6 +16,7 @@
 #include "color/DcpProfile.h"
 #include "color/UltraHdrParams.h"
 #include "tonemap/ColorRenderProfile.h"
+#include "tonemap/LookSpec.h"
 
 struct AAssetManager;
 struct AAsset;
@@ -118,6 +119,7 @@ struct RenderedStillContext {
     rawrcam::tonemap_integration::ColorRenderProfile colorRenderProfile =
         rawrcam::tonemap_integration::ColorRenderProfile::RawrBase;
     std::string importedLutProfileId;
+    std::optional<tonemap_integration::LookSpec> look;  // Settings > Experimental > Look Engine; null: off
     uint32_t fccSteps = 1;
     bool diagnosticsEnabled = false;
     std::array<uint32_t, 4> diagnosticRoi{};  // Zero extent means full-frame dump.

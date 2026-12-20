@@ -125,6 +125,11 @@ internal class CaptureSettingsSync(
         syncSetting({ it.experimentalZeroCopyEnabled }) { previewCoordinator.setExperimentalZeroCopy(it) }
         syncSetting({ it.experimentalMultiframeEnabled }) { previewCoordinator.setExperimentalMultiframeEnabled(it) }
         syncSetting({ it.persistentEngineEnabled }) { previewCoordinator.setPersistentEngineEnabled(it) }
+        // The look first, so enabling the engine builds it with the current look (native keeps it while off).
+        syncSetting({ it.effectiveLook().let { l -> l.toControls().toList() to l.lookLutId.orEmpty() } }) { (controls, id) ->
+            previewCoordinator.setLook(controls.toFloatArray(), id)
+        }
+        syncSetting({ it.lookEngineEnabled }) { previewCoordinator.setLookEngineEnabled(it) }
         // Keyed on profile identity + LUT structure (tone normalized out):
         // native profile switches rebuild the tonemap engine, so tone-only
         // edits must not retrigger them (tone flows via setTonemapParameters).

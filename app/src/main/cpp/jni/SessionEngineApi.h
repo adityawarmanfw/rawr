@@ -12,6 +12,7 @@
 #include "encoding/dng/DngCaptureContext.h"
 #include "encoding/jpeg/JpegCaptureContext.h"
 #include "monitoring/MonitoringState.h"
+#include "tonemap/LookSpec.h"
 #include "video_pipeline/VideoProcessingConfig.h"
 
 namespace rawrcam::session {
@@ -107,6 +108,8 @@ void clearTapAf(EngineHandle handle, uint64_t requestId) noexcept;
 void setManualFocusNormalized(EngineHandle handle, float value, uint64_t requestId) noexcept;
 void setQuickToneNativeValue(EngineHandle handle, int target, float value) noexcept;
 void setColorRenderProfile(EngineHandle handle, uint32_t profile, std::string importedProfileId) noexcept;
+void setLookEngineEnabled(EngineHandle handle, bool enabled) noexcept;
+void setLook(EngineHandle handle, rawrcam::tonemap_integration::LookSpec spec) noexcept;
 void setTonemapParameters(EngineHandle handle, float exposureEV, float blackPointEV, float shadowLiftEV,
                           float midtoneLiftEV, float contrast, float whitePointEV, float highlightBiasEV,
                           float saturation, float vibrance) noexcept;

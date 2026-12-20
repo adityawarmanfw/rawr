@@ -3,11 +3,16 @@
 
 #include <array>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <string>
 
 #include "diagnostics/timing/RecentPeak.h"
 #include "develop/render/DcpRenderStage.h"
+#include "develop/render/DynamicRangeStage.h"
 #include "imaging/FrameLimits.h"
+#include "tonemap/LookEngineSync.h"
+#include "tonemap/RenderTransformLut.h"
 #include "post_demosaic/PostDemosaicProcessor.h"
 #include "video_pipeline/VideoDemosaic.h"
 #include "video_pipeline/VideoProcessingConfig.h"
@@ -47,6 +52,7 @@ class VideoProcessingResources final {
         ProcessingKey key{};
         VkDevice device = VK_NULL_HANDLE;
         std::unique_ptr<tonemap::TonemapEngine> tonemap;
+        std::unique_ptr<rawrcam::tonemap_integration::LookEngineSync> lookSync;  // after tonemap: destroyed first
         std::unique_ptr<VideoDemosaic> demosaic;
         std::array<std::unique_ptr<rawr::post::PostDemosaicProcessor>, rawrcam::imaging::kRealtimeFramesInFlight>
             post{};
@@ -60,10 +66,19 @@ class VideoProcessingResources final {
         ~Prepared();
     };
     static Prepared prepare(vulkan::VulkanContext& context, const ProcessingKey& key,
-                            const VideoProcessingConfig& config, const tonemap::lut::LutChain* renderLut);
+                            const VideoProcessingConfig& config, const rawrcam::tonemap_integration::RenderTransformLut* renderLut);
     void install(Prepared&& prepared);
     void release() noexcept;
-    void updateRenderLut(const tonemap::lut::LutChain* renderLut, bool recording);
+    void updateRenderLut(const rawrcam::tonemap_integration::RenderTransformLut* renderLut, bool recording);
+    // The look the next frames render (look engine; VideoRecorder syncs it). Any thread.
+    void requestLook(const rawrcam::tonemap_integration::LookSpec& spec) {
+        std::lock_guard<std::mutex> lock(lookMutex_);
+        requestedLook_ = spec;
+    }
+    std::optional<rawrcam::tonemap_integration::LookSpec> requestedLook() const {
+        std::lock_guard<std::mutex> lock(lookMutex_);
+        return requestedLook_;
+    }
     bool hasProcessing(const ProcessingKey& key) const noexcept { return tonemap_ && processingKey_ == key; }
     void beginRecording();
     const char* rawStageMethod() const noexcept { return demosaic_ ? demosaic_->method() : "none"; }
@@ -78,9 +93,16 @@ class VideoProcessingResources final {
     vulkan::VulkanContext& context_;
     ProcessingKey processingKey_{};
     std::unique_ptr<tonemap::TonemapEngine> tonemap_;
+    // Look engine: keeps tonemap_ in step with requestedLook_ (VideoRecorder syncs it per frame).
+    // Reset before tonemap_.
+    std::unique_ptr<rawrcam::tonemap_integration::LookEngineSync> lookSync_;
+    mutable std::mutex lookMutex_;
+    std::optional<rawrcam::tonemap_integration::LookSpec> requestedLook_;
     std::unique_ptr<VideoDemosaic> demosaic_;
     std::array<std::unique_ptr<rawr::post::PostDemosaicProcessor>, rawrcam::imaging::kRealtimeFramesInFlight> post_{};
     std::array<std::unique_ptr<develop::rendered::DcpRenderStage>, rawrcam::imaging::kRealtimeFramesInFlight> dcp_{};
+    // Look engine Dynamic Range stage, one slot per frame slot; built on the first frame that needs it.
+    std::unique_ptr<develop::rendered::DynamicRangeStage> dynamicRange_;
     std::array<rawrcam::vulkan::OwnedImage, rawrcam::imaging::kRealtimeFramesInFlight> monitor_{};
     std::array<bool, rawrcam::imaging::kRealtimeFramesInFlight> monitorInitialized_{};
     // Per-slot timestamps: 0-5 and 10-11 are written by PostDemosaicProcessor,

@@ -87,6 +87,12 @@ internal object CaptureRecipe {
         put("denoiseScales", legacyDenoise.waveletScales)
         put("filmSimEnabled", v.filmSimEnabled)
         put("colorRenderProfile", v.colorRenderProfile.name)
+        put("lookEngine", v.lookEngineEnabled)
+        if (v.lookEngineEnabled) {
+            val look = v.effectiveLook()
+            put("lookControls", look.toControls().joinToString(","))
+            put("lookLut", look.lookLutId ?: JSONObject.NULL)
+        }
         if (v.colorRenderProfile == com.rawr.camera.settings.model.ColorRenderProfile.AgX) put("agx", JSONObject().apply {
             val values = v.agxValuesFor(v.agxPreset)
             put("preset", v.agxPreset.name)

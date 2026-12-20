@@ -306,7 +306,17 @@ internal fun ElementButton(element: CaptureElement, context: ElementContext, mod
                 onHold = context.openPage(DrawerPage.Image), holdLabel = "Image controls"
             ) { context.onQuickEvent(CaptureQuickEvent.SetHighlightMode(next)) }
         }
-        CaptureElement.DynamicRange -> {
+        CaptureElement.DynamicRange -> if (quick.localTone != null) {
+            val local = quick.localTone
+            val next = local.next()
+            SettingElement(
+                context, element, modifier,
+                caption = "LOCAL", value = local.label.uppercase(),
+                active = local.level != com.rawr.camera.settings.model.LocalToneLevel.Off, enabled = !quick.locked,
+                description = "Local tone ${local.label}. Tap for ${next.label}.",
+                onHold = context.openPage(DrawerPage.Image), holdLabel = "Image controls"
+            ) { context.onQuickEvent(CaptureQuickEvent.SetLocalTone(next)) }
+        } else {
             val level = quick.dynamicRange
             val next = AutoKeyExposure.entries[(level.ordinal + 1) % AutoKeyExposure.entries.size]
             SettingElement(

@@ -11,6 +11,8 @@ sealed interface RenderProfileSelection {
     /** Each AgX preset is its own picker entry on the AgX render profile. */
     data class Agx(val preset: AgxPreset) : RenderProfileSelection
     data class SavedAgx(val lookId: String) : RenderProfileSelection
+    /** The look engine's whole look, replaced by an edit from the capture strip. */
+    data class Look(val look: com.rawr.camera.settings.model.LookSettings) : RenderProfileSelection
 
     val key: String get() = when (this) {
         is BuiltIn -> when (profile) {
@@ -21,6 +23,7 @@ sealed interface RenderProfileSelection {
         is Log -> "log_${profile.name}"
         is Agx -> "agx_${preset.name}"
         is SavedAgx -> "agx_look_$lookId"
+        is Look -> "look_engine"
     }
 }
 
@@ -42,5 +45,7 @@ data class RenderProfileQuickState(
     val selectedId: RenderProfileSelection = RenderProfileSelection.BuiltIn(ColorRenderProfile.RawrBase),
     val log: Boolean = false,
     val locked: Boolean = false,
-    val agx: AgxQuickState? = null
+    val agx: AgxQuickState? = null,
+    /** The look engine's look while the engine is on (the strip edits it); null otherwise. */
+    val look: com.rawr.camera.settings.model.LookSettings? = null
 )

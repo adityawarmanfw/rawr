@@ -393,6 +393,8 @@ internal fun StandaloneNumericSliderRow(
     dimDisabledText: Boolean = true,
     /** How to type a value when the number shown is not the slider's own position (e.g. a shutter 1/x); null = type the number. */
     textEntry: SliderTextEntry? = null,
+    /** Explicit test tag; null derives one from the page and label. */
+    testTag: String? = null,
     onValueChange: (Float) -> Unit
 ) {
     require(maximum > minimum && step > 0f)
@@ -407,7 +409,7 @@ internal fun StandaloneNumericSliderRow(
     fun snapped(v: Float) = (minimum + stepIndex(v) * step).coerceIn(minimum, maximum)
     var lastHapticStep by remember(identity) { mutableIntStateOf(currentStepIndex) }
     LaunchedEffect(currentStepIndex) { lastHapticStep = currentStepIndex }
-    val tag = controlTag("slider", label)
+    val tag = controlTag("slider", label, testTag)
 
     CompositionLocalProvider(LocalSettingsControlTag provides tag) {
     Column(
@@ -588,9 +590,26 @@ private fun SettingsSliderTrack(
                 fun at(x: Float) =
                     minimum + ((x - inset) / (size.width - inset * 2).coerceAtLeast(1f)).coerceIn(0f, 1f) *
                         (maximum - minimum)
-                detectHorizontalDragGestures(onDragStart = { latestChange(at(it.x)) }) { change, _ ->
+                // Fine adjustment: while the finger is held away from the track (up or down), the same sideways travel
+                // moves the value a quarter (past 48 dp) or a twentieth (past 120 dp) as far, as in a video scrubber.
+                // Each change of speed rebases on the current value, so the thumb never jumps.
+                var lastX = 0f
+                var current = 0f
+                fun speed(y: Float): Float {
+                    val away = kotlin.math.abs(y - size.height / 2f) / density
+                    return if (away > 120f) 0.05f else if (away > 48f) 0.25f else 1f
+                }
+                detectHorizontalDragGestures(onDragStart = {
+                    lastX = it.x
+                    current = at(it.x)
+                    latestChange(current)
+                }) { change, _ ->
                     change.consume()
-                    latestChange(at(change.position.x))
+                    val span = (size.width - inset * 2).coerceAtLeast(1f)
+                    current = (current + (change.position.x - lastX) / span * (maximum - minimum) * speed(change.position.y))
+                        .coerceIn(minimum, maximum)
+                    lastX = change.position.x
+                    latestChange(current)
                 }
             }
     ) {

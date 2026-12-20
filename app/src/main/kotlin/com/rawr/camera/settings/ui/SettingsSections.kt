@@ -47,6 +47,10 @@ internal fun SettingsSectionContent(
             ImageToneSettings(state, dispatch, onImportLut)
         }
 
+        SettingsSection.LookEditor -> {
+            LookEditorSettings(state, dispatch)
+        }
+
         SettingsSection.LutProfile -> {
             LutProfileSettings(state, dispatch, onImportLut)
         }

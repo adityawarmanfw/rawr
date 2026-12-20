@@ -355,6 +355,12 @@ internal object RendererRecipe {
                 .firstOrNull { it.name == j.optString("captureSharpeningLevel") } ?: CaptureSharpeningLevel.Low,
             // Older DNGs carry no method: Richardson-Lucy.
             photoCaptureSharpeningFineDetail = j.optString("captureSharpeningMethod") == "FineDetail",
+            // DNGs captured before the look engine carry no key: the current renderer.
+            lookEngineEnabled = j.optBoolean("lookEngine", false),
+            look = if (j.optBoolean("lookEngine", false))
+                com.rawr.camera.settings.model.LookSettings.fromRecipe(
+                    j.optString("lookControls"), j.optString("lookLut"), profile, selected)
+            else null,
             photoDenoise = DenoiseConfig.fromLegacy(
                 enabled = j.optBoolean("denoiseEnabled", false),
                 waveletStrength = j.optDouble("denoiseStrength", 1.0).toFloat(),

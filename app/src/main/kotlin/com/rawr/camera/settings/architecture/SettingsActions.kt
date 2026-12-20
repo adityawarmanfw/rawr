@@ -116,6 +116,9 @@ data class SetRawrAeSettings(val value: RawrAeSettings) : SettingsApplicationAct
 
 data class SetPersistentEngineEnabled(val enabled: Boolean) : SettingsApplicationAction
 
+data class SetLookEngineEnabled(val enabled: Boolean) : SettingsApplicationAction
+data class SetLook(val look: com.rawr.camera.settings.model.LookSettings) : SettingsApplicationAction
+
 data class SetFilmSimEnabled(val enabled: Boolean) : SettingsApplicationAction
 
 data class SetFilmSimNumericValue(val parameter: FilmSimNumericParameter, val value: Float) :

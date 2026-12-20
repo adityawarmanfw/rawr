@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.rawr.camera.architecture.*
 import com.rawr.camera.model.*
 import com.rawr.camera.settings.model.FilmSimDiscreteField
+import com.rawr.camera.settings.model.LookSettings
 import com.rawr.camera.settings.model.FilmSimFlag
 import com.rawr.camera.settings.model.FilmSimNumericParameter
 import kotlin.math.abs
@@ -130,6 +131,7 @@ internal fun rememberLookSource(
     val sent = remember { mutableMapOf<String, Float>() }
     // Gesture handlers outlive recompositions, so the callbacks below read the live state, never a captured copy.
     val live by rememberUpdatedState(state)
+    val liveProfiles by rememberUpdatedState(renderProfiles)
     val film = filmQuick.takeIf { state.filmSimEnabled && !videoMode }
     val profileChoices = renderProfiles.options.map { option ->
         LookChoice(option.label, option.label.replace('_', ' '), option.id == renderProfiles.selectedId) { onSelectRenderProfile(option.id) }
@@ -154,6 +156,27 @@ internal fun rememberLookSource(
             profileLabel, profileChoices, null, "LOG recording bypasses tone adjustments.", false,
             { _, _ -> }, noop, { _, _ -> }, { _, _ -> }, noop
         )
+        renderProfiles.look != null -> {
+            // The look engine's plain strip: always the latest look, so a fast scrub never edits a stale copy.
+            val look = renderProfiles.look
+            val latest = { liveProfiles.look ?: look }
+            val edit = { change: (LookSettings) -> LookSettings -> onSelectRenderProfile(RenderProfileSelection.Look(change(latest()))) }
+            LookSource(
+                title = look.tonemap.label,
+                choices = LookStripTonemaps.map { t -> LookChoice(t.name, t.label, t == look.tonemap) { edit { it.copy(tonemap = t) } } },
+                quick = lookStripState(look, state.renderExposureTenths, look.tonemap.label), message = null,
+                enabled = !renderProfiles.locked,
+                scrub = { key, value ->
+                    if (key == LOOK_STRIP_EXPOSURE_KEY) dispatch(SetRenderExposureTenths(renderExposureTenthsOf(value)))
+                    else edit { applyLookStrip(it, key, value) }
+                },
+                reset = { key ->
+                    if (key == LOOK_STRIP_EXPOSURE_KEY) dispatch(SetRenderExposureTenths(0)) else edit { applyLookStrip(it, key, null) }
+                },
+                scrubDiscrete = { key, index -> edit { applyLookStripChoice(it, key, index) } },
+                setFlag = { key, on -> edit { applyLookStripFlag(it, key, on) } }, finished = noop
+            )
+        }
         agx != null -> LookSource(
             title = profileLabel, choices = profileChoices,
             quick = agxStripState(agx, state.renderExposureTenths, profileLabel), message = null,

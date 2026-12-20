@@ -76,6 +76,12 @@ std::shared_ptr<Session> get(jlong id) {
 // the stored key when the camera metered, else from this DNG's own meter.
 // No override keeps the captured adaptive tone exactly.
 void resolveAdaptiveTone(Session& s, rawrcam::renderer::RenderOptions& o) {
+    // The look engine's Dynamic Range stage (from the recipe's look) replaces both, as at capture.
+    if (o.context.look) {
+        o.context.tonemapParams.adaptiveTone = {};
+        o.context.tonemapParams.localTone = {};
+        return;
+    }
     // Local tone mapping replaces the adaptive curve, as at capture.
     if (rawr::local_tone::fusionActive(o.context.tonemapParams.localTone.shadowsEv)) {
         o.context.tonemapParams.adaptiveTone = {};

@@ -35,6 +35,8 @@ sealed interface CaptureQuickEvent {
     data class SetHighlightThreshold(val value: Float) : CaptureQuickEvent
     data class SetHighlightCompression(val value: Float) : CaptureQuickEvent
     data class SetDynamicRange(val level: AutoKeyExposure) : CaptureQuickEvent
+    /** Look engine on: the look's Local tone level replaces the old Dynamic Range. */
+    data class SetLocalTone(val level: com.rawr.camera.settings.model.LocalToneLevel) : CaptureQuickEvent
     /** Hold in the Look drawer: show the preview with the look at its defaults while true. */
     data class CompareLook(val active: Boolean) : CaptureQuickEvent
     /** Photo only; null turns capture sharpening off. */

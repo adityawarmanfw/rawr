@@ -22,6 +22,7 @@ enum class SettingsSection(val title: String) {
     Ois("OIS"),
     Image("Image"),
     ImageTone("Tone & Color"),
+    LookEditor("Look Editor"),
     DynamicRange("Dynamic Range"),
     LutProfile("LUT Profile"),
     Demosaic("Demosaic"),
@@ -690,6 +691,10 @@ data class SettingsValues(
     val experimentalMultiframeEnabled: Boolean = false,
     val saveBaseDng: Boolean = true,
     val persistentEngineEnabled: Boolean = true,
+    /** Experimental: render through the look engine (one baked LUT per look). Off = the current renderer. */
+    val lookEngineEnabled: Boolean = false,
+    /** The look engine's look, shared by photo and video; null until first edited (see [effectiveLook]). */
+    val look: LookSettings? = null,
     val filmSimEnabled: Boolean = false,
     val filmSimLook: FilmSimLook = FilmFactoryPresets.baseLook,
     val selectedFilmPresetId: String? = null,
@@ -775,8 +780,32 @@ data class SettingsValues(
 ) {
     val isVideo: Boolean get() = captureModeId == "video"
     val isLogActive: Boolean get() = isVideo && videoLogEnabled
-    fun regularRenderProfile(): ColorRenderProfile = if (isVideo) videoColorRenderProfile else colorRenderProfile
-    fun regularLutProfileId(): String? = if (isVideo) videoUserLutProfileId else selectedUserLutProfileId
+    /** The look engine's look: the stored one, or today's rendering migrated (LookSettings.migrate). */
+    fun effectiveLook(): LookSettings = look ?: LookSettings.migrate(this)
+    // With the look engine on, the look's tonemap picks the render profile (RAWR NTRL, AgX or a Technical LUT).
+    fun regularRenderProfile(): ColorRenderProfile = when {
+        lookEngineEnabled -> effectiveLook().tonemap.renderProfile
+        isVideo -> videoColorRenderProfile
+        else -> colorRenderProfile
+    }
+    fun regularLutProfileId(): String? = when {
+        lookEngineEnabled -> effectiveLook().let { if (it.tonemap == LookTonemap.TechnicalLut) it.technicalLutId else null }
+        isVideo -> videoUserLutProfileId
+        else -> selectedUserLutProfileId
+    }
+
+    /**
+     * For a capture: with the look engine on, the photo and video profile fields set from the look, so code that
+     * reads them directly (recipe, asset freezing, native capture arguments) renders the look.
+     */
+    fun lookResolved(): SettingsValues {
+        if (!lookEngineEnabled) return this
+        val l = effectiveLook()
+        val profile = l.tonemap.renderProfile
+        val lutId = l.technicalLutId.takeIf { l.tonemap == LookTonemap.TechnicalLut }
+        return copy(look = l, colorRenderProfile = profile, selectedUserLutProfileId = lutId,
+            videoColorRenderProfile = profile, videoUserLutProfileId = lutId)
+    }
     fun effectiveVideoBitDepth(): Int = if (videoLogEnabled) 10 else videoEncoder.sanitized().bitDepth
     fun effectiveRenderProfileId(): Int =
         if (isLogActive) videoLogProfile.nativeId else regularRenderProfile().nativeIdFor(isVideo)

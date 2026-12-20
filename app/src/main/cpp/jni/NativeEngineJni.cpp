@@ -750,6 +750,7 @@ static void fillCaptureSharpening(JNIEnv* env, rawrcam::capture::JpegCaptureRequ
     jpeg.develop.captureSharpenIterations = rawrcam::jni::captureSharpenIterations(recipe);
     jpeg.develop.captureSharpenFineDetail = rawrcam::jni::captureSharpenFineDetail(recipe);
     jpeg.develop.multiframeNativeRgb = recipe.flag("rextureNativeRgb", false);
+    jpeg.develop.look = rawrcam::jni::readLook(recipe);
 }
 static std::optional<tinydng_gps> captureGps(JNIEnv* env, jobject value) {
     const auto gps = rawrcam::jni::readCaptureGps(env, value);
@@ -980,6 +981,23 @@ extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreview
 extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setColorRenderProfile(
     JNIEnv* env, jobject, jlong h, jint v, jstring profileId) {
     rawrcam::session::setColorRenderProfile(handle(h), static_cast<uint32_t>(std::max(v, 0)), jString(env, profileId));
+}
+extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setLookEngineEnabled(
+    JNIEnv*, jobject, jlong h, jboolean v) {
+    rawrcam::session::setLookEngineEnabled(handle(h), v == JNI_TRUE);
+}
+// Look engine look: look_controls::kCount values (tonemap/LookSpec.h) + the Look LUT's imported profile id.
+extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setLook(
+    JNIEnv* env, jobject, jlong h, jfloatArray controls, jstring lookLutId) {
+    rawrcam::tonemap_integration::LookSpec spec{};
+    if (controls) {
+        const jsize n = std::min<jsize>(env->GetArrayLength(controls),
+                                        static_cast<jsize>(rawrcam::tonemap_integration::look_controls::kCount));
+        spec.controls.resize(static_cast<size_t>(n));
+        env->GetFloatArrayRegion(controls, 0, n, spec.controls.data());
+    }
+    spec.lookLutId = jString(env, lookLutId);
+    rawrcam::session::setLook(handle(h), std::move(spec));
 }
 extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_integration_NativePreviewEngine_setTonemapParameters(
     JNIEnv*, jobject, jlong h, jfloat a, jfloat b, jfloat c, jfloat d, jfloat e, jfloat f, jfloat g, jfloat i,
