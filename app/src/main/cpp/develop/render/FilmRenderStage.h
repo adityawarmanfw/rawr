@@ -9,7 +9,7 @@ struct FilmRenderOutcome {
     bool usedGlow = false;
     bool memoryRejected = false;
     // Ultra HDR + a Look LUT: the tonemap dispatch above left the Look LUT out (the gain map is measured on that
-    // picture, plan section 4); this is the same dispatch with the Look LUT on, which the gain map stage records
+    // picture); this is the same dispatch with the Look LUT on, which the gain map stage records
     // after it has read the picture, so the base JPEG ends with the Look LUT as before.
     std::optional<tonemap::TonemapRecordInfo> deferredLookLut;
 };
