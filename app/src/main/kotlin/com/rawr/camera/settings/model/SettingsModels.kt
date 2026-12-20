@@ -699,6 +699,8 @@ data class SettingsValues(
     val lookLibrary: LookLibrary = LookLibrary(),
     /** The library look [look] was taken from; [look] differing from it is a tweak ([isLookModified]). */
     val activeLookId: String? = null,
+    /** Reference pictures per look id (local to this phone, see [LookReference]). */
+    val lookReferences: Map<String, List<LookReference>> = emptyMap(),
     val filmSimEnabled: Boolean = false,
     val filmSimLook: FilmSimLook = FilmFactoryPresets.baseLook,
     val selectedFilmPresetId: String? = null,

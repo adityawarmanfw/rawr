@@ -179,3 +179,43 @@ fun SettingsValues.withLookLibrary(newLibrary: LookLibrary): SettingsValues {
     val stillShown = newLibrary.enabled.any { it.id == activeLookId }
     return if (stillShown) next else next.selectingLook(newLibrary.resolve(activeLookId).id)
 }
+
+/**
+ * A picture a look is judged on while it is built (a DNG the user picked). The list belongs to one look and stays on
+ * this phone: it is not part of a shared look file or a backup, since the uri points at a file on this device.
+ */
+data class LookReference(val uri: String, val name: String) {
+    companion object {
+        const val MAX = 12
+
+        fun tidy(list: List<LookReference>): List<LookReference> =
+            list.filter { it.uri.isNotBlank() }.distinctBy { it.uri }.take(MAX)
+    }
+}
+
+/** The look's reference list; empty means the built-in chart. */
+fun SettingsValues.referencesOf(lookId: String): List<LookReference> = lookReferences[lookId].orEmpty()
+
+/** Drops the lists of looks that no longer exist. */
+fun SettingsValues.withLookReferencesPruned(): SettingsValues {
+    val ids = lookLibrary.looks.map { it.id }.toSet()
+    return if (lookReferences.keys.all { it in ids }) this else copy(lookReferences = lookReferences.filterKeys { it in ids })
+}
+
+fun Map<String, List<LookReference>>.toJson(): JSONObject = JSONObject().also { out ->
+    forEach { (id, list) ->
+        out.put(id, JSONArray().apply { list.forEach { put(JSONObject().put("uri", it.uri).put("name", it.name)) } })
+    }
+}
+
+fun lookReferencesFromJson(j: JSONObject?): Map<String, List<LookReference>> {
+    if (j == null) return emptyMap()
+    return j.keys().asSequence().mapNotNull { id ->
+        val array = j.optJSONArray(id) ?: return@mapNotNull null
+        val list = LookReference.tidy((0 until array.length()).mapNotNull { i ->
+            val o = array.optJSONObject(i) ?: return@mapNotNull null
+            LookReference(o.optString("uri"), o.optString("name"))
+        })
+        if (list.isEmpty()) null else id to list
+    }.toMap()
+}

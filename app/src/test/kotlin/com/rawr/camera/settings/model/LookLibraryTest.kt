@@ -186,4 +186,35 @@ class LookLibraryTest {
         c.dispatch(RevertLook)
         assertEquals(AgxPreset.Rawr.defaults, c.state.value.values.activeAgxValues())
     }
+
+    @Test fun referencePicturesBelongToTheLookAndStayOnThePhone() {
+        val a = LookReference("content://pics/1", "IMG_1.dng")
+        val b = LookReference("content://pics/2", "IMG_2.dng")
+        val c = controller()
+        c.dispatch(SelectLook(BuiltInLooks.NTRL_ID))
+        c.dispatch(SaveLookAsNew("Mine"))
+        val mine = c.state.value.values.activeLookId!!
+        c.dispatch(SetLookReferences(mine, listOf(a, b, a, LookReference("", "x"))))  // duplicates and blanks are dropped
+        assertEquals(listOf(a, b), c.state.value.values.referencesOf(mine))
+        assertEquals(emptyList(), c.state.value.values.referencesOf(BuiltInLooks.NTRL_ID))  // empty = the chart
+        // A copy is judged on the same pictures; a look made from the one in use too; an import starts on the chart.
+        c.dispatch(DuplicateLook(mine))
+        val copyId = c.state.value.values.lookLibrary.looks.first { it.name == "Mine copy" }.id
+        assertEquals(listOf(a, b), c.state.value.values.referencesOf(copyId))
+        c.dispatch(SaveLookAsNew("Mine too"))
+        assertEquals(listOf(a, b), c.state.value.values.referencesOf(c.state.value.values.activeLookId!!))
+        c.dispatch(AddLookToLibrary("From a file", soft))
+        val imported = c.state.value.values.lookLibrary.looks.last().id
+        assertEquals(emptyList(), c.state.value.values.referencesOf(imported))
+        // Deleting a look deletes its list; an unknown look has none.
+        c.dispatch(DeleteLook(copyId))
+        assertNull(c.state.value.values.lookReferences[copyId])
+        c.dispatch(SetLookReferences("gone", listOf(a)))
+        assertNull(c.state.value.values.lookReferences["gone"])
+        // Stored as JSON, capped, pruned to existing looks, and never part of a backup.
+        val json = c.state.value.values.lookReferences.toJson()
+        assertEquals(c.state.value.values.lookReferences, lookReferencesFromJson(org.json.JSONObject(json.toString())))
+        assertEquals(LookReference.MAX, LookReference.tidy((0 until 40).map { LookReference("u$it", "n") }).size)
+        assertTrue(com.rawr.camera.settings.preferences.SettingsBackupStore.isDeviceLocal("look_references_v1"))
+    }
 }
