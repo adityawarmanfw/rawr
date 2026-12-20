@@ -41,7 +41,7 @@ internal fun reduceAppSettings(
     }
 
     is SetLookEngineEnabled -> {
-        state.withValues(state.values.copy(lookEngineEnabled = action.enabled))
+        state.withValues(state.values.copy(lookEngineEnabled = action.enabled).withLookLibraryReady())
     }
 
     is SetLook -> {

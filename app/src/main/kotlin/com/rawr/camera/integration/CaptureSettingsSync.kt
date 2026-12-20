@@ -126,7 +126,7 @@ internal class CaptureSettingsSync(
         syncSetting({ it.experimentalMultiframeEnabled }) { previewCoordinator.setExperimentalMultiframeEnabled(it) }
         syncSetting({ it.persistentEngineEnabled }) { previewCoordinator.setPersistentEngineEnabled(it) }
         // The look first, so enabling the engine builds it with the current look (native keeps it while off).
-        syncSetting({ it.effectiveLook().let { l -> l.toControls().toList() to l.lookLutId.orEmpty() } }) { (controls, id) ->
+        syncSetting({ it.effectiveLookForMode().let { l -> l.toControls().toList() to l.lookLutId.orEmpty() } }) { (controls, id) ->
             previewCoordinator.setLook(controls.toFloatArray(), id)
         }
         syncSetting({ it.lookEngineEnabled }) { previewCoordinator.setLookEngineEnabled(it) }

@@ -54,7 +54,9 @@ internal fun SettingsValues.editActiveProfileTone(edit: (ProfileTone) -> Profile
 internal fun SettingsValues.withAgxValue(parameter: AgxParameter, value: Float): SettingsValues {
     if (!isAgxActive() || !value.isFinite()) return this
     val preset = regularAgxPreset()
-    val next = AgxCatalog.sanitized(agxValuesFor(preset).with(parameter, value), preset.defaults)
+    val next = AgxCatalog.sanitized(activeAgxValues().with(parameter, value), preset.defaults)
+    // A look that carries its own AgX values keeps the edit in the look.
+    if (lookEngineEnabled && effectiveLook().agx != null) return withLookAgx(AgxLookData(preset, next))
     return copy(agxValues = agxValues + (preset to next))
 }
 

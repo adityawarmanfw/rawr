@@ -66,7 +66,7 @@ enum class BackupSection(val id: String, val label: String, val description: Str
         /** Looks you saved, their unsaved edits and which one is selected. */
         private val lookKeys = setOf(
             "agx_looks", "agx_drafts", "film_presets", "film_drafts", "selected_agx_look_id",
-            "selected_film_preset_id", "video_agx_look_id"
+            "selected_film_preset_id", "video_agx_look_id", "look_library_v1", "active_look_id"
         )
         private val interfaceKeys = setOf(
             "capture_control_arrangement", "capture_control_layout", "capture_active_scopes", "capture_armed_overlays",

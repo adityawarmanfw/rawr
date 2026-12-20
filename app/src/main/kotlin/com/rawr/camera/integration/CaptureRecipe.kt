@@ -89,7 +89,7 @@ internal object CaptureRecipe {
         put("colorRenderProfile", v.colorRenderProfile.name)
         put("lookEngine", v.lookEngineEnabled)
         if (v.lookEngineEnabled) {
-            val look = v.effectiveLook()
+            val look = v.effectiveLookForMode()
             put("lookControls", look.toControls().joinToString(","))
             put("lookLut", look.lookLutId ?: JSONObject.NULL)
         }

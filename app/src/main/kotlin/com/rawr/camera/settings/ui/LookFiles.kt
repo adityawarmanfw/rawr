@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
+import com.rawr.camera.settings.architecture.AddLookToLibrary
 import com.rawr.camera.settings.architecture.ImportAgxLook
 import com.rawr.camera.settings.architecture.ImportFilmPreset
 import com.rawr.camera.settings.architecture.SettingsDispatch
@@ -56,6 +57,7 @@ internal fun rememberLookFiles(dispatch: SettingsDispatch): LookFiles {
             when (look) {
                 is ImportedLook.Film -> dispatch.invoke(ImportFilmPreset(look.name, look.look))
                 is ImportedLook.Agx -> dispatch.invoke(ImportAgxLook(look.name, look.base, look.values))
+                is ImportedLook.Look -> dispatch.invoke(AddLookToLibrary(look.name, look.look))
             }
             toast(context, "Imported '${look.name}'")
         }

@@ -695,6 +695,10 @@ data class SettingsValues(
     val lookEngineEnabled: Boolean = false,
     /** The look engine's look, shared by photo and video; null until first edited (see [effectiveLook]). */
     val look: LookSettings? = null,
+    /** The user's looks (the two built-ins and their own), in list order; see [LookLibrary]. */
+    val lookLibrary: LookLibrary = LookLibrary(),
+    /** The library look [look] was taken from; [look] differing from it is a tweak ([isLookModified]). */
+    val activeLookId: String? = null,
     val filmSimEnabled: Boolean = false,
     val filmSimLook: FilmSimLook = FilmFactoryPresets.baseLook,
     val selectedFilmPresetId: String? = null,
@@ -782,6 +786,10 @@ data class SettingsValues(
     val isLogActive: Boolean get() = isVideo && videoLogEnabled
     /** The look engine's look: the stored one, or today's rendering migrated (LookSettings.migrate). */
     fun effectiveLook(): LookSettings = look ?: LookSettings.migrate(this)
+    /** What renders in the current mode: in video a look with "Use in video" off runs without its Spatial tools. */
+    fun effectiveLookForMode(): LookSettings = effectiveLook().let {
+        if (isVideo && !it.useInVideo) it.copy(localToneOn = false, dehazeOn = false) else it
+    }
     // With the look engine on, the look's tonemap picks the render profile (RAWR NTRL, AgX or a Technical LUT).
     fun regularRenderProfile(): ColorRenderProfile = when {
         lookEngineEnabled -> effectiveLook().tonemap.renderProfile
@@ -800,7 +808,7 @@ data class SettingsValues(
      */
     fun lookResolved(): SettingsValues {
         if (!lookEngineEnabled) return this
-        val l = effectiveLook()
+        val l = effectiveLookForMode()
         val profile = l.tonemap.renderProfile
         val lutId = l.technicalLutId.takeIf { l.tonemap == LookTonemap.TechnicalLut }
         return copy(look = l, colorRenderProfile = profile, selectedUserLutProfileId = lutId,
@@ -809,9 +817,11 @@ data class SettingsValues(
     fun effectiveVideoBitDepth(): Int = if (videoLogEnabled) 10 else videoEncoder.sanitized().bitDepth
     fun effectiveRenderProfileId(): Int =
         if (isLogActive) videoLogProfile.nativeId else regularRenderProfile().nativeIdFor(isVideo)
-    fun regularAgxPreset(): AgxPreset = if (isVideo) videoAgxPreset else agxPreset
+    /** The AgX preset and values a look carries (it then does not use the app's own AgX settings). */
+    private fun lookAgx(): AgxLookData? = if (lookEngineEnabled) effectiveLook().agx else null
+    fun regularAgxPreset(): AgxPreset = lookAgx()?.preset ?: if (isVideo) videoAgxPreset else agxPreset
     fun agxValuesFor(preset: AgxPreset): AgxValues = agxValues[preset] ?: preset.defaults
-    fun activeAgxValues(): AgxValues = agxValuesFor(regularAgxPreset())
+    fun activeAgxValues(): AgxValues = lookAgx()?.values ?: agxValuesFor(regularAgxPreset())
     fun isAgxActive(): Boolean = !isLogActive && regularRenderProfile() == ColorRenderProfile.AgX
 
     fun captureRendererDisplayName(): String = activeProfileLabel()

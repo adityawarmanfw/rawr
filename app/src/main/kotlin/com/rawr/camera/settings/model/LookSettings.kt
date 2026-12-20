@@ -117,6 +117,13 @@ enum class LookControl(val index: Int, val default: Float, val min: Float, val m
     fun clamp(v: Float): Float = v.coerceIn(min, max).let { if (choices != null) kotlin.math.round(it) else it }
 }
 
+/** An AgX preset with the control values the look stores for it. */
+data class AgxLookData(val preset: AgxPreset, val values: AgxValues) {
+    companion object {
+        val Rawr = AgxLookData(AgxPreset.Rawr, AgxPreset.Rawr.defaults)
+    }
+}
+
 /**
  * One look: tonemap + its controls, the colour controls and an optional Look LUT. Units follow darktable
  * (colour balance rgb %, sigmoid, filmic rgb EV / %). Native layout: tonemap/LookSpec.h look_controls.
@@ -153,6 +160,13 @@ data class LookSettings(
     /** darktable haze removal (hazeremoval.c defaults): strength 0..1, distance 0..1. */
     val dehaze: Float = 0.2f,
     val dehazeDistance: Float = 0.2f,
+    /**
+     * The AgX preset and controls this look carries when its tonemap is AgX. Null: the look uses the app's own AgX
+     * settings (a look read from an older recipe, which keeps them separately).
+     */
+    val agx: AgxLookData? = null,
+    /** Spatial tools (Local tone, Dehaze) in video and its viewfinder; photos always use the look's own settings. */
+    val useInVideo: Boolean = true,
     /** The [LookControl]s that differ from their defaults (kept normalised by [with], so equal looks compare equal). */
     val params: Map<LookControl, Float> = emptyMap()
 ) {
@@ -213,6 +227,13 @@ data class LookSettings(
         put("dynamicRangeHighlights", localToneHighlights.toDouble())
         put("dynamicRangeDetail", localToneDetail.toDouble())
         put("dehaze", dehaze.toDouble()); put("dehazeDistance", dehazeDistance.toDouble())
+        put("useInVideo", useInVideo)
+        agx?.let { data ->
+            put("agxPreset", data.preset.name)
+            put("agxValues", JSONObject().apply {
+                AgxCatalog.all.forEach { put(it.jsonKey, data.values.valueOf(it.parameter).toDouble()) }
+            })
+        }
         for ((c, v) in params) put(c.key, v.toDouble())
     }
 
@@ -255,7 +276,9 @@ data class LookSettings(
                 localToneDetail = f("dynamicRangeDetail", 0f).coerceIn(-100f, 100f),
                 dehazeOn = if (j.has("dehazeOn")) j.optBoolean("dehazeOn") else f("dehaze", 0f) > 0f,
                 dehaze = f("dehaze", d.dehaze).takeIf { it > 0f || j.has("dehazeOn") }?.coerceIn(0f, 1f) ?: d.dehaze,
-                dehazeDistance = f("dehazeDistance", d.dehazeDistance).coerceIn(0f, 1f)
+                dehazeDistance = f("dehazeDistance", d.dehazeDistance).coerceIn(0f, 1f),
+                useInVideo = if (j.has("useInVideo")) j.optBoolean("useInVideo", true) else d.useInVideo,
+                agx = agxFromJson(j)
             ).let { look ->
                 // Before the master switch an "off" look had no automatic compression and no sliders in use.
                 if (j.has("localToneOn")) look.copy(localToneOn = j.optBoolean("localToneOn", true))
@@ -265,6 +288,16 @@ data class LookSettings(
                 // Looks saved with a level name: Soft / Medium / Strong / Off meant its target and no sliders.
                 LocalToneLevel.entries.firstOrNull { it.name == j.optString("dynamicRange") }?.let(look::withLocalTone) ?: look
             }.withParams { c -> j.optDouble(c.key, Double.NaN).toFloat() }
+        }
+
+        private fun agxFromJson(j: JSONObject): AgxLookData? {
+            val preset = AgxPreset.entries.firstOrNull { it.name == j.optString("agxPreset") } ?: return null
+            val stored = j.optJSONObject("agxValues") ?: return AgxLookData(preset, preset.defaults)
+            val values = AgxCatalog.all.fold(preset.defaults) { acc, spec ->
+                val v = stored.optDouble(spec.jsonKey, Double.NaN)
+                if (v.isNaN()) acc else acc.with(spec.parameter, v.toFloat())
+            }
+            return AgxLookData(preset, AgxCatalog.sanitized(values, preset.defaults))
         }
 
         /** [read] per appended control; missing / non-finite values keep the default. */
@@ -321,7 +354,8 @@ data class LookSettings(
         fun migrate(v: SettingsValues): LookSettings {
             val lut = v.userLutProfiles.firstOrNull { it.id == v.selectedUserLutProfileId }
             return when {
-                v.colorRenderProfile == ColorRenderProfile.AgX -> LookSettings(tonemap = LookTonemap.AgX)
+                v.colorRenderProfile == ColorRenderProfile.AgX ->
+                    LookSettings(tonemap = LookTonemap.AgX, agx = AgxLookData(v.agxPreset, v.agxValuesFor(v.agxPreset)))
                 v.colorRenderProfile == ColorRenderProfile.UserLut && lut != null ->
                     if (lut.isScreenLut()) LookSettings(lookLutId = lut.id)
                     else LookSettings(tonemap = LookTonemap.TechnicalLut, technicalLutId = lut.id)
