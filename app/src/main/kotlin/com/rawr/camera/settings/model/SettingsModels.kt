@@ -22,6 +22,7 @@ enum class SettingsSection(val title: String) {
     Ois("OIS"),
     Image("Image"),
     ImageTone("Tone & Color"),
+    Looks("Looks"),
     LookEditor("Look Editor"),
     DynamicRange("Dynamic Range"),
     LutProfile("LUT Profile"),

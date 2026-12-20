@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.rawr.camera.settings.architecture.*
@@ -299,6 +303,7 @@ internal fun LookEditorSettings(state: SettingsUiState, dispatch: SettingsDispat
             enabled = enabled, onValueChange = onChange)
     val d = LookSettings()
     SettingsPageContainer(testTag = SettingsTestTags.sectionRoot("LookEditor")) {
+        LookSaveGroup(v, dispatch)
         SettingsGroup(
             title = "Tonemap",
             description = "The tonemap and its main controls."
@@ -439,10 +444,11 @@ internal fun ImageSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
         SettingsGroup(title = "Rendering") {
             if (v.lookEngineEnabled) {
                 SettingsRow(
-                    "Look Editor",
-                    "Experimental look engine",
-                    testTag = SettingsTestTags.row("Image", "look_editor"),
-                    onClick = { dispatch.invoke(OpenSection(SettingsSection.LookEditor)) }
+                    "Rextone",
+                    "Build and manage your looks.",
+                    testTag = SettingsTestTags.row("Image", "looks"),
+                    trailing = if (v.isLookModified()) ({ UnsavedMarker() }) else null,
+                    onClick = { dispatch.invoke(OpenSection(SettingsSection.Looks)) }
                 )
             } else {
                 RenderingRows(v, dispatch)
@@ -718,4 +724,22 @@ internal fun DevelopSettings(state: SettingsUiState, dispatch: SettingsDispatch)
             ) { dispatch.invoke(SetDistortionCorrectionEnabled(it)) }
         }
     }
+}
+
+/** Save / Save as new / Revert for the look in use: edits are a tweak until saved (a built-in only offers Save as new). */
+@Composable
+private fun LookSaveGroup(v: SettingsValues, dispatch: SettingsDispatch) {
+    val saved = v.activeSavedLook() ?: return
+    val modified = v.isLookModified()
+    var naming by remember { mutableStateOf(false) }
+    SettingsGroup(title = saved.name, description = if (modified) "Changed since it was saved." else null) {
+        SettingsRow("Save", enabled = modified && !saved.builtIn, testTag = SettingsTestTags.row("LookEditor", "save"),
+            onClick = { dispatch.invoke(SaveActiveLook) })
+        SettingDivider()
+        SettingsRow("Save as new", testTag = SettingsTestTags.row("LookEditor", "save_as_new"), onClick = { naming = true })
+        SettingDivider()
+        SettingsRow("Revert", enabled = modified, testTag = SettingsTestTags.row("LookEditor", "revert"),
+            onClick = { dispatch.invoke(RevertLook) })
+    }
+    if (naming) LookNameDialog("Save as new look", saved.name, "Save", { naming = false }) { dispatch.invoke(SaveLookAsNew(it)) }
 }
