@@ -163,7 +163,7 @@ fun SettingsValues.withLookLibraryReady(): SettingsValues {
     BuiltInLooks.all.firstOrNull { it.look == current }?.let { return copy(look = current, activeLookId = it.id) }
     val id = LookLibrary.newId()
     return copy(
-        look = current, lookLibrary = lookLibrary.add("My ${current.tonemap.label}", current, id), activeLookId = id
+        look = current, lookLibrary = lookLibrary.add(if (current.filmOn) "My film" else "My ${current.tonemap.label}", current, id), activeLookId = id
     )
 }
 

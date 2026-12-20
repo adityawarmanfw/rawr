@@ -50,14 +50,14 @@ internal class CaptureSettingsSync(
                     ))
                 }
                 if (settings.isAgxActive()) previewCoordinator.setAgxParameters(settings.activeAgxDefaults())
-                if (settings.filmSimEnabled && !settings.isVideo) {
+                if (settings.filmOn() && !settings.isVideo) {
                     val base = settings.selectedFilmPreset()?.look
                     if (base != null) previewCoordinator.setFilmSimLook(base.toFloatArray(), base.toIntArray())
                 }
             } else {
                 LiveTonemapState.values.value?.let { previewCoordinator.setTonemapParameters(it) }
                 LiveTonemapState.agx.value?.let { previewCoordinator.setAgxParameters(it) }
-                previewCoordinator.setFilmSimLook(settings.filmSimLook.toFloatArray(), settings.filmSimLook.toIntArray())
+                previewCoordinator.setFilmSimLook(settings.filmValues().toFloatArray(), settings.filmValues().toIntArray())
             }
         }
     }
@@ -137,9 +137,9 @@ internal class CaptureSettingsSync(
             previewCoordinator.setColorRenderProfile(profile, id)
         }
         // Film simulation is a photo look; the Video viewfinder must not apply it.
-        syncSetting({ it.filmSimEnabled && !it.isVideo }) { previewCoordinator.setFilmSim(it) }
+        syncSetting({ it.filmOn() && !it.isVideo }) { previewCoordinator.setFilmSim(it) }
         syncSetting({ it.viewfinderDivisor }) { previewCoordinator.setViewfinderDivisor(it) }
-        syncSetting({ it.filmSimLook }) { look ->
+        syncSetting({ it.filmValues() }) { look ->
             if (!comparing) previewCoordinator.setFilmSimLook(look.toFloatArray(), look.toIntArray())
         }
         syncSetting({ it.peakingSensitivityId }) { id ->

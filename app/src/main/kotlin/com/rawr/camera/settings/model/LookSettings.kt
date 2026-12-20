@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The look engine's tonemap (Settings > Experimental > Look Engine). RAWR NTRL, AgX and a Technical LUT
+ * The look engine's tonemap (Settings > Experimental > Rextone Engine). RAWR NTRL, AgX and a Technical LUT
  * render through their existing native profiles; Sigmoid, filmic rgb, Custom curve and Profile curve run
  * in the shader after the look table ([shaderKind], native tonemap::look::Tonemapper).
  */
@@ -213,6 +213,14 @@ data class LookSettings(
     val curves: GradingCurves = GradingCurves(),
     /** Spatial tools (Local tone, Dehaze) in video and its viewfinder; photos always use the look's own settings. */
     val useInVideo: Boolean = true,
+    /**
+     * Film simulation as the look's rendering (photos only): the film values and the stock they started from are kept
+     * while it is switched off. With film on, the tonemap, grade and Look LUT do not run; exposure, Local tone and
+     * Dehaze still run before it.
+     */
+    val filmOn: Boolean = false,
+    val film: FilmSimLook = FilmFactoryPresets.baseLook,
+    val filmPresetId: String? = null,
     /** The [LookControl]s that differ from their defaults (kept normalised by [with], so equal looks compare equal). */
     val params: Map<LookControl, Float> = emptyMap()
 ) {
@@ -280,6 +288,11 @@ data class LookSettings(
         put("dynamicRangeDetail", localToneDetail.toDouble())
         put("dehaze", dehaze.toDouble()); put("dehazeDistance", dehazeDistance.toDouble())
         put("useInVideo", useInVideo)
+        if (filmOn || film != FilmFactoryPresets.baseLook || filmPresetId != null) {
+            put("filmOn", filmOn)
+            put("film", com.rawr.camera.settings.preferences.FilmSimCodec.encodeLook(film))
+            filmPresetId?.let { put("filmPresetId", it) }
+        }
         if (!curves.isNeutral) put("curves", JSONObject().apply {
             listOf("l", "r", "g", "b").forEachIndexed { ch, key ->
                 put(key, JSONArray().apply { curves.channel(ch).forEach { p -> put(JSONArray().put(p.x.toDouble()).put(p.y.toDouble())) } })
@@ -339,7 +352,10 @@ data class LookSettings(
                 dehazeDistance = f("dehazeDistance", d.dehazeDistance).coerceIn(0f, 1f),
                 useInVideo = if (j.has("useInVideo")) j.optBoolean("useInVideo", true) else d.useInVideo,
                 curves = curvesFromJson(j.optJSONObject("curves")),
-                agx = agxFromJson(j)
+                agx = agxFromJson(j),
+                filmOn = j.optBoolean("filmOn", false),
+                film = com.rawr.camera.settings.preferences.FilmSimCodec.decodeLook(j.optString("film")) ?: d.film,
+                filmPresetId = id("filmPresetId")
             ).let { look ->
                 // Before the master switch an "off" look had no automatic compression and no sliders in use.
                 if (j.has("localToneOn")) look.copy(localToneOn = j.optBoolean("localToneOn", true))
@@ -433,7 +449,7 @@ data class LookSettings(
          */
         fun migrate(v: SettingsValues): LookSettings {
             val lut = v.userLutProfiles.firstOrNull { it.id == v.selectedUserLutProfileId }
-            return when {
+            val migrated = when {
                 v.colorRenderProfile == ColorRenderProfile.AgX ->
                     LookSettings(tonemap = LookTonemap.AgX, agx = AgxLookData(v.agxPreset, v.agxValuesFor(v.agxPreset)))
                 v.colorRenderProfile == ColorRenderProfile.UserLut && lut != null ->
@@ -441,6 +457,9 @@ data class LookSettings(
                     else LookSettings(tonemap = LookTonemap.TechnicalLut, technicalLutId = lut.id)
                 else -> LookSettings()
             }
+            // Film simulation switched on in the app's own settings moves into the look with its values and stock.
+            return if (v.filmSimEnabled) migrated.copy(filmOn = true, film = v.filmSimLook, filmPresetId = v.selectedFilmPresetId)
+            else migrated
         }
     }
 }

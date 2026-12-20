@@ -99,7 +99,7 @@ internal object RendererRecipe {
     }
 
     fun encode(v: SettingsValues): String = JSONObject(CaptureRecipe.encode(v)).apply {
-        put("editorFilmPresetId", v.selectedFilmPresetId)
+        put("editorFilmPresetId", v.filmPresetId())
         put("editorProfiles", LutProfileCodec.encode(v.userLutProfiles))
         put("editorTones", JSONObject().apply {
             put("rawr", LutProfileCodec.encodeTone(v.rawrBaseTone))
@@ -317,7 +317,7 @@ internal object RendererRecipe {
         val tuning = LocalToneTuning(local.optDouble("highlightsEv", 2.0).toFloat(),
             local.optDouble("sigma", 5.0).toFloat(), local.optInt("coarsestMip", 6),
             local.optBoolean("boostLocalContrast", false)).sanitized()
-        return d.copy(imageTone = tone, localToneTuning = tuning,
+        val decoded = d.copy(imageTone = tone, localToneTuning = tuning,
             colorRenderProfile = profile,
             srgbTone = if (profile == ColorRenderProfile.SRgb) profileTone else d.srgbTone,
             rec709Tone = if (profile == ColorRenderProfile.Rec709) profileTone else d.rec709Tone,
@@ -368,6 +368,9 @@ internal object RendererRecipe {
                 waveletLuma = j.optDouble("denoiseLuma", 0.25).toFloat(),
                 waveletScales = j.optInt("denoiseScales", 7)
             ))
+        // The recipe stores film as plain fields; with the look engine on the editor reads it from the look.
+        return if (decoded.lookEngineEnabled) decoded.copy(look = decoded.look?.copy(
+            filmOn = decoded.filmSimEnabled, film = decoded.filmSimLook, filmPresetId = decoded.selectedFilmPresetId)) else decoded
     }
     fun neutral(library: SettingsValues): SettingsValues = SettingsCatalog.initialState().values.copy(
         userLutProfiles = library.userLutProfiles, filmPresets = library.filmPresets, agxLooks = library.agxLooks,

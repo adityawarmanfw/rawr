@@ -218,8 +218,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch {
             settingsEditor.values.distinctUntilChanged { before, after ->
-                before.selectedFilmPresetId == after.selectedFilmPresetId &&
-                    before.filmSimLook == after.filmSimLook && before.filmPresets == after.filmPresets
+                before.filmPresetId() == after.filmPresetId() &&
+                    before.filmValues() == after.filmValues() && before.filmPresets == after.filmPresets
             }.collect { mutableFilmSimQuick.value = it.toFilmSimQuickState() }
         }
         settingsSync.start()
@@ -270,7 +270,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         mutableFilmSimQuick.value = next.toFilmSimQuickState()
-        previewCoordinator.setFilmSimLook(next.filmSimLook.toFloatArray(), next.filmSimLook.toIntArray())
+        previewCoordinator.setFilmSimLook(next.filmValues().toFloatArray(), next.filmValues().toIntArray())
     }
 
     /** Rail edits go through settings; CaptureSettingsSync projects them onto the preview and stills. */

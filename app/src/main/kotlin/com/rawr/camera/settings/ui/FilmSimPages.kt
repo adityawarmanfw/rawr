@@ -22,7 +22,7 @@ internal val LocalFilmBaseLook = compositionLocalOf<FilmSimLook?> { null }
 
 @Composable
 internal fun FilmSimSubPageScreen(state: SettingsUiState, section: FilmSimSection, dispatch: SettingsDispatch) {
-    val look = state.values.filmSimLook
+    val look = state.values.filmValues()
     CompositionLocalProvider(LocalFilmBaseLook provides state.values.selectedFilmPreset()?.look) {
     SettingsPageContainer(testTag = SettingsTestTags.filmSubPage(section.name)) {
         when (section) {
@@ -43,7 +43,7 @@ internal fun FilmSimSubPageScreen(state: SettingsUiState, section: FilmSimSectio
 
 @Composable
 internal fun FilmSimDetailScreen(state: SettingsUiState, detail: FilmSimDetail, dispatch: SettingsDispatch) {
-    val look = state.values.filmSimLook
+    val look = state.values.filmValues()
     CompositionLocalProvider(LocalFilmBaseLook provides state.values.selectedFilmPreset()?.look) {
     SettingsPageContainer(testTag = SettingsTestTags.filmDetail(detail.name)) {
         when (detail) {
@@ -176,7 +176,7 @@ private fun FilmSubPageDiffusion(look: FilmSimLook, dispatch: SettingsDispatch) 
 
 @Composable
 private fun FilmSubPageOutput(state: SettingsUiState, dispatch: SettingsDispatch) {
-    val look = state.values.filmSimLook
+    val look = state.values.filmValues()
     SettingsGroup(title = "Output") {
         SelectorDropdownRow(state, ChoiceSelectorKind.FilmOutputSpace, dispatch, title = "Output color space")
     }
@@ -313,7 +313,7 @@ private fun HalationCouplingPage(look: FilmSimLook, dispatch: SettingsDispatch) 
 
 @Composable
 private fun FilmSubPageScanner(state: SettingsUiState, dispatch: SettingsDispatch) {
-    val look = state.values.filmSimLook
+    val look = state.values.filmValues()
     SettingsGroup {
         SettingsSwitchRow(
             title = "Scanner",

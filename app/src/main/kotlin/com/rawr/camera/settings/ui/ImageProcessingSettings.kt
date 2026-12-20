@@ -270,7 +270,7 @@ private fun RenderingRows(v: SettingsValues, dispatch: SettingsDispatch) {
 private fun FilmSimulationRow(v: SettingsValues, dispatch: SettingsDispatch) {
     ToggleSubmenuRow(
         title = "Film Simulation",
-        checked = v.filmSimEnabled,
+        checked = v.filmOn(),
         testTag = SettingsTestTags.row("Image", "film_simulation"),
         onOpen = { dispatch.invoke(OpenSection(SettingsSection.FilmSim)) },
         onCheckedChange = { dispatch.invoke(SetFilmSimEnabled(it)) }

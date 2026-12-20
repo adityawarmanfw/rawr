@@ -85,7 +85,7 @@ internal object CaptureRecipe {
         put("denoiseDetail", legacyDenoise.waveletDetail)
         put("denoiseLuma", legacyDenoise.waveletLuma)
         put("denoiseScales", legacyDenoise.waveletScales)
-        put("filmSimEnabled", v.filmSimEnabled)
+        put("filmSimEnabled", v.filmOn())
         put("colorRenderProfile", v.colorRenderProfile.name)
         put("lookEngine", v.lookEngineEnabled)
         if (v.lookEngineEnabled) {
@@ -121,7 +121,7 @@ internal object CaptureRecipe {
             put("jpegChromaSubsamplingId", value.jpegChromaSubsamplingId)
         })
         put("film", JSONObject().apply {
-            val value = v.filmSimLook
+            val value = v.filmValues()
             put("film", value.film)
             put("paper", value.paper)
             put("inputColorSpace", value.inputColorSpace)

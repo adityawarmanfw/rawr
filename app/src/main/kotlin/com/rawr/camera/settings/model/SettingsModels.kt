@@ -814,8 +814,28 @@ data class SettingsValues(
         val profile = l.tonemap.renderProfile
         val lutId = l.technicalLutId.takeIf { l.tonemap == LookTonemap.TechnicalLut }
         return copy(look = l, colorRenderProfile = profile, selectedUserLutProfileId = lutId,
-            videoColorRenderProfile = profile, videoUserLutProfileId = lutId)
+            videoColorRenderProfile = profile, videoUserLutProfileId = lutId,
+            filmSimEnabled = l.filmOn, filmSimLook = l.film, selectedFilmPresetId = l.filmPresetId)
     }
+
+    // Film simulation: with the look engine on it belongs to the look; the global fields are the pre-engine setting.
+    // Everything that renders or shows film reads these, and film edits go through [withFilmEdit].
+    fun filmOn(): Boolean = if (lookEngineEnabled) effectiveLook().filmOn else filmSimEnabled
+    fun filmValues(): FilmSimLook = if (lookEngineEnabled) effectiveLook().film else filmSimLook
+    fun filmPresetId(): String? = if (lookEngineEnabled) effectiveLook().filmPresetId else selectedFilmPresetId
+    /** These values with the film fields set from the look in use, so film code that reads them directly sees its film. */
+    fun filmResolved(): SettingsValues = if (!lookEngineEnabled) this else
+        effectiveLook().let { copy(filmSimEnabled = it.filmOn, filmSimLook = it.film, selectedFilmPresetId = it.filmPresetId) }
+    /** Applies [edit] to the film fields (see [filmResolved]) and keeps the result in the look when the engine is on. */
+    fun withFilmEdit(edit: (SettingsValues) -> SettingsValues): SettingsValues {
+        if (!lookEngineEnabled) return edit(this)
+        val r = edit(filmResolved())
+        return r.copy(
+            look = effectiveLook().copy(filmOn = r.filmSimEnabled, film = r.filmSimLook, filmPresetId = r.selectedFilmPresetId),
+            filmSimEnabled = filmSimEnabled, filmSimLook = filmSimLook, selectedFilmPresetId = selectedFilmPresetId
+        )
+    }
+    fun withFilmOn(on: Boolean): SettingsValues = withFilmEdit { it.copy(filmSimEnabled = on) }
     fun effectiveVideoBitDepth(): Int = if (videoLogEnabled) 10 else videoEncoder.sanitized().bitDepth
     fun effectiveRenderProfileId(): Int =
         if (isLogActive) videoLogProfile.nativeId else regularRenderProfile().nativeIdFor(isVideo)
