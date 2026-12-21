@@ -381,6 +381,10 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
         const bool prepared = std::filesystem::exists(path) && std::filesystem::file_size(path) == expected;
         if (o.overview && !prepared) {
             o.quickProxy = true;
+        // A black level with a fraction (per-row and per-column offsets folded into it) changes every decoded value, so
+        // it is part of the cache identity; whole-number levels keep the existing names.
+        for (double level : s->source.black)
+            if (level != std::floor(level)) path += "-bl" + std::to_string(level);
             o.bayerBin2x = false;
             path = proxyPath;
             engine.stage = 1;
