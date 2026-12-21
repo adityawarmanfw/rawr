@@ -844,13 +844,15 @@ internal fun RextoneTabContent(tab: RextoneTab, state: SettingsUiState, dispatch
                     @Composable
                     fun agxGroup(group: AgxGroup) = SettingsGroup(title = group.title) {
                         AgxCatalog.group(group).forEach { spec ->
-                            StandaloneNumericSliderRow(
-                                identity = "agx_${spec.parameter.name}", label = spec.longLabel,
-                                minimum = spec.minimum, maximum = spec.maximum, step = spec.step, decimals = spec.valueDecimals,
-                                value = agx.valueOf(spec.parameter), defaultValue = defaults.valueOf(spec.parameter),
-                                valueFormatter = { spec.format(it) }, dimDisabledText = false,
-                                onValueChange = { dispatch.invoke(SetAgxValue(spec.parameter, it)) }
-                            )
+                            Hinted("agx_${spec.parameter.name}", agxHint(spec.parameter)) {
+                                StandaloneNumericSliderRow(
+                                    identity = "agx_${spec.parameter.name}", label = spec.longLabel,
+                                    minimum = spec.minimum, maximum = spec.maximum, step = spec.step, decimals = spec.valueDecimals,
+                                    value = agx.valueOf(spec.parameter), defaultValue = defaults.valueOf(spec.parameter),
+                                    valueFormatter = { spec.format(it) }, dimDisabledText = false,
+                                    onValueChange = { dispatch.invoke(SetAgxValue(spec.parameter, it)) }
+                                )
+                            }
                         }
                     }
                     listOf(AgxGroup.Range, AgxGroup.Curve, AgxGroup.Look).forEach { agxGroup(it) }
@@ -904,12 +906,22 @@ internal fun RextoneTabContent(tab: RextoneTab, state: SettingsUiState, dispatch
             RextoneTab.Colour -> {
                 when (colourPart) {
                     ColourPart.Balance -> SettingsGroup(title = "Colour balance") {
-                        LookControlRow(look, ::set, LookControl.CbHueShift, "Hue shift", 0.5f, 1, "°", hueWheel)
-                        slider("Vibrance", look.vibrance, -100f, 100f, 0.1f, 1, 0f, " %", tag("vibrance")) { set(look.copy(vibrance = it)) }
-                        LookControlRow(look, ::set, LookControl.CbContrast, "Contrast", 0.1f, 1, " %")
-                        slider("Chroma", look.chroma, -100f, 100f, 0.1f, 1, 0f, " %", tag("chroma")) { set(look.copy(chroma = it)) }
-                        slider("Saturation", look.saturation, -100f, 100f, 0.1f, 1, 0f, " %", tag("saturation")) { set(look.copy(saturation = it)) }
-                        slider("Brilliance", look.brilliance, -100f, 100f, 0.1f, 1, 0f, " %", tag("brilliance")) { set(look.copy(brilliance = it)) }
+                        LookControlRow(look, ::set, LookControl.CbHueShift, "Hue shift", 0.5f, 1, "°", hueWheel,
+                            hint = "Rotates every colour in the picture, keeping brightness and intensity.")
+                        Hinted("vibrance", "Raises colour intensity mostly in dull colours, leaving already vivid ones alone.") {
+                            slider("Vibrance", look.vibrance, -100f, 100f, 0.1f, 1, 0f, " %", tag("vibrance")) { set(look.copy(vibrance = it)) }
+                        }
+                        LookControlRow(look, ::set, LookControl.CbContrast, "Contrast", 0.1f, 1, " %",
+                            hint = "Contrast in brightness around the Contrast gray fulcrum, with hue and colour intensity unchanged.")
+                        Hinted("chroma", "Colour intensity with brightness unchanged. Strong values look vivid and can look synthetic.") {
+                            slider("Chroma", look.chroma, -100f, 100f, 0.1f, 1, 0f, " %", tag("chroma")) { set(look.copy(chroma = it)) }
+                        }
+                        Hinted("saturation", "Like adding or removing white paint: lowering it turns red to pink instead of to grey.") {
+                            slider("Saturation", look.saturation, -100f, 100f, 0.1f, 1, 0f, " %", tag("saturation")) { set(look.copy(saturation = it)) }
+                        }
+                        Hinted("brilliance", "Brightens or darkens in a perceptual way, much like exposure. Beyond about \u00b120 % it can produce artifacts.") {
+                            slider("Brilliance", look.brilliance, -100f, 100f, 0.1f, 1, 0f, " %", tag("brilliance")) { set(look.copy(brilliance = it)) }
+                        }
                     }
                     ColourPart.Limit -> SettingsGroup(title = "Scene colour limit") { SceneLimitRows(look, ::set) }
                     else -> Column(Modifier.fillMaxWidth()) {

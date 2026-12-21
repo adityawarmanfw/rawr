@@ -191,18 +191,24 @@ internal fun ColorRangeRows(look: LookSettings, set: (LookSettings) -> Unit, whi
         else -> listOf(LookControl.CbBrillianceShadows, LookControl.CbBrillianceMidtones, LookControl.CbBrillianceHighlights)
     }
     listOf("Shadows", "Mid-tones", "Highlights").forEachIndexed { i, name ->
-        LookControlRow(look, set, rows[i], name, 0.1f, 1, " %")
+        LookControlRow(look, set, rows[i], name, 0.1f, 1, " %",
+            hint = "Applies only to the ${name.lowercase()} range. Where each range starts and ends is set under Masks.")
     }
 }
 
 /** colour balance rgb masks: where the shadows, mid-tones and highlights ranges fall. */
 @Composable
 internal fun ColorMaskRows(look: LookSettings, set: (LookSettings) -> Unit) {
-    LookControlRow(look, set, LookControl.CbShadowsWeight, "Shadows fall-off", 1f, 0, " %")
-    LookControlRow(look, set, LookControl.CbHighlightsWeight, "Highlights fall-off", 1f, 0, " %")
-    LookControlRow(look, set, LookControl.CbMaskGreyFulcrum, "Mask middle-gray fulcrum", 0.01f, 2, " %")
-    LookControlRow(look, set, LookControl.CbWhiteFulcrum, "White fulcrum", 0.01f, 2, " EV")
-    LookControlRow(look, set, LookControl.CbGreyFulcrum, "Contrast gray fulcrum", 0.01f, 2, " %")
+    LookControlRow(look, set, LookControl.CbShadowsWeight, "Shadows fall-off", 1f, 0, " %",
+        hint = "How gradually the shadows range fades out at its edge.")
+    LookControlRow(look, set, LookControl.CbHighlightsWeight, "Highlights fall-off", 1f, 0, " %",
+        hint = "How gradually the highlights range fades out at its edge.")
+    LookControlRow(look, set, LookControl.CbMaskGreyFulcrum, "Mask middle-gray fulcrum", 0.01f, 2, " %",
+        hint = "The brightness where the shadows, mid-tones and highlights ranges are each at half strength. It sets where the picture is split.")
+    LookControlRow(look, set, LookControl.CbWhiteFulcrum, "White fulcrum", 0.01f, 2, " EV",
+        hint = "The brightness treated as white, in stops. It scales the Power controls; set it near the picture's brightest tones.")
+    LookControlRow(look, set, LookControl.CbGreyFulcrum, "Contrast gray fulcrum", 0.01f, 2, " %",
+        hint = "The brightness that Contrast leaves unchanged. Usually middle grey, about 18 %.")
 }
 
 /** The luminance, hue and chroma controls of a way: [which] 0 shadows (lift), 1 mid-tones (power), 2 highlights (gain), 3 global (offset). */
@@ -231,9 +237,12 @@ internal fun ColorWayRows(look: LookSettings, set: (LookSettings) -> Unit, which
 @Composable
 internal fun ColorEqualizerRows(look: LookSettings, set: (LookSettings) -> Unit, which: Int, onBars: () -> Unit = {}) {
     if (which == 3) {
-        LookControlRow(look, set, LookControl.EqNodePlacement, "Node placement", 0.5f, 1, "°")
-        LookControlRow(look, set, LookControl.EqHueSmoothing, "Hue curve", 0.01f, 2)
-        LookControlRow(look, set, LookControl.EqWhiteLevel, "White level", 0.01f, 2, " EV")
+        LookControlRow(look, set, LookControl.EqNodePlacement, "Node placement", 0.5f, 1, "°",
+            hint = "Moves all eight colour points around the hue wheel together, to reach a colour that falls between them.")
+        LookControlRow(look, set, LookControl.EqHueSmoothing, "Hue curve", 0.01f, 2,
+            hint = "Above 1, changes blend more gradually between colours. Below 1, a colour is targeted more precisely, but noise is more likely.")
+        LookControlRow(look, set, LookControl.EqWhiteLevel, "White level", 0.01f, 2, " EV",
+            hint = "The brightest level the brightness edits can reach. Leave it at the default.")
         return
     }
     val first = listOf(LookControl.EqHueRed, LookControl.EqSatRed, LookControl.EqBrightRed)[which].ordinal
