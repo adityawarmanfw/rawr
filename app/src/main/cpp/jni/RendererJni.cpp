@@ -63,6 +63,12 @@ struct Session {
     Session(JNIEnv* e, const std::string& path, const std::string& dir, const std::string& library, jobject a)
         : source(path), cache(path + ".linear"), files(dir), lib(library), assets(e->NewGlobalRef(a)) {}
 };
+// The GPU engine of the picture that was just replaced, kept for the next one: creating the Vulkan instance, device and
+// pipelines is most of the cost of switching pictures. Every cache inside the engine is keyed by the picture's own paths,
+// so it cannot show another picture's pixels. Dropped as soon as the renderer closes (see close).
+std::mutex spareMutex;
+std::unique_ptr<rawrcam::renderer::RendererEngine> spareEngine;
+std::string spareFiles, spareLib;
 std::mutex handlesMutex;
 std::unordered_map<jlong, std::shared_ptr<Session>> handles;
 std::atomic<jlong> next{1};
@@ -315,9 +321,15 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
                                                     jint fd, jintArray crop, jint fullWidth, jint fullHeight) {
     try {
         auto s = get(id);
-        if (!s->engine)
-            s->engine = std::make_unique<rawrcam::renderer::RendererEngine>(s->files, s->lib,
-                                                                            AAssetManager_fromJava(e, s->assets));
+        if (!s->engine) {
+            {
+                std::lock_guard<std::mutex> lock(spareMutex);
+                if (spareEngine && spareFiles == s->files && spareLib == s->lib) s->engine = std::move(spareEngine);
+            }
+            if (!s->engine)
+                s->engine = std::make_unique<rawrcam::renderer::RendererEngine>(s->files, s->lib,
+                                                                                AAssetManager_fromJava(e, s->assets));
+        }
         s->activeEngine.store(s->engine.get());
         auto& engine = *s->engine;
         engine.cancelled = false;
@@ -388,7 +400,15 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
         if (o.quadfix) path += o.quadfixFastMedian ? "-qf-pad-v2-fast" : "-qf-pad-v2";
         const uint64_t expected = uint64_t(s->source.info().width / (o.bayerBin2x ? 2 : 1)) *
             (s->source.info().height / (o.bayerBin2x ? 2 : 1)) * 8;
-        const bool prepared = std::filesystem::exists(path) && std::filesystem::file_size(path) == expected;
+        const auto cacheReady = [&](const std::string& file) {
+            std::error_code ignored;
+            return std::filesystem::exists(file, ignored) && std::filesystem::file_size(file, ignored) == expected;
+        };
+        // The sharpened copy replaces the plain demosaic once it exists, so either one means the picture is prepared.
+        const bool prepared = cacheReady(path) ||
+            (o.develop.captureSharpenIterations > 0 &&
+             cacheReady(rawrcam::renderer::RendererEngine::captureSharpenedPath(
+                 path, o.develop.captureSharpenIterations, o.develop.captureSharpenFineDetail, o.shading)));
         if (o.overview && !prepared) {
             o.quickProxy = true;
             o.bayerBin2x = false;
@@ -472,7 +492,9 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
         }
         if (!cached) {
             pixels = engine.render(s->source, path, o);
-            if (!o.overview && !isExport) {
+            // Only the whole fitted picture is kept: a zoomed tile or a scope render would overwrite it with pixels that
+            // are never asked for again, and cost a multi-megabyte write each time.
+            if (!o.overview && !isExport && !crop && !o.waveform) {
                 std::ofstream out(renderedPath + ".tmp", std::ios::binary);
                 out.write(reinterpret_cast<const char*>(pixels.data()), std::streamsize(pixels.size()));
                 out.close();
@@ -673,7 +695,38 @@ extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_renderer_RendererNative_c
     if (it != handles.end()) if (auto* engine = it->second->activeEngine.load()) engine->cancelled = true;
 }
 extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_renderer_RendererNative_close(JNIEnv* e, jobject, jlong id) {
+// Closes a picture's session to open another: its engine is handed to the next session instead of being destroyed.
+extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_renderer_RendererNative_retire(JNIEnv* e, jobject, jlong id) {
     std::shared_ptr<Session> retired;
+    {
+        std::lock_guard<std::mutex> lock(handlesMutex);
+        auto it = handles.find(id);
+        if (it != handles.end()) {
+            retired = std::move(it->second);
+            handles.erase(it);
+        }
+    }
+    if (!retired) return;
+    std::unique_ptr<rawrcam::renderer::RendererEngine> previous;
+    if (retired->engine) {
+        retired->activeEngine.store(nullptr);
+        std::lock_guard<std::mutex> lock(spareMutex);
+        previous = std::move(spareEngine);
+        spareEngine = std::move(retired->engine);
+        spareFiles = retired->files;
+        spareLib = retired->lib;
+    }
+    previous.reset();
+    e->DeleteGlobalRef(retired->assets);
+}
+    std::shared_ptr<Session> retired;
+    {
+        std::unique_ptr<rawrcam::renderer::RendererEngine> dropped;
+        {
+            std::lock_guard<std::mutex> lock(spareMutex);
+            dropped = std::move(spareEngine);
+        }
+    }
     {
         std::lock_guard<std::mutex> lock(handlesMutex);
         auto it = handles.find(id);

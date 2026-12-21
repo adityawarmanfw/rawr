@@ -635,8 +635,7 @@ void RendererEngine::prepareProxy(DngSource& source, const std::string& path, bo
 }
 std::string RendererEngine::captureSharpened(const DngSource& source, const std::string& path, uint32_t w,
                                              uint32_t h, uint32_t iterations, bool fineDetail, bool shading) {
-    const std::string sharpened = fineDetail ? path + "-fd" + std::to_string(iterations) + (shading ? "s" : "") + "-v1"
-                                             : path + "-cs" + std::to_string(iterations) + "-v1";
+    const std::string sharpened = captureSharpenedPath(path, iterations, fineDetail, shading);
     const size_t bytes = size_t(w) * h * 8;
     lastCaptureSharpenMs_ = 0.0;
     lastCaptureSharpenCached_ = std::filesystem::exists(sharpened) && std::filesystem::file_size(sharpened) == bytes;
@@ -652,6 +651,11 @@ std::string RendererEngine::captureSharpened(const DngSource& source, const std:
         noiseProbe_ = std::make_unique<rawr::post::StillNoiseProbe>(vulkan_.physicalDevice(), vulkan_.device());
     }
     Buffer staging(vulkan_, bytes);
+std::string RendererEngine::captureSharpenedPath(const std::string& path, uint32_t iterations, bool fineDetail,
+                                                 bool shading) {
+    return fineDetail ? path + "-fd" + std::to_string(iterations) + (shading ? "s" : "") + "-v1"
+                      : path + "-cs" + std::to_string(iterations) + "-v1";
+}
     {
         MappedFile input(path, bytes, false);
         std::memcpy(staging.data, input.data, bytes);
@@ -770,6 +774,10 @@ std::string RendererEngine::captureSharpened(const DngSource& source, const std:
     lastCaptureSharpenMs_ =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
     return sharpened;
+    // The sharpened cache stands in for the demosaic from here on (same size, nothing reads the plain one again unless
+    // the sharpening setting changes, which rebuilds it); keeping both doubles the picture's footprint on disk.
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
 }
 std::vector<uint8_t> RendererEngine::render(DngSource& source, const std::string& path, const RenderOptions& options) {
     check();

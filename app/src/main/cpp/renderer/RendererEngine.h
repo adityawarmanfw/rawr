@@ -53,6 +53,8 @@ class RendererEngine {
     // shading: the cache carries the file's lens-shading gains, as RenderOptions::shading).
     std::string captureSharpened(const DngSource& source, const std::string& cachePath, uint32_t width,
                                  uint32_t height, uint32_t iterations, bool fineDetail = false, bool shading = false);
+    /** The name of the sharpened copy of the demosaic cache at [cachePath]. */
+    static std::string captureSharpenedPath(const std::string& cachePath, uint32_t iterations, bool fineDetail, bool shading);
     const std::vector<uint32_t>& waveform() const { return waveformPixels_; }
     // Last post-demosaic completion (GPU stage times, setup/gaps/readback).
     // Populated by render(); valid only when render() succeeded. Lets the
