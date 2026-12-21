@@ -796,12 +796,18 @@ data class SettingsValues(
         if (isVideo) look.copy(localToneOn = look.localToneOn && look.localToneInVideo, dehazeOn = look.dehazeOn && look.dehazeInVideo) else look
     // With the look engine on, the look's tonemap picks the render profile (RAWR NTRL, AgX or a Technical LUT).
     fun regularRenderProfile(): ColorRenderProfile = when {
-        lookEngineEnabled -> effectiveLook().renderProfile
+        // A Technical LUT that was deleted renders as RAWR NTRL, not as a LUT that is not there.
+        lookEngineEnabled -> effectiveLook().let {
+            if (it.tonemap == LookTonemap.TechnicalLut && it.missingLutIds(userLutProfiles.map { p -> p.id }).isNotEmpty())
+                ColorRenderProfile.RawrBase else it.renderProfile
+        }
         isVideo -> videoColorRenderProfile
         else -> colorRenderProfile
     }
     fun regularLutProfileId(): String? = when {
-        lookEngineEnabled -> effectiveLook().let { if (it.tonemap == LookTonemap.TechnicalLut) it.technicalLutId else null }
+        lookEngineEnabled -> effectiveLook().let {
+            if (it.tonemap == LookTonemap.TechnicalLut && it.missingLutIds(userLutProfiles.map { p -> p.id }).isEmpty()) it.technicalLutId else null
+        }
         isVideo -> videoUserLutProfileId
         else -> selectedUserLutProfileId
     }

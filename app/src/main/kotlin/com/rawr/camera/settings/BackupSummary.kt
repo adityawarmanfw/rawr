@@ -35,12 +35,15 @@ internal fun backupSummary(info: BackupInfo, tr: (String) -> String, formatDate:
  * The message after a restore. Restoring in add mode says what each library got: "Saved looks: added 2,
  * skipped 1 (you already have it)", so a skipped item is never a surprise.
  */
-internal fun restoreMessage(report: RestoreReport, tr: (String) -> String): String {
+internal fun restoreMessage(report: RestoreReport, tr: (String) -> String, looksNeedingLut: List<String> = emptyList()): String {
     val lines = BackupSection.entries.filter { it in report.added || it in report.skipped }.map { section ->
         val added = report.added[section] ?: 0
         val skipped = report.skipped[section] ?: 0
         tr(section.label) + ": " + tr("added") + " " + added +
             if (skipped > 0) ", " + tr("skipped") + " " + skipped + " (" + tr("you already have them") + ")" else ""
     }
-    return (listOf(tr("Backup restored")) + lines).joinToString("\n")
+    val warning = if (looksNeedingLut.isEmpty()) emptyList() else listOf(
+        tr("Needs a LUT that is not on this phone") + ": " + looksNeedingLut.joinToString(", ") + ". " +
+            tr("Restore the LUT profiles too, or import the look as a .zip that carries them."))
+    return (listOf(tr("Backup restored")) + lines + warning).joinToString("\n")
 }

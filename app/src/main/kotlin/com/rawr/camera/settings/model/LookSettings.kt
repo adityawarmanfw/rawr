@@ -270,6 +270,13 @@ data class LookSettings(
         else copy(localToneOn = true, localToneAuto = true, localToneTarget = level.target,
             localToneShadows = 0f, localToneHighlights = 0f, localToneDetail = 0f)
 
+    /** The imported LUT ids this look uses (the Technical LUT only while it is the tonemap). */
+    fun lutIds(): List<String> =
+        listOfNotNull(technicalLutId.takeIf { tonemap == LookTonemap.TechnicalLut }, lookLutId).distinct()
+
+    /** The LUT ids this look uses that are not in [known]. */
+    fun missingLutIds(known: Collection<String>): List<String> = lutIds().filter { it !in known }
+
     /** look_controls::kCount values; the base curve nodes stay at darktable's "neutral" preset (count 0). */
     fun toControls(): FloatArray = FloatArray(CONTROL_COUNT).also {
         it[0] = tonemap.shaderKind.toFloat()

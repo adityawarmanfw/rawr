@@ -77,6 +77,7 @@ internal fun LooksSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
                                     look = look,
                                     inUse = look.id == activeId,
                                     canHide = !look.enabled || looks.count { it.enabled } > 1,
+                                    missingLut = look.look.missingLutIds(state.values.userLutProfiles.map { it.id }).isNotEmpty(),
                                     dragHandle = {
                                         IconButton(onClick = {}, modifier = Modifier.draggableHandle().testTag(tag("reorder_${look.id}"))) {
                                             Icon(Icons.Rounded.DragHandle, contentDescription = "Reorder ${look.name}")
@@ -132,6 +133,7 @@ private fun LookRow(
     look: SavedLook,
     inUse: Boolean,
     canHide: Boolean,
+    missingLut: Boolean,
     dragHandle: @Composable () -> Unit,
     onEnabledChange: (Boolean) -> Unit,
     onOpen: () -> Unit,
@@ -161,6 +163,8 @@ private fun LookRow(
             )
             if (look.look.filmOn) Icon(Icons.Rounded.Movie, contentDescription = "Film", modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (missingLut) Text(tr("Needs a LUT"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag(SettingsTestTags.row("Looks", "missing_lut_${look.id}")))
             if (inUse) Text(tr("In use"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
         LookActionsMenu("Edit", actions)

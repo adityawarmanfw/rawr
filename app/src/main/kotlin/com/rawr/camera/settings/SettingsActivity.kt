@@ -368,8 +368,11 @@ class SettingsActivity : ComponentActivity() {
                                 if (language != null && language != I18n.CUSTOM && language in I18n.choices(this)) {
                                     I18n.select(this, language)
                                 }
-                                val message = restoreMessage(restored.report, ::tr)
-                                if (restored.report.isEmpty) {
+                                val now = viewModel.editor.state.value
+                                val needLut = now.lookLibrary.looks
+                                    .filter { it.look.missingLutIds(now.userLutProfiles.map { p -> p.id }).isNotEmpty() }.map { it.name }
+                                val message = restoreMessage(restored.report, ::tr, needLut)
+                                if (restored.report.isEmpty && needLut.isEmpty()) {
                                     Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
                                 } else {
                                     restoreNotice = message.substringBefore('\n') to message.substringAfter('\n')
