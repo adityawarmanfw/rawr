@@ -54,7 +54,7 @@ internal fun RendererEditor(job: RenderJob, session: RendererEditorSession, prev
     var lutTarget by remember { mutableStateOf<String?>(null) }
     val importer = rememberLauncherForActivityResult(PickFile()) { uri -> if (uri != null) onImportLut(lutTarget, uri) }
     RendererEditorContent(job, settings.values, SettingsDispatch { if (!busy) controller.dispatch(it) }, preview,
-        busy, onBackToQueue, onExport, previewSession::updateViewport, previewSession::setWaveformEnabled,
+        busy, onBackToQueue, onExport, previewSession::updateViewport, { on -> previewSession.setScope(if (on) 2 else 0) },
         onSaveResolution = { onSaveResolution(job, it) },
         onImportLut = { lutTarget = it; importer.launchPicker(context, arrayOf("*/*")) },
         metadata = { dismiss -> RendererMetadata(job, previewSession, dismiss) },
@@ -184,7 +184,7 @@ private fun RendererWorkspace(
 }
 
 @Composable
-private fun RendererCanvas(
+internal fun RendererCanvas(
     modifier: Modifier, job: RenderJob, preview: RendererPreviewState, view: RendererViewport,
     waveform: android.graphics.Bitmap?, waveformShown: Boolean,
     onZoomChange: (Float, Offset) -> Unit, onViewportChange: (IntSize) -> Unit, onCanvasChange: (IntSize) -> Unit

@@ -83,19 +83,19 @@ class LookLibraryTest {
 
     @Test fun anEngineLookKeepsItsAgxControlsAndVideoSwitch() {
         val agx = AgxLookData(AgxPreset.Default, AgxPreset.Default.defaults.with(AgxParameter.Contrast, 2.5f))
-        val look = LookSettings(tonemap = LookTonemap.AgX, agx = agx, useInVideo = false)
+        val look = LookSettings(tonemap = LookTonemap.AgX, agx = agx, localToneInVideo = false, dehazeInVideo = false)
         val back = LookSettings.fromJson(org.json.JSONObject(look.toJson().toString()))
         assertEquals(look, back)
-        assertTrue(LookSettings.fromJson(org.json.JSONObject("{}")).useInVideo)
+        assertTrue(LookSettings.fromJson(org.json.JSONObject("{}")).dehazeInVideo)
     }
 
     @Test fun spatialToolsFollowTheVideoSwitchOnlyInVideo() {
-        val look = LookSettings(dehazeOn = true, useInVideo = false)
+        val look = LookSettings(dehazeOn = true, localToneInVideo = false, dehazeInVideo = false)
         val photo = base().copy(look = look, lookEngineEnabled = true, captureModeId = "photo")
         val video = photo.copy(captureModeId = "video")
         assertTrue(photo.effectiveLookForMode().localToneOn && photo.effectiveLookForMode().dehazeOn)
         assertFalse(video.effectiveLookForMode().localToneOn || video.effectiveLookForMode().dehazeOn)
-        assertTrue(video.copy(look = look.copy(useInVideo = true)).effectiveLookForMode().dehazeOn)
+        assertTrue(video.copy(look = look.copy(dehazeInVideo = true)).effectiveLookForMode().dehazeOn)
     }
 
     @Test fun aLookFileHoldsTheWholeLookAndOldFilesStillImport() {
@@ -187,34 +187,21 @@ class LookLibraryTest {
         assertEquals(AgxPreset.Rawr.defaults, c.state.value.values.activeAgxValues())
     }
 
-    @Test fun referencePicturesBelongToTheLookAndStayOnThePhone() {
-        val a = LookReference("content://pics/1", "IMG_1.dng")
-        val b = LookReference("content://pics/2", "IMG_2.dng")
+    @Test fun referencePicturesAreOneListForEveryLookAndStayOnThePhone() {
+        val a = LookReference("rextone-1", "IMG_1.dng")
+        val b = LookReference("rextone-2", "IMG_2.dng")
         val c = controller()
-        c.dispatch(SelectLook(BuiltInLooks.NTRL_ID))
+        assertEquals(emptyList(), c.state.value.values.rextoneReferences)  // empty = the chart
+        c.dispatch(SetRextoneReferences(listOf(a, b, a, LookReference("", "x"))))  // duplicates and blanks are dropped
+        assertEquals(listOf(a, b), c.state.value.values.rextoneReferences)
+        // Switching, saving and deleting looks leave the list alone.
         c.dispatch(SaveLookAsNew("Mine"))
-        val mine = c.state.value.values.activeLookId!!
-        c.dispatch(SetLookReferences(mine, listOf(a, b, a, LookReference("", "x"))))  // duplicates and blanks are dropped
-        assertEquals(listOf(a, b), c.state.value.values.referencesOf(mine))
-        assertEquals(emptyList(), c.state.value.values.referencesOf(BuiltInLooks.NTRL_ID))  // empty = the chart
-        // A copy is judged on the same pictures; a look made from the one in use too; an import starts on the chart.
-        c.dispatch(DuplicateLook(mine))
-        val copyId = c.state.value.values.lookLibrary.looks.first { it.name == "Mine copy" }.id
-        assertEquals(listOf(a, b), c.state.value.values.referencesOf(copyId))
-        c.dispatch(SaveLookAsNew("Mine too"))
-        assertEquals(listOf(a, b), c.state.value.values.referencesOf(c.state.value.values.activeLookId!!))
-        c.dispatch(AddLookToLibrary("From a file", soft))
-        val imported = c.state.value.values.lookLibrary.looks.last().id
-        assertEquals(emptyList(), c.state.value.values.referencesOf(imported))
-        // Deleting a look deletes its list; an unknown look has none.
-        c.dispatch(DeleteLook(copyId))
-        assertNull(c.state.value.values.lookReferences[copyId])
-        c.dispatch(SetLookReferences("gone", listOf(a)))
-        assertNull(c.state.value.values.lookReferences["gone"])
-        // Stored as JSON, capped, pruned to existing looks, and never part of a backup.
-        val json = c.state.value.values.lookReferences.toJson()
-        assertEquals(c.state.value.values.lookReferences, lookReferencesFromJson(org.json.JSONObject(json.toString())))
+        c.dispatch(DeleteLook(c.state.value.values.activeLookId!!))
+        assertEquals(listOf(a, b), c.state.value.values.rextoneReferences)
+        // Stored as JSON, capped, and never part of a backup.
+        val json = c.state.value.values.rextoneReferences.toJson()
+        assertEquals(listOf(a, b), rextoneReferencesFromJson(JSONArray(json.toString())))
         assertEquals(LookReference.MAX, LookReference.tidy((0 until 40).map { LookReference("u$it", "n") }).size)
-        assertTrue(com.rawr.camera.settings.preferences.SettingsBackupStore.isDeviceLocal("look_references_v1"))
+        assertTrue(com.rawr.camera.settings.preferences.SettingsBackupStore.isDeviceLocal("rextone_references_v1"))
     }
 }

@@ -51,8 +51,8 @@ internal fun SettingsSectionContent(
             LooksSettings(state, dispatch)
         }
 
-        SettingsSection.LookEditor -> {
-            LookEditorSettings(state, dispatch)
+        SettingsSection.Rextone -> {
+            RextoneSettings(state, dispatch, onImportLut)
         }
 
         SettingsSection.LutProfile -> {

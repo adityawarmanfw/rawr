@@ -271,7 +271,7 @@ private fun RenderingRows(v: SettingsValues, dispatch: SettingsDispatch) {
 }
 
 @Composable
-private fun FilmSimulationRow(v: SettingsValues, dispatch: SettingsDispatch) {
+internal fun FilmSimulationRow(v: SettingsValues, dispatch: SettingsDispatch) {
     ToggleSubmenuRow(
         title = "Film Simulation",
         checked = v.filmOn(),
@@ -285,158 +285,6 @@ private fun FilmSimulationRow(v: SettingsValues, dispatch: SettingsDispatch) {
  * Entry of the experimental look engine: the controls that set the look (tonemap + its main controls, colour,
  * Look LUT).
  */
-@Composable
-internal fun LookEditorSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
-    val v = state.values
-    val look = v.effectiveLook()
-    fun set(next: LookSettings) = dispatch.invoke(SetLook(next))
-    val luts = v.userLutProfiles
-    val technicalLuts = luts.filterNot { it.isScreenLut() }.map { it.id }
-    val screenLuts = luts.filter { it.isScreenLut() }.map { it.id }
-    fun lutName(id: String?) = luts.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() } ?: "None"
-    fun tag(slug: String) = lookEditorTag(slug)
-    @Composable
-    fun slider(label: String, value: Float, min: Float, max: Float, step: Float, decimals: Int, default: Float,
-               unit: String = "", testTag: String? = null, enabled: Boolean = true, onChange: (Float) -> Unit) =
-        StandaloneNumericSliderRow(identity = "look_${testTag ?: label}", label = label, minimum = min, maximum = max,
-            step = step, decimals = decimals, value = value, defaultValue = default, unit = unit, testTag = testTag,
-            enabled = enabled, onValueChange = onChange)
-    val d = LookSettings()
-    SettingsPageContainer(testTag = SettingsTestTags.sectionRoot("LookEditor")) {
-        LookSaveGroup(v, dispatch)
-        SettingsGroup(
-            title = "Tonemap",
-            description = "The tonemap and its main controls."
-        ) {
-            val tonemaps = LookTonemap.entries.filter { it != LookTonemap.TechnicalLut || technicalLuts.isNotEmpty() }
-            DropdownChoiceRow("Tonemap", look.tonemap, tonemaps, { it.label }, testTag = tag("tonemap")) { t ->
-                val technical = look.technicalLutId?.takeIf { it in technicalLuts } ?: technicalLuts.firstOrNull()
-                set(look.copy(tonemap = t, technicalLutId = if (t == LookTonemap.TechnicalLut) technical else look.technicalLutId))
-            }
-            when (look.tonemap) {
-                LookTonemap.TechnicalLut -> {
-                    SettingDivider()
-                    DropdownChoiceRow("Technical LUT", look.technicalLutId ?: "", technicalLuts, { lutName(it) },
-                        testTag = tag("technical_lut")) { set(look.copy(technicalLutId = it)) }
-                }
-                LookTonemap.AgX -> {
-                    SettingDivider()
-                    SettingsRow("AgX controls", "Presets and controls", testTag = tag("agx_controls"),
-                        onClick = { dispatch.invoke(OpenSection(SettingsSection.ImageTone)) })
-                }
-                LookTonemap.Sigmoid -> {
-                    slider("Contrast", look.sigmoidContrast, 0.1f, 10f, 0.01f, 2, d.sigmoidContrast,
-                        testTag = tag("sigmoid_contrast")) { set(look.copy(sigmoidContrast = it)) }
-                    slider("Skew", look.sigmoidSkew, -1f, 1f, 0.01f, 2, d.sigmoidSkew, testTag = tag("sigmoid_skew")) {
-                        set(look.copy(sigmoidSkew = it))
-                    }
-                    SigmoidExtraRows(look, ::set)
-                }
-                LookTonemap.Filmic -> {
-                    slider("White relative exposure", look.filmicWhite, 0.1f, 16f, 0.01f, 2, d.filmicWhite, " EV",
-                        tag("filmic_white")) { set(look.copy(filmicWhite = it)) }
-                    slider("Black relative exposure", look.filmicBlack, -16f, -0.1f, 0.01f, 2, d.filmicBlack, " EV",
-                        tag("filmic_black")) { set(look.copy(filmicBlack = it)) }
-                    slider("Contrast", look.filmicContrast, 0f, 5f, 0.01f, 2, d.filmicContrast,
-                        testTag = tag("filmic_contrast")) { set(look.copy(filmicContrast = it)) }
-                    slider("Latitude", look.filmicLatitude, 0.01f, 99f, 0.01f, 2, d.filmicLatitude, " %",
-                        tag("filmic_latitude")) { set(look.copy(filmicLatitude = it)) }
-                    FilmicExtraRows(look, ::set)
-                }
-                LookTonemap.CustomCurve -> {
-                    SettingDivider()
-                    val preserve = listOf("None", "Luminance", "Max RGB", "Average RGB", "Sum RGB", "Norm RGB", "Basic power")
-                    DropdownChoiceRow("Preserve colors", look.curvePreserve, preserve.indices.toList(), { preserve[it] },
-                        testTag = tag("curve_preserve")) { set(look.copy(curvePreserve = it)) }
-                }
-                LookTonemap.ProfileCurve -> ProfileCurveRows(look, ::set)
-                LookTonemap.Ntrl -> Unit
-            }
-            StandaloneNumericSliderRow(
-                identity = "look_exposure",
-                label = TonemapCatalog.renderExposure.longLabel,
-                minimum = TonemapCatalog.renderExposure.minimum,
-                maximum = TonemapCatalog.renderExposure.maximum,
-                step = TonemapCatalog.renderExposure.step,
-                decimals = TonemapCatalog.renderExposure.decimals,
-                value = v.activeProfileTone().renderExposure,
-                defaultValue = TonemapCatalog.renderExposure.defaultValue,
-                unit = " EV",
-                testTag = tag("exposure"),
-                onValueChange = { dispatch.invoke(SetNumericValue(ImageToneNumericParameter.RenderExposure, it)) }
-            )
-            SettingDivider()
-            FilmSimulationRow(v, dispatch)
-        }
-        SettingsGroup(
-            title = "Local tone",
-            description = "Automatic compresses only scenes wider than Range, region by region, keeping local contrast. Shadows, Highlights and Local contrast act on top, with or without Automatic."
-        ) {
-            SettingsSwitchRow("Local tone", look.localToneOn, testTag = tag("local_tone_on")) { set(look.copy(localToneOn = it)) }
-            DropdownChoiceRow("Preset", look.localToneLevel.takeIf { it != LocalToneLevel.Off },
-                listOf<LocalToneLevel?>(null) + LocalToneLevel.entries.filter { it != LocalToneLevel.Off },
-                { it?.label ?: "Custom" }, enabled = look.localToneOn, testTag = tag("dynamic_range")) {
-                it?.let { level -> set(look.withLocalTone(level)) }
-            }
-            SettingsSwitchRow("Automatic", look.localToneAuto, enabled = look.localToneOn, testTag = tag("dynamic_range_auto")) {
-                set(look.copy(localToneAuto = it))
-            }
-            slider("Range", look.localToneTarget, LookSettings.DR_TARGET_MIN, LookSettings.DR_TARGET_MAX, 0.05f, 2,
-                d.localToneTarget, " stops", tag("dynamic_range_target"), enabled = look.localToneOn && look.localToneAuto) {
-                set(look.copy(localToneTarget = it))
-            }
-            slider("Shadows", look.localToneShadows, -100f, 100f, 0.5f, 1, 0f, testTag = tag("dynamic_range_shadows"),
-                enabled = look.localToneOn) { set(look.copy(localToneShadows = it)) }
-            slider("Highlights", look.localToneHighlights, -100f, 100f, 0.5f, 1, 0f,
-                testTag = tag("dynamic_range_highlights"), enabled = look.localToneOn) { set(look.copy(localToneHighlights = it)) }
-            slider("Local contrast", look.localToneDetail, -100f, 100f, 0.5f, 1, 0f, testTag = tag("dynamic_range_detail"),
-                enabled = look.localToneOn) { set(look.copy(localToneDetail = it)) }
-        }
-        SettingsGroup(
-            title = "Dehaze",
-            description = "Removes the veil of scattered light. Strength is how much of it goes; Distance limits how far into the haze the correction reaches."
-        ) {
-            SettingsSwitchRow("Dehaze", look.dehazeOn, testTag = tag("dehaze_on")) { set(look.copy(dehazeOn = it)) }
-            slider("Strength", look.dehaze * 100f, 0f, 100f, 0.5f, 1, d.dehaze * 100f, " %", tag("dehaze"),
-                enabled = look.dehazeOn) { set(look.copy(dehaze = it / 100f)) }
-            slider("Distance", look.dehazeDistance, 0f, 1f, 0.01f, 2, d.dehazeDistance, testTag = tag("dehaze_distance"),
-                enabled = look.dehazeOn) { set(look.copy(dehazeDistance = it)) }
-        }
-        SettingsGroup(title = "Color balance") {
-            LookControlRow(look, ::set, LookControl.CbHueShift, "Hue shift", 0.5f, 1, "°")
-            slider("Global vibrance", look.vibrance, -100f, 100f, 0.1f, 1, 0f, " %", tag("vibrance")) {
-                set(look.copy(vibrance = it))
-            }
-            LookControlRow(look, ::set, LookControl.CbContrast, "Contrast", 0.1f, 1, " %")
-            slider("Global chroma", look.chroma, -100f, 100f, 0.1f, 1, 0f, " %", tag("chroma")) {
-                set(look.copy(chroma = it))
-            }
-            slider("Global saturation", look.saturation, -100f, 100f, 0.1f, 1, 0f, " %", tag("saturation")) {
-                set(look.copy(saturation = it))
-            }
-            slider("Global brilliance", look.brilliance, -100f, 100f, 0.1f, 1, 0f, " %", tag("brilliance")) {
-                set(look.copy(brilliance = it))
-            }
-            ColorBalanceExtraRows(look, ::set)
-        }
-        SettingsGroup(title = "Color equalizer") {
-            ColorEqualizerRows(look, ::set)
-        }
-        SettingsGroup(title = "Look LUT") {
-            DropdownChoiceRow("Look LUT", look.lookLutId ?: "", listOf("") + screenLuts, { lutName(it) },
-                testTag = tag("look_lut")) { set(look.copy(lookLutId = it.ifEmpty { null })) }
-            if (look.lookLutId != null) {
-                slider("Strength", look.lookLutStrength * 100f, 0f, 100f, 0.5f, 1, 100f, " %", tag("look_lut_strength")) {
-                    set(look.copy(lookLutStrength = it / 100f))
-                }
-            }
-        }
-        SettingsGroup(title = "More") {
-            SceneLimitRows(look, ::set)
-        }
-    }
-}
-
 @Composable
 internal fun ImageSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
     val v = state.values
@@ -724,22 +572,4 @@ internal fun DevelopSettings(state: SettingsUiState, dispatch: SettingsDispatch)
             ) { dispatch.invoke(SetDistortionCorrectionEnabled(it)) }
         }
     }
-}
-
-/** Save / Save as new / Revert for the look in use: edits are a tweak until saved (a built-in only offers Save as new). */
-@Composable
-private fun LookSaveGroup(v: SettingsValues, dispatch: SettingsDispatch) {
-    val saved = v.activeSavedLook() ?: return
-    val modified = v.isLookModified()
-    var naming by remember { mutableStateOf(false) }
-    SettingsGroup(title = saved.name, description = if (modified) "Changed since it was saved." else null) {
-        SettingsRow("Save", enabled = modified && !saved.builtIn, testTag = SettingsTestTags.row("LookEditor", "save"),
-            onClick = { dispatch.invoke(SaveActiveLook) })
-        SettingDivider()
-        SettingsRow("Save as new", testTag = SettingsTestTags.row("LookEditor", "save_as_new"), onClick = { naming = true })
-        SettingDivider()
-        SettingsRow("Revert", enabled = modified, testTag = SettingsTestTags.row("LookEditor", "revert"),
-            onClick = { dispatch.invoke(RevertLook) })
-    }
-    if (naming) LookNameDialog("Save as new look", saved.name, "Save", { naming = false }) { dispatch.invoke(SaveLookAsNew(it)) }
 }

@@ -222,6 +222,7 @@ rawrcam::renderer::RenderOptions options(JNIEnv* env, jstring recipe, int workin
     o.dualAutoContrast = json.flag("dualAutoContrast", true);
     o.dualContrastPercent = std::clamp(float(json.number("dualContrastPercent", 20)), 0.f, 100.f);
     o.waveform = json.flag("rendererWaveform", false);
+    o.scope = std::clamp(int(json.number("rendererScope", 2)), 1, 4);
     // Retired renderer control: ignore flags in older drafts/capture recipes.
     o.quadfix = false;
     o.quadfixFastMedian = false;
@@ -694,7 +695,6 @@ extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_renderer_RendererNative_c
     auto it = handles.find(id);
     if (it != handles.end()) if (auto* engine = it->second->activeEngine.load()) engine->cancelled = true;
 }
-extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_renderer_RendererNative_close(JNIEnv* e, jobject, jlong id) {
 // Closes a picture's session to open another: its engine is handed to the next session instead of being destroyed.
 extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_renderer_RendererNative_retire(JNIEnv* e, jobject, jlong id) {
     std::shared_ptr<Session> retired;
@@ -719,7 +719,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_renderer_RendererNative_r
     previous.reset();
     e->DeleteGlobalRef(retired->assets);
 }
-    std::shared_ptr<Session> retired;
+extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_renderer_RendererNative_close(JNIEnv* e, jobject, jlong id) {
     {
         std::unique_ptr<rawrcam::renderer::RendererEngine> dropped;
         {
@@ -727,6 +727,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_rawr_camera_renderer_RendererNative_r
             dropped = std::move(spareEngine);
         }
     }
+    std::shared_ptr<Session> retired;
     {
         std::lock_guard<std::mutex> lock(handlesMutex);
         auto it = handles.find(id);

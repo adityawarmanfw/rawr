@@ -87,7 +87,7 @@ internal fun LooksSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
                                         if (look.builtIn) readOnly = look
                                         else {
                                             dispatch.invoke(SelectLook(look.id))
-                                            dispatch.invoke(OpenSection(SettingsSection.LookEditor))
+                                            dispatch.invoke(OpenSection(SettingsSection.Rextone))
                                         }
                                     },
                                     actions = listOfNotNull(

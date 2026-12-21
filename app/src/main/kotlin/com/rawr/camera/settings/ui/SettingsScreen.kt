@@ -86,7 +86,8 @@ fun SettingsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = if (embedded) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
-            TopAppBar(
+            // Rextone has its own header with back and the look's name.
+            if ((state.presentation.destination as? SettingsDestination.Section)?.section != SettingsSection.Rextone) TopAppBar(
                 title = { Text(tr(destinationTitle(state.presentation.destination))) },
                 windowInsets = if (embedded) WindowInsets(0) else TopAppBarDefaults.windowInsets,
                 navigationIcon = {

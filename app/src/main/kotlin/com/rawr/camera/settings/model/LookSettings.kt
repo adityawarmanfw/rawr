@@ -118,6 +118,9 @@ enum class LookControl(val index: Int, val default: Float, val min: Float, val m
     fun clamp(v: Float): Float = v.coerceIn(min, max).let { if (choices != null) kotlin.math.round(it) else it }
 }
 
+/** The look builder tabs that edit a [LookSettings]. */
+enum class LookTab { Spatial, Colour, Curves, Tonemap, LookLut }
+
 /** A point of a grading curve: x and y in stops from mid-grey (scene light before the tonemap). */
 data class CurvePoint(val x: Float, val y: Float)
 
@@ -148,7 +151,8 @@ data class GradingCurves(
         const val SPAN_MIN = -10f
         const val SPAN_MAX = 8f
         const val MIN_DX = 0.1f
-        val IDENTITY = listOf(CurvePoint(-8f, -8f), CurvePoint(6f, 6f))
+        /** darktable's default curve: a node in each corner of the graph, on the diagonal. */
+        val IDENTITY = listOf(CurvePoint(SPAN_MIN, SPAN_MIN), CurvePoint(SPAN_MAX, SPAN_MAX))
 
         fun tidy(points: List<CurvePoint>): List<CurvePoint> {
             val out = ArrayList<CurvePoint>()
@@ -156,7 +160,21 @@ data class GradingCurves(
                 .map { CurvePoint(it.x.coerceIn(SPAN_MIN, SPAN_MAX), it.y.coerceIn(SPAN_MIN, SPAN_MAX)) }
                 .sortedBy { it.x }
                 .forEach { p -> if (out.isEmpty() || p.x - out.last().x >= MIN_DX) out.add(p) }
-            return if (out.size < 2) IDENTITY else out.take(MAX_POINTS)
+            if (out.size < 2) return IDENTITY
+            // The first and last nodes sit at the ends of the graph (darktable's rgb curve has a node at 0 and at 1):
+            // one that stops short is moved there when it is within [MIN_DX], else a node is added on the end tangent.
+            if (out.first().x > SPAN_MIN) {
+                val f = out.first(); val n = out[1]
+                if (f.x - SPAN_MIN < MIN_DX) out[0] = CurvePoint(SPAN_MIN, f.y)
+                else out.add(0, CurvePoint(SPAN_MIN, (f.y - (n.y - f.y) / (n.x - f.x) * (f.x - SPAN_MIN)).coerceIn(SPAN_MIN, SPAN_MAX)))
+            }
+            if (out.last().x < SPAN_MAX) {
+                val l = out.last(); val p = out[out.size - 2]
+                if (SPAN_MAX - l.x < MIN_DX) out[out.lastIndex] = CurvePoint(SPAN_MAX, l.y)
+                else out.add(CurvePoint(SPAN_MAX, (l.y + (l.y - p.y) / (l.x - p.x) * (SPAN_MAX - l.x)).coerceIn(SPAN_MIN, SPAN_MAX)))
+            }
+            while (out.size > MAX_POINTS) out.removeAt(1)
+            return out
         }
     }
 }
@@ -211,8 +229,15 @@ data class LookSettings(
     val agx: AgxLookData? = null,
     /** Grading curves, applied before the tonemap. */
     val curves: GradingCurves = GradingCurves(),
-    /** Spatial tools (Local tone, Dehaze) in video and its viewfinder; photos always use the look's own settings. */
-    val useInVideo: Boolean = true,
+    /**
+     * The Custom curve tonemap's nodes (darktable base curve, x and y in 0..1, 2 to [BASE_CURVE_MAX] of them, x rising).
+     * Empty is darktable's "neutral" curve ([BASE_CURVE_NEUTRAL]).
+     */
+    val baseCurve: List<CurvePoint> = emptyList(),
+    /** Local tone in video and its viewfinder; photos always use the look's own settings. */
+    val localToneInVideo: Boolean = true,
+    /** Dehaze in video and its viewfinder; photos always use the look's own settings. */
+    val dehazeInVideo: Boolean = true,
     /**
      * Film simulation as the look's rendering (photos only): the film values and the stock they started from are kept
      * while it is switched off. With film on, the tonemap, grade and Look LUT do not run; exposure, Local tone and
@@ -266,7 +291,45 @@ data class LookSettings(
             it[base] = points.size.toFloat()
             points.forEachIndexed { k, p -> it[base + 1 + 2 * k] = p.x; it[base + 2 + 2 * k] = p.y }
         }
+        it[12] = baseCurve.size.toFloat()
+        baseCurve.forEachIndexed { k, p -> it[13 + 2 * k] = p.x; it[14 + 2 * k] = p.y }
     }
+
+    /** True when [tab] holds anything other than its defaults. */
+    fun isTabChanged(tab: LookTab): Boolean = this != resetTab(tab)
+
+    /**
+     * This look with the controls of [tab] back at their defaults. Film and the Look LUT choice of other tabs stay;
+     * the tonemap itself stays chosen, only its controls reset.
+     */
+    fun resetTab(tab: LookTab): LookSettings {
+        val d = LookSettings()
+        fun keep(prefixes: List<String>) = params.filterKeys { c -> prefixes.none { c.name.startsWith(it) } }
+        return when (tab) {
+            LookTab.Spatial -> copy(localToneOn = d.localToneOn, localToneAuto = d.localToneAuto, localToneTarget = d.localToneTarget,
+                localToneShadows = 0f, localToneHighlights = 0f, localToneDetail = 0f, dehazeOn = d.dehazeOn, dehaze = d.dehaze,
+                dehazeDistance = d.dehazeDistance, localToneInVideo = d.localToneInVideo, dehazeInVideo = d.dehazeInVideo)
+            LookTab.Colour -> copy(chroma = 0f, vibrance = 0f, saturation = 0f, brilliance = 0f,
+                params = keep(listOf("Cb", "Limit", "Eq")))
+            LookTab.Curves -> copy(curves = GradingCurves())
+            LookTab.LookLut -> copy(lookLutId = null, lookLutStrength = d.lookLutStrength)
+            LookTab.Tonemap -> copy(sigmoidContrast = d.sigmoidContrast, sigmoidSkew = d.sigmoidSkew,
+                filmicWhite = d.filmicWhite, filmicBlack = d.filmicBlack, filmicContrast = d.filmicContrast,
+                filmicLatitude = d.filmicLatitude, curvePreserve = d.curvePreserve, baseCurve = emptyList(),
+                agx = agx?.let { AgxLookData(it.preset, it.preset.defaults) },
+                params = keep(listOf("Sigmoid", "Filmic", "Profile")))
+        }
+    }
+
+    /** The Custom curve nodes in effect: the stored ones, or darktable's neutral curve. */
+    val baseCurvePoints: List<CurvePoint> get() = baseCurve.ifEmpty { BASE_CURVE_NEUTRAL }
+
+    /** This look with Custom curve nodes [points] (tidied; the neutral curve or anything unusable is stored as empty). */
+    /** The native colour profile: a Technical LUT with no LUT chosen yet renders as RAWR NTRL. */
+    val renderProfile: ColorRenderProfile
+        get() = if (tonemap == LookTonemap.TechnicalLut && technicalLutId == null) ColorRenderProfile.RawrBase else tonemap.renderProfile
+
+    fun withBaseCurve(points: List<CurvePoint>): LookSettings = copy(baseCurve = tidyBaseCurve(points))
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("tonemap", tonemap.name)
@@ -287,7 +350,7 @@ data class LookSettings(
         put("dynamicRangeHighlights", localToneHighlights.toDouble())
         put("dynamicRangeDetail", localToneDetail.toDouble())
         put("dehaze", dehaze.toDouble()); put("dehazeDistance", dehazeDistance.toDouble())
-        put("useInVideo", useInVideo)
+        put("localToneInVideo", localToneInVideo); put("dehazeInVideo", dehazeInVideo)
         if (filmOn || film != FilmFactoryPresets.baseLook || filmPresetId != null) {
             put("filmOn", filmOn)
             put("film", com.rawr.camera.settings.preferences.FilmSimCodec.encodeLook(film))
@@ -298,6 +361,7 @@ data class LookSettings(
                 put(key, JSONArray().apply { curves.channel(ch).forEach { p -> put(JSONArray().put(p.x.toDouble()).put(p.y.toDouble())) } })
             }
         })
+        if (baseCurve.isNotEmpty()) put("baseCurve", JSONArray().apply { baseCurve.forEach { p -> put(JSONArray().put(p.x.toDouble()).put(p.y.toDouble())) } })
         agx?.let { data ->
             put("agxPreset", data.preset.name)
             put("agxValues", JSONObject().apply {
@@ -308,6 +372,20 @@ data class LookSettings(
     }
 
     companion object {
+        const val BASE_CURVE_MAX = 20
+        /** darktable's base curve "neutral" preset. */
+        val BASE_CURVE_NEUTRAL = listOf(CurvePoint(0f, 0f), CurvePoint(0.005f, 0.0025f), CurvePoint(0.15f, 0.3f),
+            CurvePoint(0.4f, 0.7f), CurvePoint(0.75f, 0.95f), CurvePoint(1f, 1f))
+
+        /** Nodes as darktable accepts them (x strictly rising, both axes 0..1, 2 to 20 nodes); otherwise, or when neutral, empty. */
+        fun tidyBaseCurve(points: List<CurvePoint>): List<CurvePoint> {
+            val clean = points.filter { it.x.isFinite() && it.y.isFinite() }
+                .map { CurvePoint(it.x.coerceIn(0f, 1f), it.y.coerceIn(0f, 1f)) }.sortedBy { it.x }
+            val out = ArrayList<CurvePoint>()
+            clean.forEach { p -> if (out.isEmpty() || p.x - out.last().x >= 0.002f) out.add(p) }
+            return if (out.size < 2 || out == BASE_CURVE_NEUTRAL) emptyList() else out.take(BASE_CURVE_MAX)
+        }
+
         /** Index of the Look LUT strength: after 13 fixed controls + 20 base curve nodes (x, y). */
         const val LOOK_LUT_STRENGTH = 13 + 40
         /** Dynamic Range: target, shadows, highlights, detail, dehaze strength, dehaze distance. */
@@ -350,8 +428,11 @@ data class LookSettings(
                 dehazeOn = if (j.has("dehazeOn")) j.optBoolean("dehazeOn") else f("dehaze", 0f) > 0f,
                 dehaze = f("dehaze", d.dehaze).takeIf { it > 0f || j.has("dehazeOn") }?.coerceIn(0f, 1f) ?: d.dehaze,
                 dehazeDistance = f("dehazeDistance", d.dehazeDistance).coerceIn(0f, 1f),
-                useInVideo = if (j.has("useInVideo")) j.optBoolean("useInVideo", true) else d.useInVideo,
+                // A look saved with the single "use in video" switch applies it to both tools.
+                localToneInVideo = if (j.has("localToneInVideo")) j.optBoolean("localToneInVideo", true) else j.optBoolean("useInVideo", true),
+                dehazeInVideo = if (j.has("dehazeInVideo")) j.optBoolean("dehazeInVideo", true) else j.optBoolean("useInVideo", true),
                 curves = curvesFromJson(j.optJSONObject("curves")),
+                baseCurve = tidyBaseCurve(j.optJSONArray("baseCurve")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.let { p -> CurvePoint(p.optDouble(0, Double.NaN).toFloat(), p.optDouble(1, Double.NaN).toFloat()) } } } ?: emptyList()),
                 agx = agxFromJson(j),
                 filmOn = j.optBoolean("filmOn", false),
                 film = com.rawr.camera.settings.preferences.FilmSimCodec.decodeLook(j.optString("film")) ?: d.film,
@@ -438,7 +519,7 @@ data class LookSettings(
                 dehazeOn = at(DR_TARGET + 4, 0f) > 0f,
                 dehaze = at(DR_TARGET + 4, 0f).takeIf { it > 0f }?.coerceIn(0f, 1f) ?: d.dehaze,
                 dehazeDistance = at(DR_TARGET + 5, d.dehazeDistance).coerceIn(0f, 1f)
-            ).copy(curves = curvesFromRecipe(::at)).withParams { c -> at(c.index, c.default) }
+            ).copy(curves = curvesFromRecipe(::at), baseCurve = tidyBaseCurve((0 until at(12, 0f).toInt().coerceIn(0, BASE_CURVE_MAX)).map { k -> CurvePoint(at(13 + 2 * k, 0f), at(14 + 2 * k, 0f)) })).withParams { c -> at(c.index, c.default) }
         }
 
         /**

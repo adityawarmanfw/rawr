@@ -94,7 +94,7 @@ object SettingsReducer {
             SettingsDestination.Section(SettingsSection.ImageTone)
         }
 
-        SettingsSection.LookEditor -> {
+        SettingsSection.Rextone -> {
             SettingsDestination.Section(SettingsSection.Looks)
         }
 

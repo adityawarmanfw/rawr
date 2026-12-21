@@ -151,6 +151,20 @@ fun SettingsValues.isLookModified(): Boolean {
     return lookEngineEnabled && effectiveLook() != saved.look
 }
 
+/** Writes the tweak into the user's own look it came from (a built-in cannot be saved over). */
+fun SettingsValues.savingActiveLook(): SettingsValues =
+    activeSavedLook()?.takeUnless { it.builtIn }?.let { copy(lookLibrary = lookLibrary.save(it.id, effectiveLook())) } ?: this
+
+/** Drops the tweak: the look in use is its saved version again. */
+fun SettingsValues.revertingLook(): SettingsValues = activeLookId?.let(::selectingLook) ?: this
+
+/** Saves the look in use as a new look of its own and selects it. */
+fun SettingsValues.savingLookAsNew(name: String): SettingsValues {
+    val look = effectiveLook()
+    val id = LookLibrary.newId()
+    return copy(lookLibrary = lookLibrary.add(name, look, id), look = look, activeLookId = id)
+}
+
 /**
  * Sets the library up for this install once the look engine is in use: the look the user has today lands on the
  * built-in look it equals, else becomes a look of their own ("My Sigmoid") and is selected, so the picture does not
@@ -181,41 +195,27 @@ fun SettingsValues.withLookLibrary(newLibrary: LookLibrary): SettingsValues {
 }
 
 /**
- * A picture a look is judged on while it is built (a DNG the user picked). The list belongs to one look and stays on
- * this phone: it is not part of a shared look file or a backup, since the uri points at a file on this device.
+ * A picture the looks are judged on while they are built in Rextone (a DNG the user picked, up to about 12.5 MP). One
+ * list serves every look. [id] names the copy the app keeps for it, so the list stays on this phone: it is not part of a
+ * shared look file or a backup. An empty list means the built-in chart.
  */
-data class LookReference(val uri: String, val name: String) {
+data class LookReference(val id: String, val name: String) {
     companion object {
-        const val MAX = 12
+        const val MAX = 6
 
         fun tidy(list: List<LookReference>): List<LookReference> =
-            list.filter { it.uri.isNotBlank() }.distinctBy { it.uri }.take(MAX)
+            list.filter { it.id.isNotBlank() }.distinctBy { it.id }.take(MAX)
     }
 }
 
-/** The look's reference list; empty means the built-in chart. */
-fun SettingsValues.referencesOf(lookId: String): List<LookReference> = lookReferences[lookId].orEmpty()
-
-/** Drops the lists of looks that no longer exist. */
-fun SettingsValues.withLookReferencesPruned(): SettingsValues {
-    val ids = lookLibrary.looks.map { it.id }.toSet()
-    return if (lookReferences.keys.all { it in ids }) this else copy(lookReferences = lookReferences.filterKeys { it in ids })
+fun List<LookReference>.toJson(): JSONArray = JSONArray().also { out ->
+    forEach { out.put(JSONObject().put("id", it.id).put("name", it.name)) }
 }
 
-fun Map<String, List<LookReference>>.toJson(): JSONObject = JSONObject().also { out ->
-    forEach { (id, list) ->
-        out.put(id, JSONArray().apply { list.forEach { put(JSONObject().put("uri", it.uri).put("name", it.name)) } })
-    }
-}
-
-fun lookReferencesFromJson(j: JSONObject?): Map<String, List<LookReference>> {
-    if (j == null) return emptyMap()
-    return j.keys().asSequence().mapNotNull { id ->
-        val array = j.optJSONArray(id) ?: return@mapNotNull null
-        val list = LookReference.tidy((0 until array.length()).mapNotNull { i ->
-            val o = array.optJSONObject(i) ?: return@mapNotNull null
-            LookReference(o.optString("uri"), o.optString("name"))
-        })
-        if (list.isEmpty()) null else id to list
-    }.toMap()
+fun rextoneReferencesFromJson(array: JSONArray?): List<LookReference> {
+    if (array == null) return emptyList()
+    return LookReference.tidy((0 until array.length()).mapNotNull { i ->
+        val o = array.optJSONObject(i) ?: return@mapNotNull null
+        LookReference(o.optString("id"), o.optString("name"))
+    })
 }

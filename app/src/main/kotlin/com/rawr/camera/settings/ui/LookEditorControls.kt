@@ -1,6 +1,11 @@
 package com.rawr.camera.settings.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.remember
 import com.rawr.camera.settings.model.LookControl
 import com.rawr.camera.settings.model.LookSettings
 import com.rawr.camera.settings.model.SigmoidPreset
@@ -10,7 +15,7 @@ import kotlin.math.roundToInt
 // Look Editor rows for every plain slider and choice the look engine implements (LookControl), grouped
 // like darktable's modules.
 
-internal fun lookEditorTag(slug: String) = SettingsTestTags.row("LookEditor", slug)
+internal fun lookEditorTag(slug: String) = SettingsTestTags.row("Rextone", slug)
 
 /** Test tag slug of a control: its name in snake case (CbHueShift -> cb_hue_shift). */
 private fun LookControl.slug(): String = name.replace(Regex("([a-z0-9])([A-Z])"), "$1_$2").lowercase()
@@ -24,7 +29,8 @@ internal fun LookControlRow(
     label: String,
     step: Float = 1f,
     decimals: Int = 0,
-    unit: String = ""
+    unit: String = "",
+    trackColors: List<androidx.compose.ui.graphics.Color>? = null
 ) {
     val choices = c.choices
     val tag = lookEditorTag(c.slug())
@@ -37,7 +43,7 @@ internal fun LookControlRow(
             }
         else -> StandaloneNumericSliderRow(
             identity = "look_${c.name}", label = label, minimum = c.min, maximum = c.max, step = step,
-            decimals = decimals, value = look[c], defaultValue = c.default, unit = unit, testTag = tag,
+            decimals = decimals, value = look[c], defaultValue = c.default, unit = unit, testTag = tag, trackColors = trackColors,
             onValueChange = { set(look.with(c, it)) }
         )
     }
@@ -97,71 +103,69 @@ internal fun ProfileCurveRows(look: LookSettings, set: (LookSettings) -> Unit) {
     LookControlRow(look, set, LookControl.ProfileShadows, "Shadows", 0.1f, 1)
 }
 
-/** colour balance rgb past the master sliders: per-range grading, the 4 ways, masks (each collapsed). */
+/** colour balance rgb: chroma, saturation and brilliance in the shadows, mid-tones and highlights (one of the three at a time). */
 @Composable
-internal fun ColorBalanceExtraRows(look: LookSettings, set: (LookSettings) -> Unit) {
-    CollapsibleSettingsCard("Chroma, saturation, brilliance by range", testTag = lookEditorTag("cb_ranges")) {
-        LookControlRow(look, set, LookControl.CbChromaShadows, "Chroma shadows", 0.1f, 1, " %")
-        LookControlRow(look, set, LookControl.CbChromaMidtones, "Chroma mid-tones", 0.1f, 1, " %")
-        LookControlRow(look, set, LookControl.CbChromaHighlights, "Chroma highlights", 0.1f, 1, " %")
-        LookControlRow(look, set, LookControl.CbSaturationShadows, "Saturation shadows", 0.1f, 1, " %")
-        LookControlRow(look, set, LookControl.CbSaturationMidtones, "Saturation mid-tones", 0.1f, 1, " %")
-        LookControlRow(look, set, LookControl.CbSaturationHighlights, "Saturation highlights", 0.1f, 1, " %")
-        LookControlRow(look, set, LookControl.CbBrillianceShadows, "Brilliance shadows", 0.1f, 1, " %")
-        LookControlRow(look, set, LookControl.CbBrillianceMidtones, "Brilliance mid-tones", 0.1f, 1, " %")
-        LookControlRow(look, set, LookControl.CbBrillianceHighlights, "Brilliance highlights", 0.1f, 1, " %")
+internal fun ColorRangeRows(look: LookSettings, set: (LookSettings) -> Unit, which: Int) {
+    val rows = when (which) {
+        0 -> listOf(LookControl.CbChromaShadows, LookControl.CbChromaMidtones, LookControl.CbChromaHighlights)
+        1 -> listOf(LookControl.CbSaturationShadows, LookControl.CbSaturationMidtones, LookControl.CbSaturationHighlights)
+        else -> listOf(LookControl.CbBrillianceShadows, LookControl.CbBrillianceMidtones, LookControl.CbBrillianceHighlights)
     }
-    data class Way(val title: String, val slug: String, val y: LookControl, val h: LookControl, val c: LookControl)
-    for (w in listOf(
-        Way("Global offset", "cb_offset", LookControl.CbGlobalLuminance, LookControl.CbGlobalHue, LookControl.CbGlobalChroma),
-        Way("Shadows lift", "cb_lift", LookControl.CbShadowsLuminance, LookControl.CbShadowsHue, LookControl.CbShadowsChroma),
-        Way("Highlights gain", "cb_gain", LookControl.CbHighlightsLuminance, LookControl.CbHighlightsHue,
-            LookControl.CbHighlightsChroma),
-        Way("Power", "cb_power", LookControl.CbPowerLuminance, LookControl.CbPowerHue, LookControl.CbPowerChroma)
-    )) {
-        CollapsibleSettingsCard(w.title, testTag = lookEditorTag(w.slug)) {
-            LookControlRow(look, set, w.y, "Luminance", 0.01f, 2, " %")
-            LookControlRow(look, set, w.h, "Hue", 0.5f, 1, "°")
-            LookControlRow(look, set, w.c, "Chroma", 0.01f, 2, " %")
-        }
-    }
-    CollapsibleSettingsCard("Masks", testTag = lookEditorTag("cb_masks")) {
-        LookControlRow(look, set, LookControl.CbShadowsWeight, "Shadows fall-off", 1f, 0, " %")
-        LookControlRow(look, set, LookControl.CbMaskGreyFulcrum, "Mask middle-gray fulcrum", 0.01f, 2, " %")
-        LookControlRow(look, set, LookControl.CbHighlightsWeight, "Highlights fall-off", 1f, 0, " %")
-        LookControlRow(look, set, LookControl.CbWhiteFulcrum, "White fulcrum", 0.01f, 2, " EV")
-        LookControlRow(look, set, LookControl.CbGreyFulcrum, "Contrast gray fulcrum", 0.01f, 2, " %")
+    listOf("Shadows", "Mid-tones", "Highlights").forEachIndexed { i, name ->
+        LookControlRow(look, set, rows[i], name, 0.1f, 1, " %")
     }
 }
 
-private val EQUALIZER_NODES = listOf("Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Lavender", "Magenta")
-
-/** colour equalizer in darktable's slider view: hue / saturation / brightness per node, then its options. */
+/** colour balance rgb masks: where the shadows, mid-tones and highlights ranges fall. */
 @Composable
-internal fun ColorEqualizerRows(look: LookSettings, set: (LookSettings) -> Unit) {
-    val hue = LookControl.EqHueRed.ordinal
-    val sat = LookControl.EqSatRed.ordinal
-    val bright = LookControl.EqBrightRed.ordinal
-    CollapsibleSettingsCard("Hue", testTag = lookEditorTag("eq_hue")) {
-        EQUALIZER_NODES.forEachIndexed { k, name ->
-            LookControlRow(look, set, LookControl.entries[hue + k], name, 0.5f, 1, "°")
-        }
-    }
-    CollapsibleSettingsCard("Saturation", testTag = lookEditorTag("eq_saturation")) {
-        EQUALIZER_NODES.forEachIndexed { k, name ->
-            LookControlRow(look, set, LookControl.entries[sat + k], name, 0.5f, 1, " %")
-        }
-    }
-    CollapsibleSettingsCard("Brightness", testTag = lookEditorTag("eq_brightness")) {
-        EQUALIZER_NODES.forEachIndexed { k, name ->
-            LookControlRow(look, set, LookControl.entries[bright + k], name, 0.5f, 1, " %")
-        }
-    }
-    CollapsibleSettingsCard("Options", testTag = lookEditorTag("eq_options")) {
+internal fun ColorMaskRows(look: LookSettings, set: (LookSettings) -> Unit) {
+    LookControlRow(look, set, LookControl.CbShadowsWeight, "Shadows fall-off", 1f, 0, " %")
+    LookControlRow(look, set, LookControl.CbHighlightsWeight, "Highlights fall-off", 1f, 0, " %")
+    LookControlRow(look, set, LookControl.CbMaskGreyFulcrum, "Mask middle-gray fulcrum", 0.01f, 2, " %")
+    LookControlRow(look, set, LookControl.CbWhiteFulcrum, "White fulcrum", 0.01f, 2, " EV")
+    LookControlRow(look, set, LookControl.CbGreyFulcrum, "Contrast gray fulcrum", 0.01f, 2, " %")
+}
+
+/** The luminance, hue and chroma controls of a way: [which] 0 shadows (lift), 1 mid-tones (power), 2 highlights (gain), 3 global (offset). */
+internal fun wayControls(which: Int): Triple<LookControl, LookControl, LookControl> = when (which) {
+    0 -> Triple(LookControl.CbShadowsLuminance, LookControl.CbShadowsHue, LookControl.CbShadowsChroma)
+    1 -> Triple(LookControl.CbPowerLuminance, LookControl.CbPowerHue, LookControl.CbPowerChroma)
+    2 -> Triple(LookControl.CbHighlightsLuminance, LookControl.CbHighlightsHue, LookControl.CbHighlightsChroma)
+    else -> Triple(LookControl.CbGlobalLuminance, LookControl.CbGlobalHue, LookControl.CbGlobalChroma)
+}
+
+/** colour balance rgb "4 ways" by the range each one grades, as sliders (see [wayControls]). */
+@Composable
+internal fun ColorWayRows(look: LookSettings, set: (LookSettings) -> Unit, which: Int, onWheel: () -> Unit) {
+    val (y, h, c) = wayControls(which)
+    val hues = remember { RextoneColourScale.hueRamp() }
+    val hue = look[h].toDouble()
+    val chroma = remember(hue) { RextoneColourScale.chromaRamp(hue) }
+    LookControlRow(look, set, y, "Luminance", 0.01f, 2, " %")
+    LookControlRow(look, set, h, "Hue", 0.5f, 1, "°", hues)
+    LookControlRow(look, set, c, "Chroma", 0.01f, 2, " %", chroma)
+    com.rawr.camera.ui.CaptureText("Wheel", color = com.rawr.camera.ui.CaptureColors.Accent, size = 11,
+        modifier = androidx.compose.ui.Modifier.clickable(onClick = onWheel).padding(vertical = 6.dp).testTag(lookEditorTag("wheel_show")))
+}
+
+/** colour equalizer in darktable's slider view: hue, saturation or brightness per node (one at a time), then its options. */
+@Composable
+internal fun ColorEqualizerRows(look: LookSettings, set: (LookSettings) -> Unit, which: Int, onBars: () -> Unit = {}) {
+    if (which == 3) {
         LookControlRow(look, set, LookControl.EqNodePlacement, "Node placement", 0.5f, 1, "°")
         LookControlRow(look, set, LookControl.EqHueSmoothing, "Hue curve", 0.01f, 2)
         LookControlRow(look, set, LookControl.EqWhiteLevel, "White level", 0.01f, 2, " EV")
+        return
     }
+    val first = listOf(LookControl.EqHueRed, LookControl.EqSatRed, LookControl.EqBrightRed)[which].ordinal
+    val unit = if (which == 0) "°" else " %"
+    val placement = look[LookControl.EqNodePlacement].toDouble()
+    EQUALIZER_NODE_NAMES.forEachIndexed { k, name ->
+        val colours = if (which == 0) remember(k, placement) { RextoneColourScale.nodeHueRamp(k, placement) } else null
+        LookControlRow(look, set, LookControl.entries[first + k], name, 0.5f, 1, unit, colours)
+    }
+    com.rawr.camera.ui.CaptureText("Bars", color = com.rawr.camera.ui.CaptureColors.Accent, size = 11,
+        modifier = androidx.compose.ui.Modifier.clickable(onClick = onBars).padding(vertical = 6.dp).testTag(lookEditorTag("eq_bars_show")))
 }
 
 /** Scene colour limit: darktable colour calibration's gamut handling. */

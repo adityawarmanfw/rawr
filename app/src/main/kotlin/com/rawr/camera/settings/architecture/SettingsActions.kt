@@ -135,7 +135,7 @@ data class DeleteLook(val id: String) : SettingsApplicationAction
 data class MoveLook(val from: Int, val to: Int) : SettingsApplicationAction
 data class SetLookEnabled(val id: String, val enabled: Boolean) : SettingsApplicationAction
 /** Replaces the reference pictures of a look (the built-in chart when empty). */
-data class SetLookReferences(val id: String, val references: List<com.rawr.camera.settings.model.LookReference>) : SettingsApplicationAction
+data class SetRextoneReferences(val references: List<com.rawr.camera.settings.model.LookReference>) : SettingsApplicationAction
 
 data class SetFilmSimEnabled(val enabled: Boolean) : SettingsApplicationAction
 

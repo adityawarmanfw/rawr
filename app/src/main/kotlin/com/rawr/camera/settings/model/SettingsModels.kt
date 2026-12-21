@@ -23,7 +23,7 @@ enum class SettingsSection(val title: String) {
     Image("Image"),
     ImageTone("Tone & Color"),
     Looks("Looks"),
-    LookEditor("Look Editor"),
+    Rextone("Rextone"),
     DynamicRange("Dynamic Range"),
     LutProfile("LUT Profile"),
     Demosaic("Demosaic"),
@@ -700,8 +700,8 @@ data class SettingsValues(
     val lookLibrary: LookLibrary = LookLibrary(),
     /** The library look [look] was taken from; [look] differing from it is a tweak ([isLookModified]). */
     val activeLookId: String? = null,
-    /** Reference pictures per look id (local to this phone, see [LookReference]). */
-    val lookReferences: Map<String, List<LookReference>> = emptyMap(),
+    /** Rextone's reference pictures, the same for every look (local to this phone, see [LookReference]). */
+    val rextoneReferences: List<LookReference> = emptyList(),
     val filmSimEnabled: Boolean = false,
     val filmSimLook: FilmSimLook = FilmFactoryPresets.baseLook,
     val selectedFilmPresetId: String? = null,
@@ -789,13 +789,14 @@ data class SettingsValues(
     val isLogActive: Boolean get() = isVideo && videoLogEnabled
     /** The look engine's look: the stored one, or today's rendering migrated (LookSettings.migrate). */
     fun effectiveLook(): LookSettings = look ?: LookSettings.migrate(this)
-    /** What renders in the current mode: in video a look with "Use in video" off runs without its Spatial tools. */
-    fun effectiveLookForMode(): LookSettings = effectiveLook().let {
-        if (isVideo && !it.useInVideo) it.copy(localToneOn = false, dehazeOn = false) else it
-    }
+    /** What renders in the current mode: in video a tool whose "Use in video" is off does not run. */
+    fun effectiveLookForMode(): LookSettings = effectiveLookForMode(effectiveLook())
+    /** [look] as it renders in the current mode. */
+    fun effectiveLookForMode(look: LookSettings): LookSettings =
+        if (isVideo) look.copy(localToneOn = look.localToneOn && look.localToneInVideo, dehazeOn = look.dehazeOn && look.dehazeInVideo) else look
     // With the look engine on, the look's tonemap picks the render profile (RAWR NTRL, AgX or a Technical LUT).
     fun regularRenderProfile(): ColorRenderProfile = when {
-        lookEngineEnabled -> effectiveLook().tonemap.renderProfile
+        lookEngineEnabled -> effectiveLook().renderProfile
         isVideo -> videoColorRenderProfile
         else -> colorRenderProfile
     }
@@ -812,7 +813,7 @@ data class SettingsValues(
     fun lookResolved(): SettingsValues {
         if (!lookEngineEnabled) return this
         val l = effectiveLookForMode()
-        val profile = l.tonemap.renderProfile
+        val profile = l.renderProfile
         val lutId = l.technicalLutId.takeIf { l.tonemap == LookTonemap.TechnicalLut }
         return copy(look = l, colorRenderProfile = profile, selectedUserLutProfileId = lutId,
             videoColorRenderProfile = profile, videoUserLutProfileId = lutId,
