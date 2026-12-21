@@ -21,7 +21,12 @@ internal fun SettingsValues.toRenderProfileQuickState(): RenderProfileQuickState
             ?: RenderProfileSelection.Agx(regularAgxPreset()).takeIf { regularRenderProfile() == ColorRenderProfile.AgX }
             ?: RenderProfileSelection.BuiltIn(regularRenderProfile().takeIf { it in builtIns } ?: ColorRenderProfile.RawrBase),
         agx = if (isAgxActive()) AgxQuickState(activeAgxValues(), activeAgxDefaults()) else null,
-        look = if (lookEngineEnabled) effectiveLook() else null
+        look = if (lookEngineEnabled) effectiveLook() else null,
+        looks = if (lookEngineEnabled) lookLibrary.enabled.map { LookQuickItem(it.id, it.name, it.look.filmOn, it.builtIn) } else emptyList(),
+        activeLookId = if (lookEngineEnabled) lookLibrary.resolve(activeLookId).id else null,
+        lookModified = lookEngineEnabled && isLookModified(),
+        lookBuiltIn = lookEngineEnabled && activeSavedLook()?.builtIn == true,
+        savedLook = if (lookEngineEnabled) activeSavedLook()?.look else null
     )
 }
 

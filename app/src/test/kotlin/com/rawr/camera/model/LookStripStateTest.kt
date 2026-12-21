@@ -11,8 +11,9 @@ import org.junit.Test
 class LookStripStateTest {
     @Test
     fun everyStripItemHasAControl() {
-        for (t in LookStripTonemaps) {
-            val state = lookStripState(LookSettings(tonemap = t, lookLutId = "x"), 0, t.label)
+        for (t in LookStripTonemaps) for (on in listOf(false, true)) {
+            val look = LookSettings(tonemap = t, localToneOn = on, dehazeOn = on)
+            val state = lookStripState(look, 0, t.label)
             for (item in state.sections.flatMap { it.items }) when (item) {
                 is FilmStripItem.Numeric -> assertTrue("${t.name} ${item.key}", item.key in state.params)
                 is FilmStripItem.Discrete -> assertTrue("${t.name} ${item.key}", item.key in state.discretes)
@@ -22,44 +23,72 @@ class LookStripStateTest {
     }
 
     @Test
-    fun toneSectionFollowsTheTonemap() {
-        fun keys(t: LookTonemap) = lookStripState(LookSettings(tonemap = t), 0, "").sections.map { it.key }
-        assertEquals(listOf("light", "local", "tone", "colour"), keys(LookTonemap.Sigmoid))
-        assertEquals(listOf("light", "local", "tone", "colour"), keys(LookTonemap.Filmic))
-        assertEquals(listOf("light", "local", "colour"), keys(LookTonemap.Ntrl))
+    fun theStripIsExposureLocalToneAndDehazeWhateverTheTonemap() {
+        for (t in LookTonemap.entries) {
+            assertEquals(listOf("light", "local", "dehaze"), lookStripState(LookSettings(tonemap = t), 0, "").sections.map { it.key })
+        }
+    }
+
+    @Test
+    fun renderExposureIsLabelledApartFromCaptureExposure() {
+        assertEquals("RENDER EV", lookStripState(LookSettings(), 0, "").params.getValue(LOOK_STRIP_EXPOSURE_KEY).shortLabel)
+    }
+
+    @Test
+    fun slidersShowOnlyWhileTheirToolRuns() {
+        fun keys(look: LookSettings) = lookStripState(look, 0, "").params.keys
+        val off = LookSettings(localToneOn = false, dehazeOn = false)
+        assertEquals(setOf(LOOK_STRIP_EXPOSURE_KEY), keys(off))
+        assertEquals(setOf(LOOK_STRIP_EXPOSURE_KEY, "localToneRange", "localToneShadows", "localToneHighlights", "localToneDetail"),
+            keys(off.copy(localToneOn = true)))
+        assertEquals(setOf(LOOK_STRIP_EXPOSURE_KEY, "dehaze", "dehazeDistance"), keys(off.copy(dehazeOn = true)))
     }
 
     @Test
     fun scrubAndResetRoundTrip() {
-        val look = LookSettings(tonemap = LookTonemap.Sigmoid)
-        val edited = applyLookStrip(applyLookStrip(look, "chroma", 12f), "dehaze", 30f)
-        assertEquals(12f, edited.chroma, 0f)
+        val look = LookSettings(tonemap = LookTonemap.Sigmoid, localToneOn = true, dehazeOn = true)
+        val edited = applyLookStrip(applyLookStrip(look, "localToneShadows", 12f), "dehaze", 30f)
+        assertEquals(12f, edited.localToneShadows, 0f)
         assertEquals(0.3f, edited.dehaze, 1e-6f)
-        assertEquals(12f, lookStripState(edited, 0, "").params.getValue("chroma").value, 0f)
-        assertFalse(lookStripState(edited, 0, "").params.getValue("chroma").isDefault)
-        assertEquals(look, applyLookStrip(applyLookStrip(edited, "chroma", null), "dehaze", null))
+        assertEquals(12f, lookStripState(edited, 0, "").params.getValue("localToneShadows").value, 0f)
+        assertFalse(lookStripState(edited, 0, "").params.getValue("localToneShadows").isDefault)
+        assertEquals(look, applyLookStrip(applyLookStrip(edited, "localToneShadows", null), "dehaze", null))
     }
 
     @Test
-    fun dynamicRangeChoiceMapsToTheLevel() {
-        val look = applyLookStripChoice(LookSettings(), "localTone", LocalToneLevel.Strong.ordinal)
-        assertEquals(LocalToneLevel.Strong, look.localToneLevel)
-        assertEquals(LocalToneLevel.Strong.ordinal, lookStripState(look, 0, "").discretes.getValue("localTone").selectedIndex)
-        // Numbers that match no preset read as the last option, Custom.
-        val custom = applyLookStrip(look, "localToneShadows", 20f)
-        assertEquals(LocalToneLevel.entries.size, lookStripState(custom, 0, "").discretes.getValue("localTone").selectedIndex)
-        assertEquals(custom.localToneShadows, lookStripState(custom, 0, "").params.getValue("localToneShadows").value)
-        // The Automatic flag: off is the Off preset, and Range stays.
-        val off = applyLookStripFlag(applyLookStrip(look, "localToneRange", 6f), "localToneAuto", false)
-        assertEquals(false, lookStripState(off, 0, "").flags.getValue("localToneAuto").enabled)
-        assertEquals(6f, lookStripState(off, 0, "").params.getValue("localToneRange").value)
-        assertEquals(null, off.localToneLevel)  // on, but not automatic: Custom
-        // The Off option is the master switch: everything is kept, nothing runs.
-        val masterOff = applyLookStripChoice(applyLookStrip(look, "localToneRange", 6f), "localTone", 0)
-        assertEquals(LocalToneLevel.Off, masterOff.localToneLevel)
-        assertEquals(6f, masterOff.localToneTarget)
-        assertEquals(0, lookStripState(masterOff, 0, "").discretes.getValue("localTone").selectedIndex)
-        // Picking the Custom option changes nothing.
-        assertEquals(custom, applyLookStripChoice(custom, "localTone", LocalToneLevel.entries.size))
+    fun localToneSwitchHidesAndKeepsTheSliders() {
+        val on = lookStripState(LookSettings(), 0, "")
+        assertTrue(on.flags.getValue("localToneOn").enabled)
+        assertTrue("localToneShadows" in on.params)
+        val off = applyLookStripFlag(applyLookStrip(LookSettings(), "localToneShadows", 12f), "localToneOn", false)
+        assertFalse(off.localToneOn)
+        assertEquals(12f, off.localToneShadows, 0f)
+        assertFalse("localToneShadows" in lookStripState(off, 0, "").params)
+        assertTrue(lookStripState(off, 0, "").modified)
+    }
+
+    @Test
+    fun resetGoesBackToTheSavedLook() {
+        val saved = LookSettings(localToneShadows = 20f)
+        val edited = applyLookStrip(saved, "localToneShadows", 35f, saved)
+        val state = lookStripState(edited, 0, "", saved)
+        assertEquals(20f, state.params.getValue("localToneShadows").defaultValue, 0f)
+        assertFalse(state.params.getValue("localToneShadows").isDefault)
+        assertEquals(saved, applyLookStrip(edited, "localToneShadows", null, saved))
+        // At the saved value nothing is highlighted, though it is not zero.
+        assertTrue(lookStripState(saved, 0, "", saved).params.getValue("localToneShadows").isDefault)
+        assertFalse(lookStripState(saved, 0, "", saved).modified)
+    }
+
+    @Test
+    fun rangeAndDistanceAreInTheStripWhileTheirToolRuns() {
+        val state = lookStripState(LookSettings(dehazeOn = true), 0, "")
+        assertTrue("localToneRange" in state.params)
+        assertTrue("dehazeDistance" in state.params)
+        assertFalse("localToneRange" in lookStripState(LookSettings(localToneAuto = false), 0, "").params)
+        assertFalse("dehazeDistance" in lookStripState(LookSettings(), 0, "").params)
+        val moved = applyLookStrip(applyLookStrip(LookSettings(dehazeOn = true), "dehazeDistance", 0.6f), "localToneRange", 5f)
+        assertEquals(0.6f, moved.dehazeDistance, 1e-6f)
+        assertEquals(5f, moved.localToneTarget, 1e-6f)
     }
 }

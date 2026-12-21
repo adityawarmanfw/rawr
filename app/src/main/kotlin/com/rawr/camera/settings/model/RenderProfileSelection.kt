@@ -22,6 +22,11 @@ fun SettingsValues.withRenderProfile(selection: RenderProfileSelection): Setting
         else withAgxLook(look.base, look)
     }
     is RenderProfileSelection.Look -> copy(look = selection.look)
+    is RenderProfileSelection.SavedLook -> if (lookEngineEnabled) selectingLook(selection.id) else this
+    RenderProfileSelection.SaveLook -> savingActiveLook()
+    is RenderProfileSelection.SaveLookAsNew -> if (lookEngineEnabled) savingLookAsNew(selection.name) else this
+    RenderProfileSelection.RevertLook -> revertingLook()
+    RenderProfileSelection.UndoLookDiscard -> this
     is RenderProfileSelection.Imported -> {
         if (isLogActive || userLutProfiles.none { it.id == selection.profileId && it.stages.isNotEmpty() }) this
         else if (isVideo) copy(videoColorRenderProfile = ColorRenderProfile.UserLut, videoUserLutProfileId = selection.profileId)

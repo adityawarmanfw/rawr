@@ -212,6 +212,14 @@ class MainActivity : ComponentActivity() {
                             )
                         )
                     },
+                    onOpenRextone = {
+                        startActivity(
+                            SettingsActivity.openIntent(
+                                this@MainActivity,
+                                com.rawr.camera.settings.model.SettingsSection.Rextone
+                            )
+                        )
+                    },
                     onOpenLensSettings = { lensId ->
                         startActivity(SettingsActivity.openLensIntent(this@MainActivity, lensId))
                     },

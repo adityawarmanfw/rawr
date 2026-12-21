@@ -121,6 +121,8 @@ internal class DrawerContext(
     val onOpenMonitoring: () -> Unit,
     val onOpenSettings: () -> Unit,
     val onOpenRenderer: () -> Unit,
+    /** Opens Rextone on the look in use. */
+    val onOpenRextone: () -> Unit = {},
     /** The slot picked in the Customize page, if any. */
     val editSlot: ControlSlot?,
     val onEditSlot: (ControlSlot?) -> Unit,
@@ -383,7 +385,8 @@ private fun LookPage(context: DrawerContext, embedded: Boolean, modifier: Modifi
         onClose = context.onClose,
         embedded = embedded,
         modifier = modifier,
-        history = context.lookHistory
+        history = context.lookHistory,
+        onOpenRextone = context.onOpenRextone
     )
 }
 

@@ -39,6 +39,11 @@ internal class CaptureSettingsSync(
         comparing = active
         val settings = latestSettings()
         runCatching {
+            // The look engine's look: "before" is the saved look the tweaks came from.
+            if (settings.lookEngineEnabled) {
+                val shown = if (active) settings.activeSavedLook()?.look?.let { settings.effectiveLookForMode(it) } else null
+                (shown ?: settings.effectiveLookForMode()).let { previewCoordinator.setLook(it.toControls(), it.lookLutId.orEmpty()) }
+            }
             if (active) {
                 LiveTonemapState.values.value?.let { live ->
                     val contract = com.rawr.camera.model.TonemapControlContract
