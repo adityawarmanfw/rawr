@@ -97,7 +97,7 @@ FaceFocusChange CameraFocusControls::steerFaces(CameraControlState& state,
         face.afEye.reset();
     }
     if (state.focusMode != FocusControlMode::Continuous || state.tapAfActive ||
-        !state.capabilities.faceDetectSupported || !state.capabilities.faceAfSteering ||
+        !state.faceDetectionEnabled || !state.capabilities.faceDetectSupported || !state.capabilities.faceAfSteering ||
         state.capabilities.maxAfRegions <= 0 || !geometry || !requestReady) {
         faceSteering_ = false;
         return FaceFocusChange::None;

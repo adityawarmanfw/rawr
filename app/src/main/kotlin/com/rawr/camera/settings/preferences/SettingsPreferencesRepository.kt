@@ -677,6 +677,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
             videoHighlightCompression = (p[Keys.videoHighlightCompression] ?: p[Keys.highlightCompression] ?: d.videoHighlightCompression).coerceIn(0f, 300f),
             ultraHdrEnabled = p[Keys.ultraHdr] ?: d.ultraHdrEnabled,
             aePriorityDisabled = p[Keys.aePriorityDisabled] ?: d.aePriorityDisabled,
+            faceDetectionEnabled = p[Keys.faceDetection] ?: d.faceDetectionEnabled,
             rawrAe = RawrAeSettings(
                 enabled = p[Keys.rawrAeEnabled] ?: d.rawrAe.enabled,
                 nightLook = enumOrDefault(p[Keys.rawrAeNightLook], d.rawrAe.nightLook),
@@ -920,6 +921,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         p[Keys.videoHighlightCompression] = v.videoHighlightCompression
         p[Keys.ultraHdr] = v.ultraHdrEnabled
         p[Keys.aePriorityDisabled] = v.aePriorityDisabled
+        p[Keys.faceDetection] = v.faceDetectionEnabled
         p[Keys.rawrAeEnabled] = v.rawrAe.enabled
         p[Keys.rawrAeNightLook] = v.rawrAe.nightLook.name
         p[Keys.rawrAeMaxShutterNs] = v.rawrAe.maxShutterNs
@@ -1233,6 +1235,7 @@ class SettingsPreferencesRepository(context: Context, private val defaults: Sett
         val highlightCompression = floatPreferencesKey("capture_highlight_compression")
         val ultraHdr = booleanPreferencesKey("capture_ultra_hdr_enabled")
         val aePriorityDisabled = booleanPreferencesKey("capture_ae_priority_disabled")
+        val faceDetection = booleanPreferencesKey("capture_face_detection_enabled")
         val rawrAeEnabled = booleanPreferencesKey("capture_rawr_ae_enabled")
         val rawrAeNightLook = stringPreferencesKey("capture_rawr_ae_night_look")
         val rawrAeMaxShutter = stringPreferencesKey("capture_rawr_ae_max_shutter")
