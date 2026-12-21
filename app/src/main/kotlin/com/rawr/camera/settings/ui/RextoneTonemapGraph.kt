@@ -87,7 +87,8 @@ private fun scene(c: TestColour, stops: Float): FloatArray {
 
 /** The tonemaps with a CPU curve to draw. */
 internal fun LookSettings.hasTonemapGraph() =
-    tonemap == LookTonemap.Sigmoid || tonemap == LookTonemap.Filmic || tonemap == LookTonemap.CustomCurve || tonemap == LookTonemap.ProfileCurve
+    tonemap == LookTonemap.Sigmoid || tonemap == LookTonemap.Filmic || tonemap == LookTonemap.CustomCurve ||
+        tonemap == LookTonemap.ProfileCurve || tonemap == LookTonemap.AgX
 
 /**
  * The tonemap as a curve: scene light in stops from middle grey across, display brightness up, with the picture's
@@ -95,12 +96,13 @@ internal fun LookSettings.hasTonemapGraph() =
  * show a hue shift. Under it, each test colour before and after the tonemap at one stop above middle grey.
  */
 @Composable
-internal fun RextoneTonemapGraph(look: LookSettings, histogram: IntArray?, exposureEv: Float = 0f, profileCurve: FloatArray? = null) {
+internal fun RextoneTonemapGraph(look: LookSettings, histogram: IntArray?, exposureEv: Float = 0f, profileCurve: FloatArray? = null,
+                        agxControls: FloatArray? = null) {
     if (!look.hasTonemapGraph()) return
     var picked by rememberSaveable { mutableIntStateOf(0) }
     // The run is a few dozen colours through a compiled tonemap (microseconds), so it is done as the sliders move
     // instead of after a pause.
-    val data = remember(look, picked, exposureEv, histogram, profileCurve) {
+    val data = remember(look, picked, exposureEv, histogram, profileCurve, agxControls?.toList()) {
         // The tonemap sees the scene light after Render EV, so the curve sits that many stops to the left of the
         // histogram when the exposure is raised.
         val colour = TEST_COLOURS[picked]
@@ -110,7 +112,7 @@ internal fun RextoneTonemapGraph(look: LookSettings, histogram: IntArray?, expos
         for (i in 0..STEPS) scene(colour, STOP_MIN + (STOP_MAX - STOP_MIN) * i / STEPS + exposureEv).forEach { input[n++] = it }
         TEST_COLOURS.forEach { c -> scene(c, SWATCH_STOPS + exposureEv).forEach { input[n++] = it } }
         for (i in 0..STEPS) scene(TEST_COLOURS[0], STOP_MIN + (STOP_MAX - STOP_MIN) * i / STEPS + exposureEv).forEach { input[n++] = it }
-        val out = TonemapCurveNative.sample(look.toControls(), profileCurve, input) ?: return@remember null
+        val out = TonemapCurveNative.sample(look.toControls(), profileCurve, agxControls.takeIf { look.tonemap == LookTonemap.AgX }, input) ?: return@remember null
         val ramp = out.copyOfRange(0, rampN * 3)
         val after = TEST_COLOURS.indices.map { k ->
             val o = (rampN + k) * 3

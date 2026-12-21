@@ -9,6 +9,7 @@
 #include <string>
 
 #include "convert/DngConverter.h"
+#include "color/DcpProfile.h"
 #include "convert/DngProbe.h"
 
 namespace {
@@ -93,6 +94,19 @@ Java_com_rawr_camera_renderer_library_ConvertNative_sceneHistogram(JNIEnv* e, jo
     jintArray result = e->NewIntArray(kBins);
     if (!result) return nullptr;
     e->SetIntArrayRegion(result, 0, kBins, bins.data());
+    return result;
+}
+
+// The tone curve of the camera profile embedded in a DNG, (x, y) pairs in [0, 1]; null when it has none (the render then
+// uses Adobe's default curve).
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_com_rawr_camera_renderer_library_ConvertNative_dcpToneCurve(JNIEnv* e, jobject, jstring path) {
+    const auto profile = rawrcam::color::loadEmbeddedDcp(str(e, path));
+    if (!profile || profile->toneCurve.size() < 4) return nullptr;
+    const jsize n = jsize(profile->toneCurve.size());
+    jfloatArray result = e->NewFloatArray(n);
+    if (!result) return nullptr;
+    e->SetFloatArrayRegion(result, 0, n, profile->toneCurve.data());
     return result;
 }
 

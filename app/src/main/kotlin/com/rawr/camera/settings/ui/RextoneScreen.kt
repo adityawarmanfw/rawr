@@ -99,6 +99,9 @@ internal fun RextoneSettings(state: SettingsUiState, dispatch: SettingsDispatch,
     val histogram by produceState<IntArray?>(null, stage.selectedId, stage.available) {
         value = stage.selectedId?.takeIf { it in stage.available }?.let { stage.session.sceneHistogram(it) }
     }
+    val profileCurve by produceState<FloatArray?>(null, stage.selectedId, stage.available) {
+        value = stage.selectedId?.takeIf { it in stage.available }?.let { stage.session.profileToneCurve(it) }
+    }
     val setCurve = { points: List<CurvePoint> -> dispatch.invoke(SetLook(look.copy(curves = look.curves.with(curveChannel, points)))) }
     // Each editor gesture saves the curves first, so Undo steps back one gesture (or one Reset) at a time.
     val undo = remember { mutableStateListOf<Pair<GradingCurves, List<CurvePoint>>>() }
@@ -136,7 +139,8 @@ internal fun RextoneSettings(state: SettingsUiState, dispatch: SettingsDispatch,
                 val activity = stage.preview?.state?.collectAsState()?.value?.activity.orEmpty()
                 val graphLayer: (@Composable BoxScope.() -> Unit)? = ({
                     RextoneLookChip(v, dispatch, activity)
-                    if (graphOpen && look.hasTonemapGraph()) RextoneGraphCard(look, histogram, v.activeProfileTone().renderExposure)
+                    if (graphOpen && look.hasTonemapGraph()) RextoneGraphCard(look, histogram, v.activeProfileTone().renderExposure, profileCurve,
+                        if (look.tonemap == LookTonemap.AgX) v.activeAgxValues().toNativeArray() else null)
                 })
                 Column(Modifier.fillMaxSize()) {
                     RextoneHeader(v, dispatch, scopeMode, { scopeMode = (scopeMode + 1) % 3 }, sheetOpen, look.hasTonemapGraph(), graphOpen, { graphOpen = !graphOpen }) { sheetOpen = !sheetOpen }
@@ -162,10 +166,11 @@ private val HEADER_HEIGHT = 44.dp
 
 /** The tonemap graph over the bottom of the picture, above the reference strip. */
 @Composable
-private fun BoxScope.RextoneGraphCard(look: LookSettings, histogram: IntArray?, exposureEv: Float) {
+private fun BoxScope.RextoneGraphCard(look: LookSettings, histogram: IntArray?, exposureEv: Float, profileCurve: FloatArray?,
+                                      agxControls: FloatArray?) {
     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = THUMB + 20.dp)
         .background(Color.Black.copy(alpha = .74f), RoundedCornerShape(10.dp)).padding(10.dp)) {
-        RextoneTonemapGraph(look, histogram, exposureEv)
+        RextoneTonemapGraph(look, histogram, exposureEv, profileCurve, agxControls)
     }
 }
 

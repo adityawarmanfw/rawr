@@ -89,6 +89,13 @@ internal class RextoneSession(application: Application, private val onError: (St
         bins
     }
 
+    /** The tone curve of the camera profile embedded in reference [id] (what Profile curve renders with), or null. */
+    suspend fun profileToneCurve(id: String): FloatArray? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val job = store.jobs.value.firstOrNull { it.id == id } ?: return@withContext null
+        val input = store.inputFile(job).takeIf { it.exists() } ?: return@withContext null
+        com.rawr.camera.renderer.library.ConvertNative.dcpToneCurve(input.path)
+    }
+
     /** The references that keep their full-size demosaic on disk: the one shown and the one before it. */
     private val recent = ArrayDeque<String>()
     private val trimScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
