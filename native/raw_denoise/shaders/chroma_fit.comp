@@ -249,9 +249,9 @@ void main() {
         int best = 0;
         for (int k = 1; k < 3; k++)
             if (rCost[k] < rCost[best]) best = k;
-        // b is capped at p.f.y * a. The fit now and then returns a dark-noise term 50-1000x the physical one (a field report: an MF30 merge
-        // at b / a = 2.3, its editor previews 5.9, other shots 0.004-0.05): the transform then turns nearly linear, colour scales with
-        // brightness and dark, shading-boosted corners took the raw (green) colour of their surroundings, red and blue clipped at 0.
+        // b is capped at p.f.y * a (kMaxNoiseCrossover). On a clean merge whose dark areas are all texture the fit read the texture as noise
+        // (b / a = 3.3, normal shots 0-0.05): the transform then turns nearly linear, colour scales with brightness and the dark areas took
+        // the green of their surroundings, red and blue clipped at 0.
         float a = exp(rA[best]), b = exp(rB[best]);
         if (p.f.y > 0.0) b = min(b, p.f.y * a);
         noiseModel = vec4(a, b, 1.0, 1.0);

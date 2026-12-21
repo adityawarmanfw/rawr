@@ -52,7 +52,6 @@ void recordPostDemosaic(RenderResources& resources, RenderCommandSession& comman
     denoiseRequest.noiseB = rendered.denoiseNoiseB;
     denoiseRequest.chroma = rendered.chromaDenoise;
     denoiseRequest.merged = rendered.chromaMerged;
-    denoiseRequest.chromaProfileRatio = rendered.chromaProfileRatio;
     // One submission per wavelet tile: the whole-frame denoise is
     // ~400 ms of GPU work and stalled the viewfinder as one submit.
     resources.postDemosaic().setDenoiseTileBoundary([&] { commands.submitAndRestart("denoise-tile"); });
@@ -100,10 +99,11 @@ void recordPostDemosaic(RenderResources& resources, RenderCommandSession& comman
         const auto noise = resources.postDemosaic().lastMeasuredNoise();
         __android_log_print(ANDROID_LOG_INFO, "RawrCamNative",
                             "DENOISE_CHROMA_MEASURED requestId=%llu merged=%d valid=%d a=%.4g b=%.4g level=%.3f shading=%d dims=%ux%u "
-                            "bmax=%.3g profile=%.3g",
+                            "b/a=%.3g bmax=%.3g capped=%d",
                             static_cast<unsigned long long>(rendered.requestId), rendered.chromaMerged ? 1 : 0,
                             noise.valid ? 1 : 0, noise.a, noise.b, noise.levelScale, rendered.lensShading.valid() ? 1 : 0,
-                            rendered.width, rendered.height, noise.bMax, rendered.chromaProfileRatio);
+                            rendered.width, rendered.height, noise.a > 0.0f ? noise.b / noise.a : 0.0f, noise.bMax,
+                            noise.valid && noise.bMax > 0.0f && noise.b >= 0.999f * noise.bMax * noise.a ? 1 : 0);
     }
 }
 // RawTherapee capture sharpening on the demosaiced pre-WB image, in place,

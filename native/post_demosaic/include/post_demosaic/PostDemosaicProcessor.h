@@ -98,9 +98,6 @@ struct DenoiseRequest {
     bool merged = false;
     float chromaNoiseA = 0.0f;
     float chromaNoiseB = 0.0f;
-    // The camera noise profile's dark / shot ratio (green, normalised: b / a; 0 = none). Only its ratio is used, as an anchor for
-    // the ceiling on the measured model's b / a (4x it; 0.05 without a profile): the fit's outliers turned shaded corners neon green.
-    float chromaProfileRatio = 0.0f;
 };
 class PostDemosaicProcessor final {
    public:

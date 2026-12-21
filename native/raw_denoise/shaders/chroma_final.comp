@@ -131,7 +131,7 @@ void main() {
     vec3 zo = src.rgb * p.wb.rgb;
     float ss = zs.r + zs.g + zs.b;
     float so = max(zo.r + zo.g + zo.b, 0.0);  // the clip-bias shift can push a clipped pixel's sum below zero
-    // Chroma-only: colour ratios from the smooth estimate (never from the noisy pixel), original linear luma kept exactly.
+    // Chroma-only: colour ratios from the smooth estimate (the pixel's own only when that estimate left the gamut), original linear luma kept exactly.
     vec3 outz = ss > 1e-7 ? zs * (so / ss) : vec3(so / 3.0);
     imageStore(dstImg, gpx, vec4(outz / p.wb.rgb, src.a));
 }
