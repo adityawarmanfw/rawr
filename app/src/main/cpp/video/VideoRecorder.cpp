@@ -218,7 +218,11 @@ void VideoRecorder::record(VkCommandBuffer command, uint32_t frameSlot, uint32_t
     tone.cameraToWorkingColumnMajor3x3 = cameraToAp1.data();
     tone.params = params;
     if (resources_.lookSync_)
-        if (const auto look = resources_.requestedLook()) resources_.lookSync_->sync(*look);
+        if (auto look = resources_.requestedLook()) {
+            // The camera profile's own tone curve is what the Profile curve tonemap uses.
+            if (dcp) look->profileToneCurve = dcp->toneCurve;
+            resources_.lookSync_->sync(*look);
+        }
     resources_.tonemap_->record(tone);
     vkCmdWriteTimestamp(command, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, stagePool, 15);
     resources_.stagePending_[frameSlot] = true;

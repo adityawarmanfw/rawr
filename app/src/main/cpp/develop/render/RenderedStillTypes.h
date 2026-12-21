@@ -120,6 +120,12 @@ struct RenderedStillContext {
         rawrcam::tonemap_integration::ColorRenderProfile::RawrBase;
     std::string importedLutProfileId;
     std::optional<tonemap_integration::LookSpec> look;  // Settings > Experimental > Look Engine; null: off
+    /** The look as it renders: with the camera profile's own tone curve for the Profile curve tonemap. */
+    std::optional<tonemap_integration::LookSpec> effectiveLook() const {
+        auto out = look;
+        if (out && dcpProfile) out->profileToneCurve = dcpProfile->toneCurve;
+        return out;
+    }
     uint32_t fccSteps = 1;
     bool diagnosticsEnabled = false;
     std::array<uint32_t, 4> diagnosticRoi{};  // Zero extent means full-frame dump.

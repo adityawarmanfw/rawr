@@ -114,9 +114,12 @@ inline constexpr float kDefaultDehazeDistance = 0.2f;
 struct LookSpec {
     std::vector<float> controls;  // look_controls::kCount values (shorter: the rest default)
     std::string lookLutId;        // imported LUT profile id of the Look LUT; empty: none
+    // The camera profile's own tone curve (DCP ProfileToneCurve, (x, y) pairs in [0, 1]) for the Profile curve tonemap.
+    // Not part of the controls: it comes from the lens's profile where the picture is rendered. Empty: Adobe's default.
+    std::vector<float> profileToneCurve;
 };
 inline bool operator==(const LookSpec& a, const LookSpec& b) {
-    return a.controls == b.controls && a.lookLutId == b.lookLutId;
+    return a.controls == b.controls && a.lookLutId == b.lookLutId && a.profileToneCurve == b.profileToneCurve;
 }
 inline bool operator!=(const LookSpec& a, const LookSpec& b) { return !(a == b); }
 

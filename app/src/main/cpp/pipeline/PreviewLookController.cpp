@@ -142,24 +142,45 @@ bool PreviewLookController::setLookEngine(bool enabled) {
 }
 bool PreviewLookController::setLook(tonemap_integration::LookSpec spec, bool* rebuilt) {
     *rebuilt = false;
-    if (spec == lookSpec_) return true;
+    {
+        std::lock_guard<std::mutex> lock(specMutex_);
+        spec.profileToneCurve = profileCurve_;  // the controls never carry it: it follows the lens's profile
+        if (spec == lookSpec_) return true;
+    }
     const bool structural = !tonemap_integration::sameLookStructure(spec, lookSpec_);
-    lookSpec_ = std::move(spec);
+    {
+        std::lock_guard<std::mutex> lock(specMutex_);
+        lookSpec_ = std::move(spec);
+    }
     publishDynamicRange();
     if (!lookEngine_) return true;
     if (structural) {
         *rebuilt = true;
         return rebuildTone("LOOK_CHANGE_FAIL");
     }
+    std::lock_guard<std::mutex> lock(specMutex_);
     if (lookSync_) lookSync_->sync(lookSpec_);
     return true;
+}
+void PreviewLookController::noteDcpProfile(const color::DcpProfilePtr& profile) {
+    if (profile.get() == curveSource_) return;
+    curveSource_ = profile.get();
+    std::vector<float> curve = profile ? profile->toneCurve : std::vector<float>{};
+    std::lock_guard<std::mutex> lock(specMutex_);
+    if (curve == profileCurve_) return;
+    profileCurve_ = std::move(curve);
+    lookSpec_.profileToneCurve = profileCurve_;
+    if (lookEngine_ && lookSync_) lookSync_->sync(lookSpec_);
 }
 bool PreviewLookController::rebuildTone(const char* failTag) {
     if (!tonemap_ || !vulkanContext_.device()) return true;
     try {
         std::lock_guard<std::mutex> queueLock(queueSubmitMutex_);
         vkCheck(vkQueueWaitIdle(vulkanContext_.queue()), "vkQueueWaitIdle color render change");
-        lookSync_.reset();
+        {
+            std::lock_guard<std::mutex> lock(specMutex_);
+            lookSync_.reset();
+        }
         tonemap_.reset();
         createTone();
         return true;
@@ -185,7 +206,10 @@ void PreviewLookController::suppressForVideo(bool suppressed) {
     applyFilmSimState(requestedFilmEnabled_, filmLook_);
 }
 void PreviewLookController::createTone() {
-    lookSync_.reset();
+    {
+        std::lock_guard<std::mutex> lock(specMutex_);
+        lookSync_.reset();
+    }
     auto renderLut =
         rawrcam::tonemap_integration::loadRenderTransformLut(colorRenderProfile_, filesDir_, importedLutProfileId_,
                                                              look());
@@ -203,10 +227,13 @@ void PreviewLookController::createTone() {
     toneCreate.lutChain = renderLut ? &renderLut->chain : nullptr;
     rawrcam::tonemap_integration::applyLookEngine(renderLut ? &*renderLut : nullptr, toneCreate);
     tonemap_ = std::make_unique<tonemap::TonemapEngine>(toneCreate);
-    if (toneCreate.lookStage)
-        lookSync_ = std::make_unique<tonemap_integration::LookEngineSync>(
+    if (toneCreate.lookStage) {
+        auto sync = std::make_unique<tonemap_integration::LookEngineSync>(
             *tonemap_, *renderLut, tonemap_integration::LookEngineSync::Mode::Worker,
             [this](const std::string& line) { emit(line); });
+        std::lock_guard<std::mutex> lock(specMutex_);
+        lookSync_ = std::move(sync);
+    }
     emit(std::string("PREVIEW_COLOR_RENDER_PROFILE profile=") +
          rawrcam::tonemap_integration::colorRenderProfileName(colorRenderProfile_) +
          " lutStages=" + std::to_string(renderLut ? renderLut->chain.stages.size() : 0) +

@@ -492,7 +492,7 @@ GainmapRecording recordGainmapAndReadback(RenderResources& resources, RenderComm
         // display headroom (white raised, tonemap/look/LookTonemap.h), so the map carries its highlight range.
         std::vector<std::byte> tonemapTap;  // copied by record() below
         if (!lookTap.empty() && rendered.look) {
-            const auto settings = rawrcam::tonemap_integration::decodeLook(*rendered.look).tonemapper;
+            const auto settings = rawrcam::tonemap_integration::decodeLook(*rendered.effectiveLook()).tonemapper;
             if (settings.kind != tonemap::look::Tonemapper::None) {
                 const float headroom = std::exp2(rawrcam::color::UltraHdrParams{}.gainMapDisplayCap);
                 static_assert(tonemap::look::kTonemapperGpuBytes == gainmap::GainmapParams::kTonemapTapBytes);

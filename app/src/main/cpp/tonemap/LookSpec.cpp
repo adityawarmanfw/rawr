@@ -186,6 +186,7 @@ DecodedLook decodeLook(const LookSpec& spec, bool exactEqualizer) {
     // sets none (it clamps the shadow black to 0.99 x white).
     t.profile.exposure = at(spec, c::kProfileExposure, t.profile.exposure, -4.f, 4.f);
     t.profile.shadows = at(spec, c::kProfileShadows, t.profile.shadows, 0.f, 100.f);
+    t.profile.toneCurve = spec.profileToneCurve;  // an invalid curve falls back to Adobe's default when compiled
 
     out.lookLutStrength = at(spec, c::kLookLutStrength, 1.f, 0.f, 1.f);
     out.look.equalizerPerPixel = exactEqualizer;

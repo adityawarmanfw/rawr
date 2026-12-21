@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 
+#include "color/DcpProfile.h"
 #include "local_tone/ExposureFusion.h"
 #include "tonemap/LookSpec.h"
 #include "diagnostics/timing/GpuTimingTracker.h"
@@ -146,7 +147,8 @@ class RawDevelopRecorder final {
                        rawrcam::diagnostics::GpuTimingTracker& performance, Audit audit,
                        rawr::local_tone::ExposureFusionProcessor* localTone = nullptr,
                        rawrcam::develop::rendered::DynamicRangeStage* dynamicRange = nullptr,
-                       std::function<std::optional<tonemap_integration::LookDynamicRange>()> lookDynamicRange = {});
+                       std::function<std::optional<tonemap_integration::LookDynamicRange>()> lookDynamicRange = {},
+                       std::function<void(const color::DcpProfilePtr&)> onDcpProfile = {});
 
     RawDevelopRecordResult record(const RawDevelopRecordInput& input, uint32_t auditSubmitCount) const;
     void recordSceneExposure(VkCommandBuffer command, uint32_t frameSlot, VkImageView view, uint32_t width,
@@ -180,6 +182,7 @@ class RawDevelopRecorder final {
     // look's settings for the frame being recorded. It replaces exposure fusion.
     rawrcam::develop::rendered::DynamicRangeStage* dynamicRange_ = nullptr;
     std::function<std::optional<tonemap_integration::LookDynamicRange>()> lookDynamicRange_;
+    std::function<void(const color::DcpProfilePtr&)> onDcpProfile_;
 };
 
 }  // namespace rawrcam::pipeline

@@ -82,7 +82,8 @@ RawDevelopRecorder::RawDevelopRecorder(raw_preview::RawPreview& rawPreview, tone
                                        rawrcam::diagnostics::GpuTimingTracker& performance, Audit audit,
                                        rawr::local_tone::ExposureFusionProcessor* localTone,
                                        rawrcam::develop::rendered::DynamicRangeStage* dynamicRange,
-                                       std::function<std::optional<tonemap_integration::LookDynamicRange>()> lookDynamicRange)
+                                       std::function<std::optional<tonemap_integration::LookDynamicRange>()> lookDynamicRange,
+                                       std::function<void(const color::DcpProfilePtr&)> onDcpProfile)
     : rawPreview_(rawPreview),
       tonemap_(tonemap),
       acquireFilm_(std::move(acquireFilm)),
@@ -93,7 +94,8 @@ RawDevelopRecorder::RawDevelopRecorder(raw_preview::RawPreview& rawPreview, tone
       audit_(std::move(audit)),
       localTone_(localTone),
       dynamicRange_(dynamicRange),
-      lookDynamicRange_(std::move(lookDynamicRange)) {}
+      lookDynamicRange_(std::move(lookDynamicRange)),
+      onDcpProfile_(std::move(onDcpProfile)) {}
 
 RawDevelopRecordResult RawDevelopRecorder::record(const RawDevelopRecordInput& in, uint32_t auditSubmitCount) const {
     auto& slot = in.slot;
@@ -443,6 +445,7 @@ RawDevelopRecordResult RawDevelopRecorder::record(const RawDevelopRecordInput& i
                             in.sceneSample);
     }
 
+    if (onDcpProfile_) onDcpProfile_(in.metadata.cameraContext ? in.metadata.cameraContext->dcpProfile : nullptr);
     if (in.diagnosticMode == 0u && in.metadata.cameraContext && in.metadata.cameraContext->dcpProfile) {
         if (!slot.dcpStage) slot.dcpStage = std::make_unique<develop::rendered::DcpRenderStage>(slot.physicalDevice, slot.device);
         const auto color = color::deriveFrameColorTransform(in.metadata, color::PreviewColorMode::Auto);

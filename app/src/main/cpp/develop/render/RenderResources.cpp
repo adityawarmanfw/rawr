@@ -187,7 +187,8 @@ double RenderResources::prepareEngines(const RenderedStillContext& rendered) {
     // rebuild only on key mismatch, build-then-swap so a failed build
     // keeps the previous engine. Without persistence both are null
     // here and always rebuild — identical to the old behavior.
-    const auto* look = rendered.look ? &*rendered.look : nullptr;
+    const auto effectiveLook = rendered.effectiveLook();
+    const auto* look = effectiveLook ? &*effectiveLook : nullptr;
     const ToneKey toneKey{rendered.colorRenderProfile,
                           rendered.importedLutProfileId,
                           rendered.lutStrength,

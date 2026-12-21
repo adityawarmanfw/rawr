@@ -175,7 +175,8 @@ void RealtimePipeline::createFrameProcessor() {
         [this](const std::string& line) {
             if (audit_) audit_(line);
         },
-        localTone_.get(), dynamicRange_.get(), [this] { return look_.dynamicRange(); });
+        localTone_.get(), dynamicRange_.get(), [this] { return look_.dynamicRange(); },
+        [this](const color::DcpProfilePtr& profile) { look_.noteDcpProfile(profile); });
 }
 bool RealtimePipeline::setColorRenderProfile(tonemap_integration::ColorRenderProfile profile,
                                              std::string importedProfileId) {

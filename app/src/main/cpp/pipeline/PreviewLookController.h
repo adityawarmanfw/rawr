@@ -12,6 +12,9 @@
 #include <optional>
 #include <thread>
 
+#include <vector>
+
+#include "color/DcpProfile.h"
 #include "tonemap/ColorRenderProfile.h"
 #include "tonemap/LookEngineSync.h"
 #include "tonemap/RenderTransformLut.h"
@@ -53,6 +56,11 @@ class PreviewLookController final {
     // The look the look engine renders (kept while it is off). *rebuilt: the tone engine was replaced (a new
     // tonemap kind or Look LUT); otherwise the change is synced into the running engine. False on rebuild failure.
     bool setLook(tonemap_integration::LookSpec spec, bool* rebuilt);
+    /**
+     * The camera profile in use (frame thread, every frame): its own tone curve is what the Profile curve tonemap
+     * uses. Cheap when the profile has not changed.
+     */
+    void noteDcpProfile(const color::DcpProfilePtr& profile);
     // Null while the look engine is off.
     const tonemap_integration::LookSpec* look() const noexcept { return lookEngine_ ? &lookSpec_ : nullptr; }
     // The look's Dynamic Range stage for the frame being recorded (any thread); nullopt while the look engine is
@@ -113,6 +121,10 @@ class PreviewLookController final {
     std::string importedLutProfileId_;
     bool lookEngine_ = false;
     tonemap_integration::LookSpec lookSpec_{};
+    // Guards lookSpec_ and the engine sync against the frame thread's noteDcpProfile.
+    std::mutex specMutex_;
+    const color::DcpProfile* curveSource_ = nullptr;  // frame thread only
+    std::vector<float> profileCurve_;                 // specMutex_
     void publishDynamicRange();
     mutable std::mutex dynamicRangeMutex_;
     std::optional<tonemap_integration::LookDynamicRange> dynamicRange_;  // lookEngine_ ? decoded lookSpec_ : none
