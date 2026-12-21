@@ -22,9 +22,9 @@ inline std::string formatMs1(double value) {
 [[nodiscard]] inline double imageProcessingTotalMs(double baseReadMs, double projectMs, double demosaicOrPrepMs,
                                                    double setupMs, double hlMs, double fccMs, double colorMs,
                                                    double toneMs, double gapsMs, double readbackMs,
-                                                   double gainmapMs = 0.0, double gainmapFitMs = 0.0,
-                                                   double denoiseMs = 0.0, double postTailMs = 0.0,
-                                                   double captureSharpenMs = 0.0, double lookStageMs = 0.0) noexcept {
+                                                   double gainmapMs = 0.0, double denoiseMs = 0.0,
+                                                   double postTailMs = 0.0, double captureSharpenMs = 0.0,
+                                                   double lookStageMs = 0.0, double gainmapFitMs = 0.0) noexcept {
     return lookStageMs + baseReadMs + projectMs + demosaicOrPrepMs + setupMs + hlMs + fccMs + colorMs + toneMs + gainmapMs +
            gainmapFitMs + denoiseMs + postTailMs + gapsMs + readbackMs + captureSharpenMs;
 }
@@ -75,8 +75,8 @@ inline std::string formatImageProcessing(bool directRgb, double demosaicMs,
     std::ostringstream out;
     out << "\nImage Processing: "
         << formatMs1(imageProcessingTotalMs(0.0, 0.0, demosaicOrPrep, setupMs, hlMs, fccMs, colorMs, toneMs,
-                                            gapsMs, readbackMs, gainmap, gainmapFit, denoise, postTail,
-                                            captureSharpenMs, lookStageMs))
+                                            gapsMs, readbackMs, gainmap, denoise, postTail,
+                                            captureSharpenMs, lookStageMs, gainmapFit))
         << " ms\n";
     // Stages in execution order: demosaic, render setup, then the
     // post-demosaic passes as recorded (wavelet denoise runs pre-WB; FCC

@@ -141,7 +141,7 @@ int main() {
                               87.9, false, 3.2);
     assert(contains(uhdr, "Image Processing: 5391.7 ms"));
     assert(contains(uhdr, "- Gain map (GPU): 3.2 ms"));
-    assert(imageProcessingTotalMs(0.0, 0.0, 1113.5, 3598.2, 2.6, 16.7, 10.8, 553.7, 5.1, 87.9, 3.2, 1.7) ==
+    assert(imageProcessingTotalMs(0.0, 0.0, 1113.5, 3598.2, 2.6, 16.7, 10.8, 553.7, 5.1, 87.9, 3.2, 0.0, 0.0, 0.0, 0.0, 1.7) ==
            1113.5 + 3598.2 + 2.6 + 16.7 + 10.8 + 553.7 + 3.2 + 1.7 + 5.1 + 87.9);
     const std::string uhdrGpuFit =
         formatImageProcessing(false, 1113.5, 0.0, 3598.2, 2.6, false, 1, 16.7, 10.8, 553.7, false, 5.1, 87.9,

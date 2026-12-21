@@ -56,8 +56,8 @@ inline std::string appendProcessingTimes(const JpegCaptureContext& c, double jpe
                               : 0.0;
     const double imageTotal = imageProcessingTotalMs(
         0.0, 0.0, directRgb ? c.mfRgbPrepMs : c.demosaicMs, c.renderSetupMs, c.highlightReconstructionMs,
-        c.refinementMs, c.colorProcessingMs, c.tonemapMs, c.queueGapsMs, c.readbackMs, c.gainmapMs, c.gainmapFitMs,
-        c.denoiseMs, tailMs, c.captureSharpenMs, c.lookStageMs);
+        c.refinementMs, c.colorProcessingMs, c.tonemapMs, c.queueGapsMs, c.readbackMs, c.gainmapMs, c.denoiseMs,
+        tailMs, c.captureSharpenMs, c.lookStageMs, c.gainmapFitMs);
     const double total =
         overallTotalMs((multiframe ? c.multiframeTotalMs : 0.0) + baseReadMs + projectMs, imageTotal, jpegEncodingMs);
     out << "\nTIMINGS: " << formatMs1(total)
