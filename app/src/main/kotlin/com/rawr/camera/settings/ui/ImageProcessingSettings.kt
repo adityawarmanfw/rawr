@@ -251,13 +251,16 @@ private fun highlightMethodLabel(method: Int): String =
 
 @Composable
 private fun RenderingRows(v: SettingsValues, dispatch: SettingsDispatch) {
-    SettingsRow(
-        "Dynamic Range",
-        dynamicRangeSummary(v),
-        testTag = SettingsTestTags.row("Image", "dynamic_range"),
-        onClick = { dispatch.invoke(OpenSection(SettingsSection.DynamicRange)) }
-    )
-    SettingDivider()
+    // With the look engine on, the look owns Local tone (Rextone and the capture drawer).
+    if (!v.lookEngineEnabled) {
+        SettingsRow(
+            "Dynamic Range",
+            dynamicRangeSummary(v),
+            testTag = SettingsTestTags.row("Image", "dynamic_range"),
+            onClick = { dispatch.invoke(OpenSection(SettingsSection.DynamicRange)) }
+        )
+        SettingDivider()
+    }
     SettingsRow(
         "Tone & Color",
         "Tone mapping, look and tone controls",

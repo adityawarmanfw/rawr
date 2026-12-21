@@ -347,7 +347,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 is CaptureQuickEvent.SetDynamicRange ->
                     if (video) c.copy(videoAutoKeyExposure = event.level)
                     else c.copy(autoKeyExposure = event.level, photoToneMapping = com.rawr.camera.settings.model.PhotoToneMapping.Adaptive)
-                is CaptureQuickEvent.SetLocalTone -> c.copy(look = c.effectiveLook().withLocalTone(event.level))
+                is CaptureQuickEvent.SetLocalTone -> c.copy(look = c.effectiveLook().copy(localToneOn = event.on))
                 is CaptureQuickEvent.CompareLook -> c
                 is CaptureQuickEvent.SetCaptureSharpening ->
                     if (video) c else c.copy(

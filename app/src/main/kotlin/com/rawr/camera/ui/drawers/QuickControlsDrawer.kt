@@ -546,13 +546,8 @@ private fun QuickImagePage(quick: ViewfinderQuickState, onQuickEvent: (CaptureQu
             )
         }
     }
-    val localTone = quick.localTone
-    if (localTone != null) {
-        val tones = com.rawr.camera.settings.model.LocalToneLevel.entries
-        SegmentedRow(
-            "local_tone", "Local tone", tones.map { it.label }, localTone.level?.ordinal ?: -1, !quick.locked
-        ) { onQuickEvent(CaptureQuickEvent.SetLocalTone(tones[it])) }
-    } else {
+    // With the look engine on, Local tone is a switch in the look, not here.
+    if (quick.localTone == null) {
         val ranges = com.rawr.camera.settings.model.AutoKeyExposure.entries
         SegmentedRow(
             "dynamic_range", "Dynamic range", listOf("Off", "Low", "Medium", "Strong"), quick.dynamicRange.ordinal, !quick.locked
