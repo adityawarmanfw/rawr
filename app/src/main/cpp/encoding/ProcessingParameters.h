@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cmath>
 #include <iomanip>
 #include <sstream>
 #include <string>
@@ -130,8 +131,10 @@ inline std::string formatLookParameters(const ToneParameters& tone, bool filmRen
     if (tone.lookDescription.empty()) return {};
     std::ostringstream out;
     out << "Look parameters:\n- Render exposure: " << std::showpos << std::fixed << std::setprecision(2) << tone.exposureEV
-        << std::noshowpos << " EV\n"
-        << (filmRendered ? tone.lookDescriptionFilm : tone.lookDescription);
+        << std::noshowpos << " EV\n";
+    // The shot's auto-exposure gain is part of the exposure the look saw; the old tone block listed it too.
+    if (std::abs(tone.aePostGain - 1.0f) > 0.005f) out << "- Auto exposure gain: " << tone.aePostGain << "x\n";
+    out << (filmRendered ? tone.lookDescriptionFilm : tone.lookDescription);
     return out.str();
 }
 
