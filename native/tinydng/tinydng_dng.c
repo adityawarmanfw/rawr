@@ -773,13 +773,13 @@ int td_dng_handle_tag(tinydng_context *ctx, const td_reader *r,
     }
     case TD_TAG_BLACK_LEVEL_DELTA_H:
     case TD_TAG_BLACK_LEVEL_DELTA_V: {
-      /* Per-column / per-row black offsets. Folded into the black level as the mean over each CFA parity (BlackLevel is
-         written first, tags being in ascending order); exact per-line subtraction would change by well under a count. */
+      /* Per-column / per-row black offsets. Folded into the black level as the mean over each CFA parity (BlackLevel, which
+         defaults to zero, is read first, tags being in ascending order); exact per-line subtraction would change by well under a count. */
       const int vertical = tag == TD_TAG_BLACK_LEVEL_DELTA_V;
       const size_t unit = td_tiff_type_size(type);
       double sum[2] = {0.0, 0.0};
       size_t used[2] = {0, 0}, i;
-      if (!img->raw.black_level_present || unit == 0 || count == 0 || count > 1000000u) break;
+      if (unit == 0 || count == 0 || count > 1000000u) break;
       for (i = 0; i < (size_t)count; i++) {
         double v;
         if (td_read_reals(r, type, data_off + (uint64_t)(i * unit), 1, &v, 1) != 1) { used[0] = used[1] = 0; break; }
@@ -797,6 +797,7 @@ int td_dng_handle_tag(tinydng_context *ctx, const td_reader *r,
         img->raw.black_level_repeat[0] = 2;
         img->raw.black_level_repeat[1] = 2;
         img->raw.has_black_level_repeat = 1;
+        img->raw.black_level_present = 1;
       }
       break;
     }
