@@ -106,12 +106,14 @@ develop::rendered::RenderedStillContext makeSingleFrameRenderContext(
         if (rendered.denoiseStrength > 0.0f && !develop::rendered::legacyDenoiseRequested()) {
             // Chroma denoise: the noise level is measured from the image, so no sensor noise profile is needed (the profile is often wrong).
             rendered.chromaDenoise = true;
+            rendered.chromaProfileRatio = develop::rendered::noiseProfileRatio(captured.metadata);
             emit("DENOISE_CHROMA requestId=" + std::to_string(captured.requestId) + " single");
         } else if (jpeg->develop.multiframeChromaDenoise && !develop::rendered::legacyDenoiseRequested()) {
             // A strip-merged burst is developed here as a single frame, but its CFA is a merge: the merge switch (Kotlin resolves the
             // single-frame strength to 0 for bursts) turns the chroma denoise on, with the merged noise model.
             rendered.chromaDenoise = true;
             rendered.chromaMerged = true;
+            rendered.chromaProfileRatio = develop::rendered::noiseProfileRatio(captured.metadata);
             emit("DENOISE_CHROMA requestId=" + std::to_string(captured.requestId) + " merged");
         } else if (rendered.denoiseStrength > 0.0f) {
             if (develop::rendered::resolveDenoiseNoise(captured.metadata, rendered.denoiseNoiseA,

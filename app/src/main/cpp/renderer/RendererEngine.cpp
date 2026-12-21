@@ -959,6 +959,15 @@ std::vector<uint8_t> RendererEngine::render(DngSource& source, const std::string
         context.chromaDenoise = true;  // noise level measured from the image: no DNG noise profile needed
         // A merged DNG gets the same merged noise model and level step as the direct multiframe JPEG (which marks its input as merged).
         context.chromaMerged = source.provenance.find("\"com.rawrcam.processing.source_role\":\"merged\"") != std::string::npos;
+        // The DNG's NoiseProfile (green b / a, normalized signal) anchors the ceiling on the measured model, as in the camera.
+        {
+            float pa = 0.0f, pb = 0.0f;
+            if (source.noiseProfileCount == 8 &&
+                raw_denoise::GreenNoiseToNormalized(source.noiseProfile.data(), source.noiseProfile.size(), source.cfa, 0.0f, 1.0f, pa,
+                                                    pb) &&
+                pa > 0.0f && pb >= 0.0f)
+                context.chromaProfileRatio = pb / pa;
+        }
     } else if (context.denoiseStrength > 0.0f) {
         const int g0 = (source.cfa == 1u || source.cfa == 2u) ? 0 : 1;
         const int g1 = (source.cfa == 1u || source.cfa == 2u) ? 3 : 2;

@@ -46,6 +46,7 @@
 #include "develop/DevelopContextBuilder.h"
 #include "develop/demosaic/AmazeStillProcessor.h"
 #include "develop/demosaic/DualStillProcessor.h"
+#include "develop/render/DenoiseProfile.h"
 #include "develop/demosaic/RcdStillProcessor.h"
 #include "develop/highlight/LensShadingMapSnapshot.h"
 #include "develop/render/StillImageRenderer.h"
@@ -1270,6 +1271,8 @@ void MfsrCaptureJob::runStages(Published& published) {
                     // Chroma denoise measures the merged image's noise level itself (burst-fit model not needed).
                     renderedContext.chromaDenoise = true;
                     renderedContext.chromaMerged = true;
+                    // The reference frame's noise profile (b / a) anchors the ceiling on the measured model.
+                    renderedContext.chromaProfileRatio = develop::rendered::noiseProfileRatio(job->referenceMetadata);
                     outputInfo.chromaDenoiseLabel = "chroma (measured per image, merged)";
                 } else if (mergedJpeg.develop.multiframeChromaDenoise) {
                     const auto& n = mergeResult->estimatedNoise;

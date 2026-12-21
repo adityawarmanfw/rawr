@@ -21,4 +21,15 @@ inline bool resolveDenoiseNoise(const metadata::FrameMetadataSnapshot& metadata,
                                                metadata.effectiveWhiteLevel, a, b);
 }
 
+// The frame noise profile's green dark / shot ratio (b / a, as the profile states it: Camera2 and DNG profiles are on the normalized signal);
+// 0 when missing. Only the ratio is used (it does not depend on the units): it anchors the chroma denoise's ceiling on its measured model.
+inline float noiseProfileRatio(const metadata::FrameMetadataSnapshot& metadata) {
+    if (!metadata.cameraContext) return 0.0f;
+    float a = 0.0f, b = 0.0f;
+    return raw_denoise::GreenNoiseToNormalized(metadata.sensorNoiseProfile.data(), metadata.sensorNoiseProfile.size(),
+                                               metadata.cameraContext->rawPreviewCfa, 0.0f, 1.0f, a, b) && a > 0.0f && b >= 0.0f
+               ? b / a
+               : 0.0f;
+}
+
 }  // namespace rawrcam::develop::rendered

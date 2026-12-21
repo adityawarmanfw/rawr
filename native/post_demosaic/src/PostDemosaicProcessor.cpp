@@ -661,6 +661,9 @@ void PostDemosaicProcessor::record(VkCommandBuffer cmd, VkImage sourceImage, VkI
         raw_denoise::ChromaParams prm{};
         prm.whiteBalance = gains;
         prm.mergedInput = denoise.merged;
+        // The measured noise model keeps b <= maxCrossover * a, anchored to the camera noise profile's own b / a (4x it, 0.05 without a
+        // profile): the fit now and then returned b / a of 2-6 (normal shots 0.004-0.05), which turned dark, shading-boosted corners neon green.
+        prm.maxCrossover = denoise.chromaProfileRatio > 0.0f ? std::clamp(4.0f * denoise.chromaProfileRatio, 0.01f, 0.5f) : 0.05f;
         // The source carries these lens-shading gains (the same map the highlight passes assume): the noise model holds for the unshaded values.
         if (shading.valid()) {
             prm.shading.gains = shading.gains;
@@ -673,6 +676,7 @@ void PostDemosaicProcessor::record(VkCommandBuffer cmd, VkImage sourceImage, VkI
             prm.shading.sensorScale = std::max(geometry.scale, 1u);
         }
         measuredNoise_ = MeasuredNoise{};
+        measuredNoise_.bMax = prm.maxCrossover;
         chromaMeasurePending_ = false;
         raw_denoise::NoiseEstimate est{};
         bool measureOnGpu = false;
@@ -685,7 +689,8 @@ void PostDemosaicProcessor::record(VkCommandBuffer cmd, VkImage sourceImage, VkI
             if (chromaTilesPending_) {
                 std::vector<raw_denoise::NoiseTile> tiles = chromaTiles_->read();
                 raw_denoise::unshadeTiles(tiles.data(), tiles.size(), prm.shading, width_, height_);
-                const raw_denoise::NoiseEstimate prev = raw_denoise::fitNoiseModel(tiles.data(), tiles.size(), 0.42f);
+                raw_denoise::NoiseEstimate prev = raw_denoise::fitNoiseModel(tiles.data(), tiles.size(), 0.42f);
+                if (prev.valid && prm.maxCrossover > 0.0f) prev.b = std::min(prev.b, prm.maxCrossover * prev.a);  // as chroma_fit.comp
                 if (prev.valid) {
                     const float jump = chromaEmaValid_ ? std::fabs(std::log(prev.a / std::max(chromaEmaA_, 1e-12f))) : 0.0f;
                     const float w = (!chromaEmaValid_ || jump > 1.0f) ? 1.0f : 0.15f;  // restart on a large level jump
@@ -699,7 +704,7 @@ void PostDemosaicProcessor::record(VkCommandBuffer cmd, VkImage sourceImage, VkI
             chromaTilesPending_ = true;
             if (chromaEmaValid_) {
                 est = {chromaEmaA_, chromaEmaB_, true};
-                measuredNoise_ = {est.a, est.b, 1.0f, true};
+                measuredNoise_ = {est.a, est.b, 1.0f, true, prm.maxCrossover};
             }
         } else {
             // Stills: measured on the GPU in this command buffer (tile statistics, fit, merged level step), no host round trip.
@@ -1121,7 +1126,7 @@ void PostDemosaicProcessor::releaseScratch() noexcept {
 void PostDemosaicProcessor::resolveMeasuredNoise() noexcept {
     if (!chromaMeasurePending_ || !chroma_) return;
     const raw_denoise::ChromaModel m = chroma_->measuredModel();
-    measuredNoise_ = {m.a, m.b, m.level, m.valid};
+    measuredNoise_ = {m.a, m.b, m.level, m.valid, measuredNoise_.bMax};
     chromaMeasurePending_ = false;
 }
 uint64_t PostDemosaicProcessor::defringeAllocatedBytes() const noexcept { return labDefringe_ ? labDefringe_->allocatedBytes() : 0; }
