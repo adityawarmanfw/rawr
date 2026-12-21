@@ -23,6 +23,10 @@ struct DevelopSettings {
     // Settings > Experimental > Look Engine (recipe keys "lookEngine", "lookControls", "lookLut"); null: off.
     // See loadRenderTransformLut.
     std::optional<rawrcam::tonemap_integration::LookSpec> look;
+    // Text for the JPEG / DNG description: what the look did (recipe "lookDescription"), and the part that still runs
+    // when film replaces the tonemap and grade ("lookDescriptionFilm"). Empty: not described.
+    std::string lookDescription;
+    std::string lookDescriptionFilm;
     DemosaicAlgorithm demosaicAlgorithm = DemosaicAlgorithm::Amaze;
     bool dualAutoContrast = true;
     float dualContrastPercent = 20.0f;

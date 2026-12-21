@@ -222,12 +222,15 @@ void recordCaptureSharpening(RenderResources& resources, RenderCommandSession& c
     __android_log_print(ANDROID_LOG_INFO, "RawrCamNative", "%s", line.c_str());
     emit(line);
 }
-void closeSpareTimings(RenderCommandSession& commands) {
+void closeSpareTimings(RenderCommandSession& commands, bool lookStageTimed) {
     // Timing slots 12-15 have no stage owner: close them as adjacent 0ms
     // pairs so the fixed 0-16 fetch never wedges on unwritten queries.
     if (!commands.timingPool()) return;
-    for (uint32_t i : {12u, 13u, 14u, 15u})
+    // With the look engine slots 12-13 time its Local tone + Dehaze stage instead.
+    for (uint32_t i : {12u, 13u, 14u, 15u}) {
+        if (lookStageTimed && i < 14u) continue;
         vkCmdWriteTimestamp(commands.command(), VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, commands.timingPool(), i);
+    }
 }
 // Local tone mapping (exposure fusion): a regional gain applied in
 // place to the scene-linear images every later stage reads (tone/film read
@@ -667,11 +670,15 @@ RenderedStillCompletion executeStillRender(RenderResources& resources, RenderCom
                     resources.postDemosaic().outputView(), resources.postDemosaic().sdrOutputView(),
                     !resources.lookEngine());
             }
-            closeSpareTimings(commands);
+            closeSpareTimings(commands, resources.lookEngine());
             // The look engine replaces exposure fusion with the look's Dynamic Range stage.
-            if (resources.lookEngine())
+            if (resources.lookEngine()) {
+                if (commands.timingPool())
+                    vkCmdWriteTimestamp(commands.command(), VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, commands.timingPool(), 12);
                 recordDynamicRange(resources, commands, rendered, emit);
-            else
+                if (commands.timingPool())
+                    vkCmdWriteTimestamp(commands.command(), VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, commands.timingPool(), 13);
+            } else
                 recordLocalTone(resources, commands, rendered, emit);
         } else if (commands.timingPool()) {
             // Skipped stages still own valid adjacent zero-duration timestamp pairs.

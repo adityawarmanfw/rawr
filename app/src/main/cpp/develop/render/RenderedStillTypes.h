@@ -201,6 +201,8 @@ struct RenderedStillCompletion {
     double highlightReconstructionMs = 0.0;
     double refinementMs = 0.0;
     double tonemapMs = 0.0;
+    // The look engine's Local tone + Dehaze dispatches (timestamps 12->13); 0 without the look engine.
+    double lookStageMs = 0.0;
     // Profiled wavelet denoise dispatch (timestamps 10->11) when enabled.
     double denoiseMs = 0.0;
     // GPU gain map dispatch (timestamps 8->9) when ultraHdrEnabled.

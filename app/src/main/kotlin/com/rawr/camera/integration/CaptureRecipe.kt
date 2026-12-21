@@ -92,6 +92,10 @@ internal object CaptureRecipe {
             val look = v.effectiveLookForMode()
             put("lookControls", look.toControls().joinToString(","))
             put("lookLut", look.lookLutId ?: JSONObject.NULL)
+            // What the look did, as text for the JPEG / DNG description (the controls above carry the numbers).
+            val lutName = { id: String -> v.userLutProfiles.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() } }
+            put("lookDescription", com.rawr.camera.settings.model.LookDescription.full(look, lutName))
+            put("lookDescriptionFilm", com.rawr.camera.settings.model.LookDescription.stage(look))
         }
         if (v.colorRenderProfile == com.rawr.camera.settings.model.ColorRenderProfile.AgX) put("agx", JSONObject().apply {
             val values = v.agxValuesFor(v.agxPreset)

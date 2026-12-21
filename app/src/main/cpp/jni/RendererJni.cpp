@@ -560,6 +560,7 @@ Java_com_rawr_camera_renderer_RendererNative_render(JNIEnv* e, jobject, jlong id
             c.highlightReconstructionMs = completion.highlightReconstructionMs;
             c.refinementMs = completion.refinementMs;
             c.tonemapMs = completion.tonemapMs;
+            c.lookStageMs = completion.lookStageMs;
             c.denoiseMs = completion.denoiseMs;
             c.gainmapMs = completion.gainmapMs;
             // Stage labels and the defringe/highlight-tone tail, as on still captures.
