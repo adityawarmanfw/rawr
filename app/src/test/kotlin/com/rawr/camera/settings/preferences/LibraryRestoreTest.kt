@@ -179,4 +179,35 @@ class LibraryRestoreTest {
         prepared.discard()
         assertEquals(before, cubeFiles())
     }
+
+    @Test fun lookEngineLooksAreAddedNotDropped() {
+        val mine = defaults
+        val theirs = defaults.copy(lookLibrary = defaults.lookLibrary.add("Warm", LookSettings(chroma = 20f), "w1"))
+        val (result, report) = restore(mine, theirs, looks, add = true)
+        assertEquals("Warm", result.lookLibrary.looks.last().name)
+        assertEquals(1, report.added[BackupSection.Looks])
+        // The same backup again: nothing new.
+        val (again, second) = restore(result, theirs, looks, add = true)
+        assertEquals(result.lookLibrary.looks.size, again.lookLibrary.looks.size)
+        assertEquals(0, second.added[BackupSection.Looks])
+    }
+
+    @Test fun aLookFollowsItsLutToTheIdItHasHere() {
+        val mine = defaults.copy(userLutProfiles = listOf(lut("here", "Mine", cubeA)))
+        val theirs = defaults.copy(
+            userLutProfiles = listOf(lut("there", "Theirs", cubeA), lut("new", "New", cubeB)),
+            lookLibrary = defaults.lookLibrary
+                .add("Uses A", LookSettings(lookLutId = "there"), "l1")
+                .add("Uses B", LookSettings(tonemap = LookTonemap.TechnicalLut, technicalLutId = "new"), "l2")
+        )
+        val (result, _) = restore(mine, theirs, setOf(BackupSection.Looks, BackupSection.Luts), add = true)
+        assertEquals("here", result.lookLibrary.looks.first { it.name == "Uses A" }.look.lookLutId)
+        val b = result.lookLibrary.looks.first { it.name == "Uses B" }.look.technicalLutId
+        assertTrue(result.userLutProfiles.any { it.id == b })
+    }
+
+    @Test fun theWorkingLookTravelsWithTheLooksSection() {
+        assertEquals(BackupSection.Looks, BackupSection.sectionOf("look_engine_look_v1"))
+        assertEquals(BackupSection.Looks, BackupSection.sectionOf("experimental_look_engine_enabled"))
+    }
 }
