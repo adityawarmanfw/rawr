@@ -187,13 +187,15 @@ private fun RendererWorkspace(
 internal fun RendererCanvas(
     modifier: Modifier, job: RenderJob, preview: RendererPreviewState, view: RendererViewport,
     waveform: android.graphics.Bitmap?, waveformShown: Boolean,
-    onZoomChange: (Float, Offset) -> Unit, onViewportChange: (IntSize) -> Unit, onCanvasChange: (IntSize) -> Unit
+    onZoomChange: (Float, Offset) -> Unit, onViewportChange: (IntSize) -> Unit, onCanvasChange: (IntSize) -> Unit,
+    /** False when the caller shows [RendererPreviewState.activity] itself. */
+    showActivity: Boolean = true
 ) {
     Box(modifier.clipEditorViewport()) {
         RendererPreviewCard(job, preview.frame?.bitmap, preview.failed,
             preview.frame?.tiles.orEmpty(), view.zoom, Offset(view.offsetX, view.offsetY),
             onZoomChange, onViewportChange, onCanvasChange)
-        if (preview.activity.isNotBlank()) Text(preview.activity, style = EditorHeadingStyle,
+        if (showActivity && preview.activity.isNotBlank()) Text(preview.activity, style = EditorHeadingStyle,
             color = CaptureColors.AccentSoft, maxLines = 1,
             modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
                 .background(CaptureColors.Background.copy(alpha = .8f), RoundedCornerShape(4.dp))

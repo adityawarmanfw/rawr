@@ -243,6 +243,9 @@ internal fun SettingsGroup(
     }
 }
 
+/** Something drawn right after a row's title (the editor's "?"); the row it wraps picks it up. */
+internal val LocalTitleSuffix = androidx.compose.runtime.compositionLocalOf<(@Composable () -> Unit)?> { null }
+
 @Composable
 internal fun SettingsRow(
     title: String,
@@ -295,6 +298,7 @@ internal fun SettingsRow(
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 if (supportingText != null) SettingsInfoButton(title, supportingText)
+                LocalTitleSuffix.current?.invoke()
             }
             if (value != null) {
                 Text(
@@ -487,6 +491,7 @@ internal fun StandaloneNumericSliderRow(
                         )
                 )
                 if (supportingText != null) SettingsInfoButton(label, supportingText)
+                LocalTitleSuffix.current?.invoke()
             }
             Spacer(Modifier.width(12.dp))
             if (modified && !compact) {

@@ -412,6 +412,7 @@ target_link_libraries(rawrcam_dng_capture PRIVATE rawrcam_geometry)
 add_library(rawrcam_native SHARED
   jni/RendererJni.cpp
   jni/ConvertJni.cpp
+  jni/TonemapCurveJni.cpp
   jni/SessionEngineApi.cpp
   jni/NativeEngineJni.cpp
   jni/DevelopSettingsReader.cpp

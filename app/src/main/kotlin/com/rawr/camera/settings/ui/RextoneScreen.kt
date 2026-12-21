@@ -94,6 +94,7 @@ internal fun RextoneSettings(state: SettingsUiState, dispatch: SettingsDispatch,
     var curveOpen by rememberSaveable { mutableStateOf(false) }
     var curveChannel by rememberSaveable { mutableIntStateOf(0) }
     var curveBase by rememberSaveable { mutableStateOf(false) }
+    var graphOpen by rememberSaveable { mutableStateOf(false) }
     val look = v.effectiveLook()
     val histogram by produceState<IntArray?>(null, stage.selectedId, stage.available) {
         value = stage.selectedId?.takeIf { it in stage.available }?.let { stage.session.sceneHistogram(it) }
@@ -132,17 +133,22 @@ internal fun RextoneSettings(state: SettingsUiState, dispatch: SettingsDispatch,
                         null, CurveAxes.Linear, "Custom curve", onGestureStart = saveForUndo)
                     else RextoneCurveEditor(look.curves, curveChannel, setCurve, Modifier.fillMaxSize(), histogram, onGestureStart = saveForUndo)
                 }) else null
+                val activity = stage.preview?.state?.collectAsState()?.value?.activity.orEmpty()
+                val graphLayer: (@Composable BoxScope.() -> Unit)? = ({
+                    RextoneLookChip(v, dispatch, activity)
+                    if (graphOpen && look.hasTonemapGraph()) RextoneGraphCard(look, histogram, v.activeProfileTone().renderExposure)
+                })
                 Column(Modifier.fillMaxSize()) {
-                    RextoneHeader(v, dispatch, scopeMode, { scopeMode = (scopeMode + 1) % 3 }, sheetOpen) { sheetOpen = !sheetOpen }
+                    RextoneHeader(v, dispatch, scopeMode, { scopeMode = (scopeMode + 1) % 3 }, sheetOpen, look.hasTonemapGraph(), graphOpen, { graphOpen = !graphOpen }) { sheetOpen = !sheetOpen }
                     // Registered after the header's handler, so Back closes the curve editor before it leaves the screen.
                     BackHandler(enabled = curveOpen) { curveOpen = false }
                     if (landscape) {
                         Row(Modifier.weight(1f).fillMaxWidth()) {
-                            RextoneStage(stage, scopeUi, state, dispatch, tab == RextoneTab.Film, onFilm, sheetOpen, { sheetOpen = false }, curveLayer, Modifier.weight(1f).fillMaxHeight())
+                            RextoneStage(stage, scopeUi, state, dispatch, tab == RextoneTab.Film, onFilm, sheetOpen, { sheetOpen = false }, curveLayer, graphLayer, Modifier.weight(1f).fillMaxHeight())
                             if (tab != null || curveOpen) panel(Modifier.width(width * 0.38f).fillMaxHeight())
                         }
                     } else {
-                        RextoneStage(stage, scopeUi, state, dispatch, tab == RextoneTab.Film, onFilm, sheetOpen, { sheetOpen = false }, curveLayer, Modifier.weight(1f).fillMaxWidth())
+                        RextoneStage(stage, scopeUi, state, dispatch, tab == RextoneTab.Film, onFilm, sheetOpen, { sheetOpen = false }, curveLayer, graphLayer, Modifier.weight(1f).fillMaxWidth())
                         if (curveOpen) panel(Modifier.fillMaxWidth()) else if (tab != null) panel(Modifier.fillMaxWidth().height(if (tab == RextoneTab.Colour) minOf(height * 0.46f, 320.dp) else minOf(height * 0.34f, 210.dp)))
                     }
                     RextoneTabBar(tab, { rextoneTabChanged(state, it) }, { tab?.let { t -> rextoneResetTab(state, dispatch, t) } }) { curveOpen = false; tab = if (tab == it) null else it }
@@ -154,9 +160,40 @@ internal fun RextoneSettings(state: SettingsUiState, dispatch: SettingsDispatch,
 
 private val HEADER_HEIGHT = 44.dp
 
+/** The tonemap graph over the bottom of the picture, above the reference strip. */
+@Composable
+private fun BoxScope.RextoneGraphCard(look: LookSettings, histogram: IntArray?, exposureEv: Float) {
+    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = THUMB + 20.dp)
+        .background(Color.Black.copy(alpha = .74f), RoundedCornerShape(10.dp)).padding(10.dp)) {
+        RextoneTonemapGraph(look, histogram, exposureEv)
+    }
+}
+
+/** The look being edited, small over the top left of the picture: its name, a dot while it has unsaved changes, and Save. */
+@Composable
+private fun BoxScope.RextoneLookChip(v: SettingsValues, dispatch: SettingsDispatch, activity: String) {
+    val saved = v.activeSavedLook()
+    val modified = v.isLookModified()
+    val canSave = modified && saved?.builtIn == false
+    Row(Modifier.align(Alignment.TopStart).padding(8.dp)
+        .background(Color.Black.copy(alpha = .55f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (activity.isNotBlank()) {
+            // The viewer's progress (demosaicing, applying look) takes the chip's place while it runs.
+            CaptureText(activity, color = CaptureColors.AccentSoft, size = 11, modifier = Modifier.testTag(rextoneTag("activity")))
+        } else {
+            CaptureText(saved?.name ?: "Look", color = CaptureColors.Accent, size = 11, modifier = Modifier.testTag(rextoneTag("name")))
+            if (modified) Box(Modifier.size(6.dp).background(CaptureColors.Accent, CircleShape).testTag(rextoneTag("dirty")))
+            if (canSave) CaptureText("Save", color = Color.White, size = 11,
+                modifier = Modifier.clickable { dispatch.invoke(SaveActiveLook) }.padding(start = 4.dp).testTag(rextoneTag("save")))
+        }
+    }
+}
+
 /** The look's name with the unsaved dot, and a menu with Revert / Save as new / Save (a built-in look cannot be saved over). */
 @Composable
-private fun RextoneHeader(v: SettingsValues, dispatch: SettingsDispatch, scopeMode: Int, onScope: () -> Unit, sheetOpen: Boolean, onSheet: () -> Unit) {
+private fun RextoneHeader(v: SettingsValues, dispatch: SettingsDispatch, scopeMode: Int, onScope: () -> Unit, sheetOpen: Boolean,
+                          graphAvailable: Boolean, graphOpen: Boolean, onGraph: () -> Unit, onSheet: () -> Unit) {
     val saved = v.activeSavedLook()
     val modified = v.isLookModified()
     var naming by remember { mutableStateOf(false) }
@@ -173,14 +210,7 @@ private fun RextoneHeader(v: SettingsValues, dispatch: SettingsDispatch, scopeMo
         IconButton(onClick = back, modifier = Modifier.testTag(SettingsTestTags.TOPBAR_BACK)) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
         }
-        CaptureText(saved?.name ?: "Look", color = CaptureColors.Accent, modifier = Modifier.weight(1f, fill = false).testTag(rextoneTag("name")))
-        if (modified) Box(Modifier.size(6.dp).background(CaptureColors.Accent, CircleShape).testTag(rextoneTag("dirty")))
         Spacer(Modifier.weight(1f))
-        if (canSave) {
-            TextButton(onClick = { dispatch.invoke(SaveActiveLook) }, modifier = Modifier.testTag(rextoneTag("save"))) {
-                CaptureText("Save", color = CaptureColors.Accent)
-            }
-        }
         IconButton(onClick = onSheet, modifier = Modifier.testTag(rextoneTag("sheet"))) {
             val tint = if (sheetOpen) CaptureColors.Accent else MutedLabelColor
             Canvas(Modifier.size(20.dp)) {
@@ -189,12 +219,21 @@ private fun RextoneHeader(v: SettingsValues, dispatch: SettingsDispatch, scopeMo
                     drawRoundRect(tint, Offset(i * (c + g), j * (c + g)), androidx.compose.ui.geometry.Size(c, c), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
             }
         }
-        IconButton(onClick = { info = true }, modifier = Modifier.testTag(rextoneTag("info"))) {
-            Icon(Icons.Rounded.Info, contentDescription = "About Rextone", tint = MutedLabelColor)
+        if (graphAvailable) IconButton(onClick = onGraph, modifier = Modifier.testTag(rextoneTag("graph"))) {
+            val tint = if (graphOpen) CaptureColors.Accent else MutedLabelColor
+            Canvas(Modifier.size(20.dp)) {
+                val path = androidx.compose.ui.graphics.Path()
+                path.moveTo(1.dp.toPx(), size.height - 2.dp.toPx())
+                path.cubicTo(size.width * .45f, size.height - 2.dp.toPx(), size.width * .5f, 2.dp.toPx(), size.width - 1.dp.toPx(), 2.dp.toPx())
+                drawPath(path, tint, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+            }
         }
         IconButton(onClick = onScope, modifier = Modifier.testTag(rextoneTag("scope"))) {
             Icon(com.rawr.camera.ui.icons.Icons.Rounded.MonitorHeart, contentDescription = "Scope: ${listOf("off", "waveform", "vectorscope")[scopeMode]}",
                 tint = if (scopeMode == 0) MutedLabelColor else CaptureColors.Accent)
+        }
+        IconButton(onClick = { info = true }, modifier = Modifier.testTag(rextoneTag("info"))) {
+            Icon(Icons.Rounded.Info, contentDescription = "About Rextone", tint = MutedLabelColor)
         }
         Box {
             IconButton(onClick = { menu = true }, modifier = Modifier.testTag(rextoneTag("menu"))) {
@@ -288,7 +327,7 @@ private fun rememberRextoneStage(state: SettingsUiState, dispatch: SettingsDispa
 @Composable
 private fun RextoneStage(
     stage: RextoneStageState, scope: RextoneScopeUi, state: SettingsUiState, dispatch: SettingsDispatch, filmOpen: Boolean, onFilm: () -> Unit,
-    sheetOpen: Boolean, closeSheet: () -> Unit, curveLayer: (@Composable BoxScope.() -> Unit)?, modifier: Modifier
+    sheetOpen: Boolean, closeSheet: () -> Unit, curveLayer: (@Composable BoxScope.() -> Unit)?, graphLayer: (@Composable BoxScope.() -> Unit)?, modifier: Modifier
 ) {
     val v = state.values
     Box(modifier) {
@@ -311,6 +350,7 @@ private fun RextoneStage(
                 }
             }
         }
+        if (!sheetOpen) graphLayer?.invoke(this)
         curveLayer?.invoke(this)
     }
 }
@@ -390,7 +430,7 @@ private fun RextoneViewer(stage: RextoneStageState, scope: RextoneScopeUi, modif
             }
             RendererCanvas(
                 Modifier.fillMaxSize(), job, shown, RendererViewport(zoom, offset.x, offset.y, viewport.width, viewport.height, canvas.width, canvas.height),
-                null, false, { z, o -> zoom = z; offset = o }, { viewport = it }, { canvas = it }
+                null, false, { z, o -> zoom = z; offset = o }, { viewport = it }, { canvas = it }, showActivity = false
             )
             LaunchedEffect(preview, scope.renderer) { preview.setScope(scope.renderer) }
             if (scope.kind != 0) RextoneScopeCard(scope, shown.frame?.waveform, Modifier.align(if (scope.expanded) Alignment.Center else Alignment.TopEnd).padding(10.dp))
@@ -663,8 +703,8 @@ private fun RextoneTabBar(open: RextoneTab?, changed: (RextoneTab) -> Boolean, o
             }
         }
         if (open != null && changed(open)) {
-            Box(Modifier.fillMaxHeight().clickable(onClick = onReset).padding(horizontal = 16.dp).testTag(rextoneTag("reset_${open.name.lowercase()}")), contentAlignment = Alignment.Center) {
-                CaptureText("Reset ${open.label}", color = CaptureColors.Accent, size = 11, maxLines = 1)
+            Box(Modifier.fillMaxHeight().clickable(onClickLabel = "Reset ${open.label}", onClick = onReset).padding(horizontal = 16.dp).testTag(rextoneTag("reset_${open.name.lowercase()}")), contentAlignment = Alignment.Center) {
+                CaptureText("Reset", color = CaptureColors.Accent, size = 11, maxLines = 1)
             }
         }
     }
@@ -710,6 +750,7 @@ internal fun RextoneTabContent(tab: RextoneTab, state: SettingsUiState, dispatch
                 else look.copy(tonemap = LookTonemap.TechnicalLut, technicalLutId = added.id))
         }
     }
+    CompositionLocalProvider(LocalOpenHint provides remember { mutableStateOf<String?>(null) }) {
     Column(Modifier.fillMaxWidth()) {
         when (tab) {
             RextoneTab.Tonemap -> {
@@ -745,29 +786,46 @@ internal fun RextoneTabContent(tab: RextoneTab, state: SettingsUiState, dispatch
                                 testTag = tag("agx_variation")) { dispatch.invoke(SetAgxPreset(it)) }
                         }
                         LookTonemap.Sigmoid -> {
-                            slider("Contrast", look.sigmoidContrast, 0.1f, 10f, 0.01f, 2, d.sigmoidContrast,
-                                testTag = tag("sigmoid_contrast")) { set(look.copy(sigmoidContrast = it)) }
-                            slider("Skew", look.sigmoidSkew, -1f, 1f, 0.01f, 2, d.sigmoidSkew, testTag = tag("sigmoid_skew")) {
-                                set(look.copy(sigmoidSkew = it))
+                            Hinted("sigmoid_contrast", "Steepness of the middle of the curve. Higher is punchier, with darker shadows and brighter highlights.") {
+                                slider("Contrast", look.sigmoidContrast, 0.1f, 10f, 0.01f, 2, d.sigmoidContrast,
+                                    testTag = tag("sigmoid_contrast")) { set(look.copy(sigmoidContrast = it)) }
+                            }
+                            Hinted("sigmoid_skew", "Moves the pivot of the curve. Positive values give the highlights more room, negative values give the shadows more.") {
+                                slider("Skew", look.sigmoidSkew, -1f, 1f, 0.01f, 2, d.sigmoidSkew, testTag = tag("sigmoid_skew")) {
+                                    set(look.copy(sigmoidSkew = it))
+                                }
                             }
                             SigmoidExtraRows(look, ::set)
                         }
                         LookTonemap.Filmic -> {
-                            slider("White relative exposure", look.filmicWhite, 0.1f, 16f, 0.01f, 2, d.filmicWhite, " EV",
-                                tag("filmic_white")) { set(look.copy(filmicWhite = it)) }
-                            slider("Black relative exposure", look.filmicBlack, -16f, -0.1f, 0.01f, 2, d.filmicBlack, " EV",
-                                tag("filmic_black")) { set(look.copy(filmicBlack = it)) }
-                            slider("Contrast", look.filmicContrast, 0f, 5f, 0.01f, 2, d.filmicContrast,
-                                testTag = tag("filmic_contrast")) { set(look.copy(filmicContrast = it)) }
-                            slider("Latitude", look.filmicLatitude, 0.01f, 99f, 0.01f, 2, d.filmicLatitude, " %",
-                                tag("filmic_latitude")) { set(look.copy(filmicLatitude = it)) }
+                            Hinted("filmic_white", "How many stops above middle grey the curve covers. A wider range keeps more highlight detail and flattens contrast.") {
+                                slider("White relative exposure", look.filmicWhite, 0.1f, 16f, 0.01f, 2, d.filmicWhite, " EV",
+                                    tag("filmic_white")) { set(look.copy(filmicWhite = it)) }
+                            }
+                            Hinted("filmic_black", "How many stops below middle grey the curve covers. A wider range keeps more shadow detail and flattens contrast.") {
+                                slider("Black relative exposure", look.filmicBlack, -16f, -0.1f, 0.01f, 2, d.filmicBlack, " EV",
+                                    tag("filmic_black")) { set(look.copy(filmicBlack = it)) }
+                            }
+                            Hinted("filmic_contrast", "Slope of the curve around middle grey.") {
+                                slider("Contrast", look.filmicContrast, 0f, 5f, 0.01f, 2, d.filmicContrast,
+                                    testTag = tag("filmic_contrast")) { set(look.copy(filmicContrast = it)) }
+                            }
                             FilmicExtraRows(look, ::set)
                         }
                         LookTonemap.CustomCurve -> {
                             SettingDivider()
                             val preserve = listOf("None", "Luminance", "Max RGB", "Average RGB", "Sum RGB", "Norm RGB", "Basic power")
-                            DropdownChoiceRow("Preserve colors", look.curvePreserve, preserve.indices.toList(), { preserve[it] },
-                                testTag = tag("curve_preserve")) { set(look.copy(curvePreserve = it)) }
+                            Hinted("curve_preserve", "How the curve is applied to colour.\n" +
+                                "None: each channel separately; colours can shift and saturate in bright areas.\n" +
+                                "Luminance: brightness only, colour ratios kept; true colour, may look slightly dull.\n" +
+                                "Max RGB: the brightest channel is the reference; safe against clipping, gentle look.\n" +
+                                "Average RGB: the mean of the three channels.\n" +
+                                "Sum RGB: the total of the three channels.\n" +
+                                "Norm RGB: the vector length of the colour.\n" +
+                                "Basic power: a power norm, between Max and Norm.") {
+                                DropdownChoiceRow("Preserve colors", look.curvePreserve, preserve.indices.toList(), { preserve[it] },
+                                    testTag = tag("curve_preserve")) { set(look.copy(curvePreserve = it)) }
+                            }
                             SettingDivider()
                             RextoneImportButton("Edit curve", tag("curve_edit"), onEditBase, showPlus = false)
                         }
@@ -778,18 +836,21 @@ internal fun RextoneTabContent(tab: RextoneTab, state: SettingsUiState, dispatch
                 if (look.tonemap == LookTonemap.AgX && v.isAgxActive()) {
                     val agx = v.activeAgxValues()
                     val defaults = v.activeAgxDefaults()
-                    AgxGroup.entries.forEach { group ->
-                        SettingsGroup(title = group.title) {
-                            AgxCatalog.group(group).forEach { spec ->
-                                StandaloneNumericSliderRow(
-                                    identity = "agx_${spec.parameter.name}", label = spec.longLabel,
-                                    minimum = spec.minimum, maximum = spec.maximum, step = spec.step, decimals = spec.valueDecimals,
-                                    value = agx.valueOf(spec.parameter), defaultValue = defaults.valueOf(spec.parameter),
-                                    valueFormatter = { spec.format(it) }, dimDisabledText = false,
-                                    onValueChange = { dispatch.invoke(SetAgxValue(spec.parameter, it)) }
-                                )
-                            }
+                    @Composable
+                    fun agxGroup(group: AgxGroup) = SettingsGroup(title = group.title) {
+                        AgxCatalog.group(group).forEach { spec ->
+                            StandaloneNumericSliderRow(
+                                identity = "agx_${spec.parameter.name}", label = spec.longLabel,
+                                minimum = spec.minimum, maximum = spec.maximum, step = spec.step, decimals = spec.valueDecimals,
+                                value = agx.valueOf(spec.parameter), defaultValue = defaults.valueOf(spec.parameter),
+                                valueFormatter = { spec.format(it) }, dimDisabledText = false,
+                                onValueChange = { dispatch.invoke(SetAgxValue(spec.parameter, it)) }
+                            )
                         }
+                    }
+                    listOf(AgxGroup.Range, AgxGroup.Curve, AgxGroup.Look).forEach { agxGroup(it) }
+                    CollapsibleSettingsCard("More", testTag = tag("agx_more")) {
+                        listOf(AgxGroup.AdvancedCurve, AgxGroup.Before, AgxGroup.After).forEach { agxGroup(it) }
                     }
                 }
             }
@@ -885,5 +946,6 @@ internal fun RextoneTabContent(tab: RextoneTab, state: SettingsUiState, dispatch
                 }
             }
         }
+    }
     }
 }
