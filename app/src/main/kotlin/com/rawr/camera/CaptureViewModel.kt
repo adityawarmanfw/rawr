@@ -266,7 +266,11 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             selection is com.rawr.camera.model.RenderProfileSelection.SaveLookAsNew) discardedLookTweak.value = null
         val next = settingsEditor.update { it.withRenderProfile(selection) }
         mutableRenderProfiles.value = next.toRenderProfileQuickState()
-        previewCoordinator.setColorRenderProfile(next.effectiveRenderProfileId(), next.regularLutProfileId())
+        // Only a changed profile or LUT reaches native: it rebakes the look table under the session lock, which a
+        // slider scrub (Local tone, Dehaze, ...) must not repeat on every tick. Look edits sync through setLook.
+        if (next.effectiveRenderProfileId() != before.effectiveRenderProfileId() ||
+            next.regularLutProfileId() != before.regularLutProfileId())
+            previewCoordinator.setColorRenderProfile(next.effectiveRenderProfileId(), next.regularLutProfileId())
         controller.dispatch(SyncToneControls.fromImageTone(next.activeImageTone()))
     }
 
