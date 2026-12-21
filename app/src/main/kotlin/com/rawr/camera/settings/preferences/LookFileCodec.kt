@@ -19,10 +19,13 @@ internal sealed interface ImportedLook {
     data class Agx(override val name: String, val base: AgxPreset, val values: AgxValues) : ImportedLook
     /** A look file of the look engine (version 2): the whole look. */
     data class Look(override val name: String, val look: LookSettings) : ImportedLook
+    /** The same from a zip that carried its LUTs: [profiles] are the ones to add, the look already names the right ids. */
+    data class WithLuts(override val name: String, val look: LookSettings, val profiles: List<com.rawr.camera.settings.model.ImportedLutProfile>) : ImportedLook
 
     /** The look an imported file becomes in the library; null for a kind with no look equivalent yet. */
     fun toLookSettings(): LookSettings? = when (this) {
         is Look -> look
+        is WithLuts -> look
         is Agx -> LookSettings(tonemap = LookTonemap.AgX, agx = AgxLookData(base, values))
         is Film -> null
     }

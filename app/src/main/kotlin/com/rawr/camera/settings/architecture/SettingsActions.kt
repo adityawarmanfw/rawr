@@ -129,6 +129,11 @@ data object SaveActiveLook : SettingsApplicationAction
 data object RevertLook : SettingsApplicationAction
 /** A look from a file or a copy, added at the bottom of the list without selecting it. */
 data class AddLookToLibrary(val name: String, val look: com.rawr.camera.settings.model.LookSettings) : SettingsApplicationAction
+/** A look file that came with LUTs: the new LUT profiles and the look (its LUT ids already moved to this phone's). */
+data class ImportLookWithLuts(
+    val name: String, val look: com.rawr.camera.settings.model.LookSettings,
+    val profiles: List<com.rawr.camera.settings.model.ImportedLutProfile>
+) : SettingsApplicationAction
 data class DuplicateLook(val id: String) : SettingsApplicationAction
 data class RenameLook(val id: String, val name: String) : SettingsApplicationAction
 data class DeleteLook(val id: String) : SettingsApplicationAction

@@ -5,6 +5,9 @@ import com.rawr.camera.settings.model.FilmPreset
 import com.rawr.camera.settings.model.ImportedLutProfile
 import com.rawr.camera.settings.model.ImportedLutStage
 import com.rawr.camera.settings.model.LensProfile
+import com.rawr.camera.settings.model.LookLibrary
+import com.rawr.camera.settings.model.LookSettings
+import com.rawr.camera.settings.model.SavedLook
 import java.util.UUID
 
 /**
@@ -14,7 +17,7 @@ import java.util.UUID
  */
 internal object LibraryMerge {
     /** What to add and how many of the backup's items were left out because they are already there. */
-    class Result<T>(val added: List<T>, val skipped: Int)
+    class Result<T>(val added: List<T>, val skipped: Int, val idMap: Map<String, String> = emptyMap())
 
     /** [name], or "name (2)", "name (3)"… so a new item never shares a name with one that is there. */
     fun uniqueName(name: String, taken: Set<String>): String {
@@ -83,14 +86,54 @@ internal object LibraryMerge {
         mine: List<ImportedLutProfile>,
         myKey: (ImportedLutStage) -> String
     ): Result<ImportedLutProfile> {
-        val have = mine.mapTo(mutableSetOf()) { lutIdentity(it, myKey) }
+        val have = mine.associateTo(mutableMapOf()) { lutIdentity(it, myKey) to it.id }
         val names = mine.mapTo(mutableSetOf()) { it.name }
         val ids = mine.mapTo(mutableSetOf()) { it.id }
-        val added = backup.filter { have.add(lutIdentity(it, backupKey)) }.map { profile ->
+        // Where each of the backup's ids ends up: on the profile already here, or on the new one (its id may change).
+        val idMap = mutableMapOf<String, String>()
+        val added = mutableListOf<ImportedLutProfile>()
+        for (profile in backup) {
+            val identity = lutIdentity(profile, backupKey)
+            val existing = have[identity]
+            if (existing != null) { idMap[profile.id] = existing; continue }
             val name = uniqueName(profile.name, names).also { names += it }
             val id = freshId(profile.id, ids).also { ids += it }
-            profile.copy(id = id, name = name)
+            have[identity] = id
+            idMap[profile.id] = id
+            added += profile.copy(id = id, name = name)
         }
-        return Result(added, backup.size - added.size)
+        return Result(added, backup.size - added.size, idMap)
+    }
+
+    /** [look] with its LUT ids moved along [idMap] (an id the map does not know stays). */
+    fun withLutIds(look: LookSettings, idMap: Map<String, String>): LookSettings = look.copy(
+        technicalLutId = look.technicalLutId?.let { idMap[it] ?: it },
+        lookLutId = look.lookLutId?.let { idMap[it] ?: it }
+    )
+
+    /**
+     * The backup's own looks (not the built-in ones) that are not in [mine] yet. A look is already there when
+     * its settings are the same, whatever it is called; its LUT ids are first moved along [lutIds] to the ids
+     * they have on this phone.
+     */
+    fun looks(backup: List<SavedLook>, mine: LookLibrary, lutIds: Map<String, String>): Result<SavedLook> {
+        var library = mine
+        var skipped = 0
+        for (saved in backup) {
+            if (saved.builtIn) continue
+            val look = withLutIds(saved.look, lutIds)
+            if (library.looks.any { it.look == look }) { skipped++; continue }
+            val id = if (library.byId(saved.id) == null) saved.id else UUID.randomUUID().toString()
+            library = library.add(saved.name, look, id)
+        }
+        return Result(library.looks.drop(mine.looks.size), skipped)
     }
 }
+
+/** A hash of what a .cube holds once normalised; an unreadable file matches nothing. */
+internal fun cubeContentKey(file: java.io.File): String =
+    runCatching {
+        val lines = file.bufferedReader().useLines { CubeNormalizer.normalize(it) }
+        java.security.MessageDigest.getInstance("SHA-256").digest(lines.joinToString("\n").toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }.getOrElse { "unreadable:" + file.path }

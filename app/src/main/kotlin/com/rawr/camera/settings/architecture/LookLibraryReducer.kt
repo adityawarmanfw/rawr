@@ -12,6 +12,10 @@ internal fun reduceLookLibrary(state: SettingsUiState, action: SettingsApplicati
         SaveActiveLook -> v.savingActiveLook()
         RevertLook -> v.revertingLook()
         is AddLookToLibrary -> v.copy(lookLibrary = library.add(action.name, action.look))
+        is ImportLookWithLuts -> v.copy(
+            userLutProfiles = v.userLutProfiles + action.profiles.filter { p -> v.userLutProfiles.none { it.id == p.id } },
+            lookLibrary = library.add(action.name, action.look)
+        )
         is DuplicateLook -> v.copy(lookLibrary = library.duplicate(action.id))
         is RenameLook -> v.copy(lookLibrary = library.rename(action.id, action.name))
         is DeleteLook -> v.withLookLibrary(library.delete(action.id))

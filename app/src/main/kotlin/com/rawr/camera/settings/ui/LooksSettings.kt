@@ -46,7 +46,7 @@ internal fun LooksSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
     val library = state.values.lookLibrary
     val looks = library.looks
     val activeId = library.resolve(state.values.activeLookId).id
-    val files = rememberLookFiles(dispatch)
+    val files = rememberLookFiles(dispatch) { state.values.userLutProfiles }
     val haptics = LocalSettingsHaptics.current
     var adding by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<SavedLook?>(null) }
@@ -94,7 +94,7 @@ internal fun LooksSettings(state: SettingsUiState, dispatch: SettingsDispatch) {
                                     actions = listOfNotNull(
                                         "Duplicate" to { dispatch.invoke(DuplicateLook(look.id)) },
                                         ("Rename" to { renaming = look }).takeUnless { look.builtIn },
-                                        "Export" to { files.export(look.name, LookFileCodec.exportLook(look.name, look.look)) },
+                                        "Export" to { files.exportLook(look.name, look.look) },
                                         ("Delete" to { deleting = look }).takeUnless { look.builtIn }
                                     )
                                 )
