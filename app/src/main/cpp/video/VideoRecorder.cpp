@@ -66,7 +66,8 @@ void VideoRecorder::recordDynamicRange(VkCommandBuffer command, uint32_t frameSl
         resources_.dynamicRange_ = std::make_unique<develop::rendered::DynamicRangeStage>(
             resources_.context_.gpuContext(), rawrcam::imaging::kRealtimeFramesInFlight, [](const std::string& line) {
                 __android_log_print(ANDROID_LOG_WARN, "RawrNativeVideo", "%s", line.c_str());
-            });
+            },
+            /*halfPyramid=*/false);
     develop::rendered::DynamicRangeTargets targets{};
     targets.width = output_.extent_.width;
     targets.height = output_.extent_.height;
