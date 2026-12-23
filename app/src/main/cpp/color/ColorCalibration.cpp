@@ -78,6 +78,16 @@ bool farFromIdentity(const Matrix3& m, float tolerance) {
     return false;
 }
 
+// Both forward matrices present and equal: the phone publishes one calibration for both lights, so the DNG
+// colour spec cannot adapt to the scene's light. Placeholder (sRGB-primary) matrices do not count.
+bool forwardMatricesIdentical(const metadata::StaticColorCalibration& c) {
+    if (!c.forwardMatrix1.valid || !c.forwardMatrix2.valid) return false;
+    if (math::isSrgbPlaceholderForwardMatrix(c.forwardMatrix1.rowMajor)) return false;
+    for (size_t i = 0; i < 9; ++i)
+        if (std::abs(c.forwardMatrix1.rowMajor[i] - c.forwardMatrix2.rowMajor[i]) > 1.0e-4f) return false;
+    return true;
+}
+
 // The ISP's per-frame colour correction (Camera2 COLOR_CORRECTION_TRANSFORM),
 // usable only when it carries real colour: finite, not identity, more than a
 // diagonal plus a stray term. Rows are normalised so white stays white.
@@ -194,6 +204,23 @@ FrameColorTransform deriveFrameColorTransform(const metadata::FrameMetadataSnaps
                                   : "FORWARD_MATRIX2_POST_WB_DIAGNOSTIC_UNAVAILABLE";
         }
         return out;
+    }
+
+    // The lens's colour matrix choice. "hal" uses the camera's colour transform of this frame; "auto" does
+    // when the phone ships one forward matrix for both lights (no real two-light calibration), as the
+    // DNG-spec solve then has nothing to interpolate. Both fall through to the DNG solve when the frame's
+    // transform is unusable. A DCP's calibration is the user's own choice and always renders.
+    {
+        const std::string& choice = f.cameraContext->colourMatrix;
+        const bool dcp = f.cameraContext->dcpProfile != nullptr;
+        const bool halWanted = choice == "hal" || (choice != "dng" && forwardMatricesIdentical(f.cameraContext->color));
+        if (halWanted && !dcp) {
+            if (const auto isp = ispColorCorrection(f)) {
+                out.cameraToLinearSrgbRowMajor = *isp;
+                out.source = choice == "hal" ? "ISP_COLOR_CORRECTION_LENS_CHOICE" : "ISP_COLOR_CORRECTION_ONE_CALIBRATION";
+                return out;
+            }
+        }
     }
 
     bool singular = false;

@@ -88,6 +88,8 @@ struct CameraContextMetadata {
     std::array<float, 4> baselineBlackLevelPhysicalRggb{0, 0, 0, 0};
     float baselineWhiteLevel = 0.0f;
     StaticColorCalibration color{};
+    // The lens profile's colour matrix choice (LensRoute::colourMatrix): "auto", "hal" or "dng".
+    std::string colourMatrix = "auto";
     std::array<float, 2> sensorPhysicalSizeMm{0.0f, 0.0f};
     std::vector<float> availableFocalLengthsMm;
     std::vector<float> availableApertures;

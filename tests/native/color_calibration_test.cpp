@@ -341,5 +341,39 @@ int main() {
         const auto identity = math::identity3();
         for (size_t i = 0; i < 9; ++i) assert(near(state.cameraToLinearSrgbRowMajor[i], identity[i], 1e-6f));
     }
+    // The lens's colour matrix choice. A 17 Ultra Tele frame: one forward matrix for both lights and a real
+    // per-frame colour transform from the camera.
+    {
+        const auto oneCalibration = [&](const char* choice, bool identicalForward, bool validTransform) {
+            auto frame = teleFixture();
+            auto context = std::make_shared<rawrcam::metadata::CameraContextMetadata>(*frame.cameraContext);
+            if (identicalForward) context->color.forwardMatrix2 = context->color.forwardMatrix1;
+            context->colourMatrix = choice;
+            frame.cameraContext = context;
+            if (validTransform)
+                frame.colorCorrectionTransform = matrix({1.703125f, -0.6328125f, -0.0703125f, -0.109375f, 1.0078125f,
+                                                         0.1015625f, 0.109375f, -0.7890625f, 1.671875f});
+            return deriveFrameColorTransform(frame, PreviewColorMode::Auto);
+        };
+        const auto rowSums = [](const FrameColorTransform& s) {
+            for (size_t r = 0; r < 3; ++r) {
+                const auto& m = s.cameraToLinearSrgbRowMajor;
+                assert(near(m[r * 3] + m[r * 3 + 1] + m[r * 3 + 2], 1.0f, 1e-4f));
+            }
+        };
+        const auto hal = oneCalibration("auto", true, true);
+        assert(hal.source == "ISP_COLOR_CORRECTION_ONE_CALIBRATION");
+        rowSums(hal);
+        assert(oneCalibration("auto", false, true).source == "DUAL_ILLUMINANT_FORWARD_POST_WB");
+        assert(oneCalibration("dng", true, true).source == "DUAL_ILLUMINANT_FORWARD_POST_WB" ||
+               oneCalibration("dng", true, true).source == "SINGLE_ILLUMINANT_FORWARD_POST_WB");
+        const auto chosen = oneCalibration("hal", false, true);
+        assert(chosen.source == "ISP_COLOR_CORRECTION_LENS_CHOICE");
+        rowSums(chosen);
+        // An unusable transform (absent here) falls back to the DNG solve for every choice.
+        assert(oneCalibration("hal", true, false).source == "DUAL_ILLUMINANT_FORWARD_POST_WB" ||
+               oneCalibration("hal", true, false).source == "SINGLE_ILLUMINANT_FORWARD_POST_WB");
+        assert(oneCalibration("auto", true, false).source != "ISP_COLOR_CORRECTION_ONE_CALIBRATION");
+    }
     return 0;
 }

@@ -250,6 +250,10 @@ struct LensRoute {
     // Camera profile (.dcp) replacing the camera's colour calibration for the
     // DNG and the render: its file, and the profile read from it (null when
     // the file is missing or unusable; dcpError says why, the lens still opens).
+    // Which camera-to-sRGB matrix renders the lens: "auto" (the camera's own colour transform when the phone
+    // ships one calibration for both lights, else the DNG's), "hal" (the camera's colour transform of each
+    // frame) or "dng" (the DNG colour spec from the camera's calibration).
+    std::string colourMatrix = "auto";
     std::string dcpPath;
     color::DcpProfilePtr dcp;
     std::string dcpError;

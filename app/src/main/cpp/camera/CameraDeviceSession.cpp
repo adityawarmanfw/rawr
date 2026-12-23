@@ -344,6 +344,7 @@ std::optional<LensRoute> CameraDeviceSession::select(const LensRoute& requested,
         if (!borrowed)
             diag("CAMERA_COLOR_PLACEHOLDER_UNRESOLVED cameraId=" + route.cameraId + " lens=" + route.lensId);
     }
+    parsed->colourMatrix = route.colourMatrix;
     if (route.dcp) {
         if (auto calibration = color::dcpColorCalibration(*route.dcp)) {
             parsed->color = *calibration;

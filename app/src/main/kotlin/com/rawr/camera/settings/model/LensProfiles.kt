@@ -308,6 +308,8 @@ data class LensImage(
     val distortion: String? = null,
     /** Mirror of the image (photo, video, viewfinder; DNG via its orientation). */
     val mirror: LensMirror = LensMirror.None,
+    /** Which camera-to-sRGB matrix renders the lens: Auto, the camera's own (HAL) or the DNG colour spec. */
+    val colourMatrix: LensColourMatrix = LensColourMatrix.Auto,
     /** Camera profile (.dcp) replacing the camera's colour; null for the camera's own. */
     val dcp: LensDcp? = null,
     val exposure: LensExposure = LensExposure(),
@@ -408,6 +410,20 @@ enum class LensMirror(val wireName: String, val label: String) {
 
     companion object {
         fun fromWire(value: String?): LensMirror = entries.firstOrNull { it.wireName == value } ?: None
+    }
+}
+
+/**
+ * The lens's camera-to-sRGB matrix; [wireName] is the profile JSON value. Auto uses the camera's own colour
+ * transform when the phone ships one calibration for both lights, else the DNG colour spec.
+ */
+enum class LensColourMatrix(val wireName: String, val label: String, val detail: String) {
+    Auto("auto", "Auto", "Picks HAL or DNG Spec for this phone."),
+    Hal("hal", "HAL", "The camera's own colour transform for each frame. Warmer and more saturated."),
+    DngSpec("dng", "DNG Spec", "The standard DNG colour calibration of the sensor. Cooler and more neutral.");
+
+    companion object {
+        fun fromWire(value: String?): LensColourMatrix = entries.firstOrNull { it.wireName == value } ?: Auto
     }
 }
 
