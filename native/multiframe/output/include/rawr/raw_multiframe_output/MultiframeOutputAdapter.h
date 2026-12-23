@@ -18,6 +18,8 @@ struct CfaProjectionParameters {
     // Output codes = sensor codes * codeScale (widening the range to 16 bits).
     // The DNG's black/white tags must use the same scale.
     float codeScale = 1.0f;
+    // Multiplies the normalized value before black is added: below 1 it leaves headroom above the white level.
+    float valueScale = 1.0f;
     // Source is a normalized single-channel R32F CFA plane (full precision)
     // instead of the RGBA16F merge output.
     bool sourceIsCfaR32f = false;

@@ -45,7 +45,7 @@ void setPreferredColorMode(EngineHandle handle, const std::string& mode) noexcep
 void setPipelineDiagnostic(EngineHandle handle, uint32_t mode) noexcept;
 void setPersistentDiagnosticsEnabled(EngineHandle handle, bool enabled) noexcept;
 void setPersistZslRingEnabled(EngineHandle handle, bool enabled) noexcept;
-uint32_t prepareExperimentalMultiframe(EngineHandle handle, uint32_t maxFrames, bool rextureLongFrame,
+uint32_t prepareExperimentalMultiframe(EngineHandle handle, uint32_t maxFrames, bool bracket,
                                        bool quadMerge = false) noexcept;
 void setFlashMode(EngineHandle handle, int mode) noexcept;
 uint64_t startPreparedMultiframeCapture(EngineHandle handle, rawrcam::encoding::dng::DngCaptureContext baseDng,
@@ -56,6 +56,8 @@ uint64_t startPreparedMultiframeCapture(EngineHandle handle, rawrcam::encoding::
 void cancelPreparedMultiframeCapture(EngineHandle handle) noexcept;
 void setInternalTraceCaptureEnabled(EngineHandle handle, bool enabled) noexcept;
 void setExperimentalZeroCopy(EngineHandle handle, bool enabled) noexcept;
+uint32_t preparedBracketFrameCount(EngineHandle handle) noexcept;
+void setRextureBracketEnabled(EngineHandle handle, bool enabled) noexcept;
 void setExperimentalMultiframeEnabled(EngineHandle handle, bool enabled) noexcept;
 void setPersistentEngineEnabled(EngineHandle handle, bool enabled) noexcept;
 void setLensShadingCorrectionEnabled(EngineHandle handle, bool enabled) noexcept;

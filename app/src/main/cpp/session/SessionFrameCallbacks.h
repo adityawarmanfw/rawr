@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include "color/AutoKeyExposure.h"
 #include "color/RawrAutoExposure.h"
 
@@ -22,6 +23,11 @@ class SessionFrameCallbacks final : public pipeline::FrameLifecyclePort,
     void notifySwapchainOutOfDate() override;
     void finalizeDetachedStill() override;
     float postGainFor(const rawrcam::metadata::FrameMetadataSnapshot& metadata) override;
+    // Ladder capture: rawr AE's state at the press, and a hold that keeps its request where it is.
+    bool rawrAeEngaged() const;
+    bool rawrAeSettled() const;
+    double rawrAePendingEv() const;
+    void setRawrAeHold(bool hold) { rawrAeHold_.store(hold, std::memory_order_relaxed); }
     void applyAutoKey(tonemap::TonemapParams& tone, const rawrcam::metadata::FrameMetadataSnapshot& metadata) override;
     void advanceStill() override;
     bool isStillCaptureRequested() override;
@@ -80,7 +86,7 @@ class SessionFrameCallbacks final : public pipeline::FrameLifecyclePort,
     mutable std::mutex rawrAeMutex_;
     rawrcam::color::rawr_ae::Controller rawrAe_;
     std::uint64_t rawrAeCameraGeneration_ = 0;
-    bool rawrAeEngaged() const;
+    std::atomic<bool> rawrAeHold_{false};
     // WB sampler: turns the measured sample into a Manual WB request.
     void updateWbPick(const image_scopes::SceneExposureStatsData* stats);
     void updateRawrAe(const image_scopes::SceneExposureStatsData* stats, float clipLuma,

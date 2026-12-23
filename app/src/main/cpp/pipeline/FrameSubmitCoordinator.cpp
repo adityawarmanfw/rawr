@@ -331,7 +331,7 @@ std::optional<FrameSubmitCoordinator::AcquiredSubmit> FrameSubmitCoordinator::ac
             vkCheck(preview, "video preview fence status");
     }
     const bool uiActive = uiPresentationActive_.load(std::memory_order_relaxed) || capturePort_.multiframeEnabled();
-    if (uiActive && !presentationPaused_ && !metadata.hidePreview && swapchainRenderer_.ready() && !slot->previewSubmitted) {
+    if (uiActive && !presentationPaused_ && !metadata.hidePreview && !metadata.ringOnly && swapchainRenderer_.ready() && !slot->previewSubmitted) {
         uint32_t index = 0;
         const VkResult acquire = swapchainRenderer_.acquireNextImage(slot->imageAvailable, &index);
         trace.record(rawrcam::diagnostics::RuntimeTraceStage::SwapAcquire, params.timestampNs, metadata.frameOrdinal,
@@ -352,7 +352,8 @@ std::optional<FrameSubmitCoordinator::AcquiredSubmit> FrameSubmitCoordinator::ac
     } else if (videoIndex) {
         ++previewSkippedDuringVideo_;
     }
-    if (!swapIndex && !videoIndex) {
+    // A ring-only frame has no output, yet must be submitted to reach the ring.
+    if (!swapIndex && !videoIndex && !(metadata.ringOnly && capturePort_.multiframeEnabled())) {
         performanceTracker_.recordDropped();
         return std::nullopt;
     }

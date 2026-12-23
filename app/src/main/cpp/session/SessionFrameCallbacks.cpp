@@ -80,6 +80,16 @@ bool SessionFrameCallbacks::rawrAeEngaged() const {
     return controller && controller->rawrAeContext().engaged;
 }
 
+bool SessionFrameCallbacks::rawrAeSettled() const {
+    std::lock_guard<std::mutex> lock(rawrAeMutex_);
+    return rawrAe_.settled();
+}
+
+double SessionFrameCallbacks::rawrAePendingEv() const {
+    std::lock_guard<std::mutex> lock(rawrAeMutex_);
+    return rawrAe_.pendingEv();
+}
+
 void SessionFrameCallbacks::updateRawrAe(const image_scopes::SceneExposureStatsData* stats, float clipLuma,
                                          const rawrcam::metadata::FrameMetadataSnapshot& metadata,
                                          std::uint64_t timestampNs) {
@@ -95,6 +105,8 @@ void SessionFrameCallbacks::updateRawrAe(const image_scopes::SceneExposureStatsD
         rawrAeCameraGeneration_ = generation;
         if (!context.engaged) return;
     }
+    // Held for a ladder capture: neither the filter nor the request moves.
+    if (rawrAeHold_.load(std::memory_order_relaxed)) return;
     // One-shot bracket/probe exposures say nothing about the repeating scene.
     if (!stats || !(clipLuma > 0.0f) || (metadata.optimizedStillRequestId && *metadata.optimizedStillRequestId != 0))
         return;

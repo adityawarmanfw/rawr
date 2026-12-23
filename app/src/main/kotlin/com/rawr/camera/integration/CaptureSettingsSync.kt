@@ -134,6 +134,10 @@ internal class CaptureSettingsSync(
         syncSetting({ it.effectiveVideoBitDepth() }) { prewarmVideo() }
         syncSetting({ it.experimentalZeroCopyEnabled }) { previewCoordinator.setExperimentalZeroCopy(it) }
         syncSetting({ it.experimentalMultiframeEnabled }) { previewCoordinator.setExperimentalMultiframeEnabled(it) }
+        syncSetting({
+            it.experimentalMultiframeEnabled && it.multiframeRextureBracket && it.rawrAe.enabled &&
+                it.multiframeTuning.mergeAlgorithm == com.rawr.camera.settings.model.MultiframeMergeAlgorithm.Rexture
+        }) { previewCoordinator.setRextureBracketEnabled(it) }
         syncSetting({ it.persistentEngineEnabled }) { previewCoordinator.setPersistentEngineEnabled(it) }
         // The look first, so enabling the engine builds it with the current look (native keeps it while off).
         syncSetting({ it.effectiveLookForMode().let { l -> l.toControls().toList() to l.lookLutId.orEmpty() } }) { (controls, id) ->

@@ -96,10 +96,10 @@ void setPersistentDiagnosticsEnabled(EngineHandle h, bool v) noexcept {
 void setPersistZslRingEnabled(EngineHandle h, bool v) noexcept {
     if (h) engine(h)->setPersistZslRingEnabled(v);
 }
-uint32_t prepareExperimentalMultiframe(EngineHandle h, uint32_t maxFrames, bool rextureLongFrame, bool quadMerge) noexcept {
+uint32_t prepareExperimentalMultiframe(EngineHandle h, uint32_t maxFrames, bool bracket, bool quadMerge) noexcept {
     if (!h) return 0u;
     try {
-        return engine(h)->prepareExperimentalMultiframe(maxFrames, rextureLongFrame, quadMerge);
+        return engine(h)->prepareExperimentalMultiframe(maxFrames, bracket, quadMerge);
     } catch (const std::exception& e) {
         LOGE("MULTIFRAME_PREPARATION_FAILED error=%s", e.what());
         return UINT32_MAX;
@@ -137,6 +137,12 @@ void setInternalTraceCaptureEnabled(EngineHandle h, bool v) noexcept {
 }
 void setExperimentalZeroCopy(EngineHandle h, bool v) noexcept {
     if (h) engine(h)->setExperimentalZeroCopy(v);
+}
+uint32_t preparedBracketFrameCount(EngineHandle h) noexcept {
+    return h ? engine(h)->preparedBracketFrameCount() : 0u;
+}
+void setRextureBracketEnabled(EngineHandle h, bool v) noexcept {
+    if (h) engine(h)->setRextureBracketEnabled(v);
 }
 void setExperimentalMultiframeEnabled(EngineHandle h, bool v) noexcept {
     if (h) engine(h)->setExperimentalMultiframeEnabled(v);

@@ -138,7 +138,9 @@ class NativePreviewEngine {
 
 
 
-    external fun prepareExperimentalMultiframe(handle: Long, maxFrames: Int, rextureLongFrame: Boolean, quadMerge: Boolean): Int
+    external fun prepareExperimentalMultiframe(handle: Long, maxFrames: Int, bracket: Boolean, quadMerge: Boolean): Int
+    external fun preparedBracketFrameCount(handle: Long): Int
+    external fun setRextureBracketEnabled(handle: Long, enabled: Boolean)
 
     /** Flash: 0 off, 1 auto, 2 on, 3 torch. */
     external fun setFlashMode(handle: Long, mode: Int)

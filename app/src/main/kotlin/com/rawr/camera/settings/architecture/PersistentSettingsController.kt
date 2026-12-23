@@ -67,7 +67,7 @@ class PersistentSettingsController(
             is RevertFilmPreset, is UpdateFilmPreset, is ImportFilmPreset -> reduceFilmSettings(state, action)
 
             is SetMultiframeRextureNativeRgb, is SetMultiframeRextureDetailRestore, is SetMultiframeRextureGrain,
-            is SetMultiframeRextureLongFrame, is SetMultiframeQuadMerge, is SetMultiframeCpuAlign, is SetMultiframeBaseFrameMode, is SetMultiframeNumericValue,
+            is SetMultiframeRextureBracket, is SetMultiframeQuadMerge, is SetMultiframeCpuAlign, is SetMultiframeBaseFrameMode, is SetMultiframeNumericValue,
             is SetMultiframeMergeAlgorithm -> reduceMultiframeSettings(state, action)
 
             is SetPhotoDenoiseEnabled, is SetPhotoDenoiseStrength, is SetPhotoDenoiseDetail,

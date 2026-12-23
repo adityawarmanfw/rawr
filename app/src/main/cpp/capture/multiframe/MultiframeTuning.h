@@ -48,7 +48,7 @@ struct MultiframeTuning {
     float longFrameEv = 0.0f;
     // For Rexture, the number of validated post-shutter long frames at the end of the journal.
     // This slot previously stored a flag used only by the retired HDR+ Bracketed algorithm.
-    std::uint32_t rextureLongFrameCount = 0;
+    std::uint32_t rextureLongFrameCount = 0;  // unused; keeps the journal layout
     // Camera2 AE exposure the ZSL burst was underexposed from (exposure time
     // ns x ISO of the prepared reference, times 2^-headroom); 0 = unknown.
     // The merged DNGs lift their reference back to it.

@@ -130,7 +130,9 @@ class SessionEngine {
     void setExperimentalMultiframeEnabled(bool enabled);
     void setPersistentEngineEnabled(bool enabled);
     // quadMerge: Rexture merges a quad Photo CFA lens's full-size burst as quad (prepareFullSizeBurst).
-    uint32_t prepareExperimentalMultiframe(uint32_t maxFrames, bool rextureLongFrame, bool quadMerge = false);
+    uint32_t prepareExperimentalMultiframe(uint32_t maxFrames, bool bracket, bool quadMerge = false);
+    uint32_t preparedBracketFrameCount();
+    void setRextureBracketEnabled(bool enabled);
     // 0 off, 1 auto, 2 on, 3 torch.
     void setFlashMode(int mode);
     uint64_t startPreparedMultiframeCapture(rawrcam::encoding::dng::DngCaptureContext baseDng,
@@ -384,6 +386,7 @@ class SessionEngine {
     uint32_t prepareFullSizeBurst(uint32_t maxFrames, bool quadMerge = false);
     // Long shutter on a viewfinder-stream lens: a burst of post-shutter
     // frames at that shutter, adopted as the prepared merge (0: none).
+    uint32_t prepareLadderCapture(uint32_t limit);
     uint32_t prepareLongExposureBurst(uint32_t maxFrames, int64_t exposureTimeNs);
     uint32_t prepareFlashBurst(uint32_t maxFrames);
     uint32_t adoptCollectedBurst(const std::shared_ptr<rawrcam::capture::multiframe::BracketCollector>& collector,

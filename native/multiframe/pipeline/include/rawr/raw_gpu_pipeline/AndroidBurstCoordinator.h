@@ -129,6 +129,8 @@ class AndroidBurstCoordinator final {
     // leaves the frame to the GPU. Cleared with empty functions.
     using ExternalFlowBegin = std::function<void(float noiseAlpha, float noiseBeta)>;
     using ExternalFlowFetch = std::function<const float*(std::uint32_t frame, std::uint32_t gridW, std::uint32_t gridH)>;
+    // Exposure ladder: per-tile (brightness correction, weight) of a short frame on the flow grid, or nullptr for none.
+    void setRextureLadderBrightness(ExternalFlowFetch fetch) { ladderBrightnessFetch_ = std::move(fetch); }
     void setExternalFlow(ExternalFlowBegin begin, ExternalFlowFetch fetch) {
         externalFlowBegin_ = std::move(begin);
         externalFlowFetch_ = std::move(fetch);
@@ -176,6 +178,9 @@ class AndroidBurstCoordinator final {
     // where the merge queue has a lower priority than the preview's, so the preview still runs at every chunk boundary.
     void setPipelinedChunks(bool on) noexcept { pipelinedChunks_ = on; }
     // Captures provide the start of their tagged suffix. Replay can opt in for every brighter companion.
+    // Exposure ladder (experimental, replay only): frames from this index on are shorter exposures for highlights above
+    // the base's clip; the ones before are the normal burst. Unset: no ladder.
+    void setRextureLadder(std::optional<std::uint32_t> firstLadderFrame) noexcept { rextureFirstLadderFrame_ = firstLadderFrame; }
     void setRextureShadowWeighting(bool on, std::optional<std::uint32_t> firstLongFrame = {}) noexcept {
         rextureShadowWeighting_ = on;
         rextureFirstLongFrame_ = firstLongFrame;
@@ -249,6 +254,7 @@ class AndroidBurstCoordinator final {
     RextureObserver rextureObserver_{};
     ExternalFlowBegin externalFlowBegin_{};
     ExternalFlowFetch externalFlowFetch_{};
+    ExternalFlowFetch ladderBrightnessFetch_{};
     bool rextureDebug_ = false, arenaRextureDebug_ = false;
     bool rextureDetailRestore_ = false;
     bool rextureQuad_ = false;
@@ -257,7 +263,9 @@ class AndroidBurstCoordinator final {
     bool rextureMovingRestore_ = true;
     bool rextureShadowWeighting_ = false;
     std::optional<std::uint32_t> rextureFirstLongFrame_;
+    std::optional<std::uint32_t> rextureFirstLadderFrame_;
     bool arenaRextureDetail_ = false;
+    bool arenaRextureLadder_ = false;
     BurstRunResult runRexture(const std::vector<BurstFrame>& frames, std::uint32_t referenceIndex,
                               const FrameConsumed& frameConsumed, const FrameLoad& frameLoad, bool livePreview);
     BurstRunResult runHdrPlusFrequency(const std::vector<BurstFrame>& frames, std::uint32_t referenceIndex,

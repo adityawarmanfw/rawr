@@ -32,8 +32,9 @@ struct ProjectionPush {
     std::uint32_t height;
     std::uint32_t cfa;
     float codeScale;
+    float valueScale;
 };
-static_assert(sizeof(ProjectionPush) == 36);
+static_assert(sizeof(ProjectionPush) == 40);
 
 // 1A RGB-prepare push block. Field order mirrors prepare_rgb.comp P{}:
 // 8 uints, black vec4, invRange vec4, threshold float, site-chroma CFA (or ~0u: off), white balance R / B and the merged
@@ -404,6 +405,7 @@ PackedRaw16 MultiframeOutputAdapter::projectMerged(VkImage mergedImage, VkImageV
     push.height = height_;
     push.cfa = parameters.cfa;
     push.codeScale = parameters.codeScale;
+    push.valueScale = parameters.valueScale;
     vkCmdBindPipeline(command_, VK_PIPELINE_BIND_POINT_COMPUTE, parameters.sourceIsCfaR32f ? pipelineF32_ : pipeline_);
     vkCmdBindDescriptorSets(command_, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout_, 0, 1, &descriptorSet_, 0,
                             nullptr);

@@ -261,9 +261,15 @@ class RawPreviewCoordinator(application: Application) : AutoCloseable {
 
 
 
-    /** Frames frozen; more than maxFrames when native folded the long frames into the burst. */
-    fun prepareExperimentalMultiframe(maxFrames: Int, rextureLongFrame: Boolean, quadMerge: Boolean): Int =
-        native.prepareExperimentalMultiframe(nativeHandle, maxFrames.coerceIn(2, 30), rextureLongFrame, quadMerge)
+    /** Normal frames frozen; a bracket rides along (see preparedBracketFrameCount). */
+    fun prepareExperimentalMultiframe(maxFrames: Int, bracket: Boolean, quadMerge: Boolean): Int =
+        native.prepareExperimentalMultiframe(nativeHandle, maxFrames.coerceIn(2, 30), bracket, quadMerge)
+
+    fun preparedBracketFrameCount(): Int = native.preparedBracketFrameCount(nativeHandle)
+
+    /** Gives the frame ring room for the bracket. */
+    fun setRextureBracketEnabled(enabled: Boolean) =
+        postNative { native.setRextureBracketEnabled(nativeHandle, enabled) }
 
     fun cancelPreparedMultiframeCapture() = native.cancelPreparedMultiframeCapture(nativeHandle)
 

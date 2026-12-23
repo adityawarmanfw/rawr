@@ -185,7 +185,7 @@ class StillCaptureCoordinator(
                 // (and returns 0 if that fails, which falls back to a single flash still below).
                 preview.prepareExperimentalMultiframe(
                     tuning.maxFrames,
-                    current.multiframeRextureLongFrame && tuning.mergeAlgorithm == MultiframeMergeAlgorithm.Rexture,
+                    current.multiframeRextureBracket && tuning.mergeAlgorithm == MultiframeMergeAlgorithm.Rexture,
                     current.multiframeQuadMerge && tuning.mergeAlgorithm == MultiframeMergeAlgorithm.Rexture
                 ).also { frames ->
                     check(frames >= 0) { "Full-resolution acquisition failed; no replacement capture was submitted" }
@@ -197,6 +197,7 @@ class StillCaptureCoordinator(
             "wallMs=${(android.os.SystemClock.elapsedRealtimeNanos() - acquireStartedNs) / 1e6}")
         val multiframe = multiframeFrames >= 2
         val namedFrames = multiframeFrames
+        val bracketFrames = if (multiframe) preview.preparedBracketFrameCount() else 0
         if (current.experimentalMultiframeEnabled && !multiframe) {
             Log.i(TAG, "Multiframe ring unavailable; capturing a fresh single frame")
         }
@@ -208,6 +209,7 @@ class StillCaptureCoordinator(
                 now,
                 jpegEnabled,
                 if (multiframe) namedFrames else 0,
+                bracketFrames = bracketFrames,
                 dngEnabled = current.dngEnabled,
                 saveBaseDng = current.saveBaseDng,
                 filmFallback = current.filmSimEnabled,
@@ -304,7 +306,8 @@ class StillCaptureCoordinator(
                     deviceMake = Build.MANUFACTURER,
                     deviceModel = DeviceNames.marketingModel(),
                     baseDngDisplayName = output.jobName,
-                    mergedDngDisplayName = output.mergedDng?.displayName ?: "${output.baseName}_MF$namedFrames.dng",
+                    mergedDngDisplayName = output.mergedDng?.displayName
+                        ?: "${output.baseName}${com.rawr.camera.storage.multiframeSuffix(namedFrames, bracketFrames)}.dng",
                     jpegDisplayName = jpegDisplayName,
                     dumpRzslRequested = zslPersistRequested,
                     multiframeTuning = current.multiframeTuning,

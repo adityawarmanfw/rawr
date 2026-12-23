@@ -417,6 +417,8 @@ struct NativeCameraController::Impl final : CameraEventSink {
     // A burst's frames go to the ZSL ring through the preview submit, which
     // drops hidden frames: only a single long frame freezes the viewfinder.
     std::atomic<bool> longExposureHidesPreview{true};
+    // Ladder capture: frames with this request tag go to the ring unseen.
+    std::atomic<uint64_t> ringOnlyTag{0};
     // Frames the long exposure submitted: only the first start samples the queue.
     std::atomic<int32_t> longExposureCount{0};
     // The cue ends when the sensor is done with the last tagged frame, not at
@@ -838,36 +840,63 @@ struct NativeCameraController::Impl final : CameraEventSink {
              " sawPrecapture=" + std::to_string(sawPrecapture ? 1 : 0) + " waitedMs=" + std::to_string(waitedMs));
         return sent;
     }
-    bool captureRextureLongFrames(uint64_t requestId, const metadata::FrameMetadataSnapshot& base, uint32_t count) {
+    // A delivered frame's ISO in the request coordinate; nullopt when unknown or outside the sensor's range.
+    std::optional<int32_t> requestSensitivityLocked(const metadata::FrameMetadataSnapshot& frame) const {
+        const auto& caps = control.capabilities;
+        auto requestIso = frame.aeMode == ACAMERA_CONTROL_AE_MODE_OFF ? frame.requestedSensitivity : std::nullopt;
+        if (!requestIso) {
+            const auto ratio = results.sensitivityReportedPerRequest();
+            if (!ratio && deviceSession.sensorModeOverridden()) return std::nullopt;
+            const double iso = double(frame.sensitivity) / ratio.value_or(1.0);
+            if (!std::isfinite(iso) || iso < 1.0 || iso > double(caps.sensitivityMax) + 0.5) return std::nullopt;
+            requestIso = static_cast<int32_t>(std::lround(iso));
+        }
+        if (*requestIso < caps.sensitivityMin || *requestIso > caps.sensitivityMax) return std::nullopt;
+        return requestIso;
+    }
+    std::vector<capture::multiframe::LadderFrame> planLadderFrames(const metadata::FrameMetadataSnapshot& base,
+                                                                   uint32_t maxFrames) {
+        const int64_t flickerPeriodNs = [&] {
+            std::lock_guard<std::mutex> published(rawrAeContextMutex);
+            return rawrAePublished.flickerPeriodNs;
+        }();
         std::lock_guard<std::mutex> lock(mutex);
         const auto& context = deviceSession.cameraContext();
         const auto& caps = control.capabilities;
-        if (!requestId || count == 0u || count > capture::multiframe::kMaxRextureLongFrames ||
-            !active || control.videoMode || !deviceSession.session() || !deviceSession.request() ||
-            deviceSession.hasCaptureStream() || !caps.manualExposureSupported || !context || !base.cameraContext ||
+        if (!active || control.videoMode || deviceSession.hasCaptureStream() || !caps.manualExposureSupported ||
+            !context || !base.cameraContext ||
             context->cameraContextGeneration != base.cameraContext->cameraContextGeneration ||
-            base.exposureTimeNs <= 0 || base.sensitivity <= 0)
+            base.exposureTimeNs <= 0)
+            return {};
+        auto requestIso = requestSensitivityLocked(base);
+        if (!requestIso) return {};
+        // Plan from the ISO delivered: a sensor mode can cap it below the request (the report shows the cap), and
+        // steps counted from the request would then come out that much too bright.
+        if (const auto ratio = results.sensitivityReportedPerRequest(); ratio && *ratio > 0.0 && base.sensitivity > 0)
+            requestIso = std::max(caps.sensitivityMin,
+                                  std::min(*requestIso, static_cast<int32_t>(std::lround(base.sensitivity / *ratio))));
+        // The requested shutter where AE is off: the report comes back a hair short, which would cost a whole mains
+        // period when a step is snapped to flicker.
+        const int64_t shutterNs = base.aeMode == ACAMERA_CONTROL_AE_MODE_OFF
+                                      ? base.requestedExposureTimeNs.value_or(base.exposureTimeNs)
+                                      : base.exposureTimeNs;
+        const capture::multiframe::LadderLimits limits{caps.exposureTimeMinNs, caps.exposureTimeMaxNs,
+                                                       caps.sensitivityMin, caps.sensitivityMax, flickerPeriodNs};
+        return capture::multiframe::planLadder(shutterNs, *requestIso, limits, maxFrames);
+    }
+    bool captureLadderFrames(uint64_t requestId, const std::vector<capture::multiframe::LadderFrame>& frames) {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!requestId || frames.empty() || !active || !deviceSession.session() || !deviceSession.request())
             return false;
-        const auto ceiling = std::min(kLongFrameMaxNs, caps.exposureTimeMaxNs);
-        const double target = std::min(double(ceiling), 4.0 * double(base.exposureTimeNs));
-        if (target < double(caps.exposureTimeMinNs) ||
-            target < capture::multiframe::kRextureLongFrameMinRatio * double(base.exposureTimeNs))
-            return false;
-
-        auto requestIso = base.aeMode == ACAMERA_CONTROL_AE_MODE_OFF ? base.requestedSensitivity : std::nullopt;
-        if (!requestIso) {
-            const auto ratio = results.sensitivityReportedPerRequest();
-            if (!ratio && deviceSession.sensorModeOverridden()) return false;
-            const double iso = double(base.sensitivity) / ratio.value_or(1.0);
-            if (!std::isfinite(iso) || iso < 1.0 || iso > double(caps.sensitivityMax) + 0.5) return false;
-            requestIso = static_cast<int32_t>(std::lround(iso));
-        }
-        if (*requestIso < caps.sensitivityMin || *requestIso > caps.sensitivityMax) return false;
-        const int64_t shutter = static_cast<int64_t>(target);
-        const std::vector<CameraRequestPipeline::BracketExposure> exposures(count, {shutter, *requestIso});
+        std::vector<CameraRequestPipeline::BracketExposure> exposures;
+        for (const auto& f : frames)
+            exposures.push_back({f.exposureTimeNs, f.sensitivity,
+                                 f.ev < 0.0 ? capture::multiframe::kLadderShortFrameSpacingNs : 0});
+        ringOnlyTag.store(requestId, std::memory_order_relaxed);
         const bool sent = requests.captureBracket(deviceSession.session(), deviceSession.request(), control, exposures, requestId);
-        diag("CAMERA_REXTURE_LONG_FRAME sent=" + std::to_string(sent ? 1 : 0) + " tag=" + std::to_string(requestId) +
-             " count=" + std::to_string(count) + " exposureNs=" + std::to_string(shutter) + " iso=" + std::to_string(*requestIso));
+        if (!sent) ringOnlyTag.store(0, std::memory_order_relaxed);
+        diag("CAMERA_LADDER sent=" + std::to_string(sent ? 1 : 0) + " tag=" + std::to_string(requestId) +
+             " count=" + std::to_string(frames.size()));
         return sent;
     }
     std::optional<double> longFrameRoomEv() const {
@@ -1764,6 +1793,9 @@ struct NativeCameraController::Impl final : CameraEventSink {
                 diag("CAMERA_FLASH_FRAME tag=" + std::to_string(ftag) + " expired=1");
             }
         }
+        if (const uint64_t tag = ringOnlyTag.load(std::memory_order_relaxed);
+            tag != 0 && actions.frame->optimizedStillRequestId == tag)
+            actions.frame->ringOnly = true;
         const uint64_t longTag = longExposureTag.load(std::memory_order_relaxed);
         // Freeze the viewfinder on the press until a single long frame is in,
         // and never show it (burst frames must reach the ZSL ring).
@@ -2513,9 +2545,15 @@ bool NativeCameraController::fullSizeBurstSequential() const {
 bool NativeCameraController::captureLongExposure(uint64_t requestId, LongExposure* submitted, uint32_t count) {
     return impl_->captureLongExposure(requestId, submitted, count);
 }
-bool NativeCameraController::captureRextureLongFrames(uint64_t requestId, const metadata::FrameMetadataSnapshot& base, uint32_t count) {
-    return impl_->captureRextureLongFrames(requestId, base, count);
+std::vector<capture::multiframe::LadderFrame> NativeCameraController::planLadderFrames(
+    const metadata::FrameMetadataSnapshot& base, uint32_t maxFrames) {
+    return impl_->planLadderFrames(base, maxFrames);
 }
+bool NativeCameraController::captureLadderFrames(uint64_t requestId,
+                                                 const std::vector<capture::multiframe::LadderFrame>& frames) {
+    return impl_->captureLadderFrames(requestId, frames);
+}
+void NativeCameraController::endLadderCapture() { impl_->ringOnlyTag.store(0, std::memory_order_relaxed); }
 void NativeCameraController::setFlashMode(int mode) { impl_->setFlashMode(mode); }
 bool NativeCameraController::flashStillArmed() const { return impl_->flashStillArmed(); }
 bool NativeCameraController::captureFlash(uint64_t requestId, uint32_t count) { return impl_->captureFlash(requestId, count); }
