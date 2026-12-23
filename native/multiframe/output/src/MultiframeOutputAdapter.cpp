@@ -58,8 +58,9 @@ struct RgbPreparePush {
     float whiteBalanceB;
     float noiseSlope;
     float noiseOffset;
+    float valueScale;
 };
-static_assert(sizeof(RgbPreparePush) == 88);
+static_assert(sizeof(RgbPreparePush) == 92);
 static_assert(sizeof(RgbPreparePush) <= 128);
 
 }  // namespace
@@ -424,19 +425,20 @@ PackedRaw16 MultiframeOutputAdapter::projectMerged(VkImage mergedImage, VkImageV
 
 void MultiframeOutputAdapter::prepareRgb(VkImageView mergedView, std::uint32_t lscWidth,
                                          std::uint32_t lscHeight, const std::vector<float>& lscGains,
-                                         const SensorClipParams& sensorClip, const SiteChromaParams& siteChroma) {
-    prepare(mergedView, lscWidth, lscHeight, lscGains, sensorClip, false, siteChroma);
+                                         const SensorClipParams& sensorClip, const SiteChromaParams& siteChroma,
+                                         float valueScale) {
+    prepare(mergedView, lscWidth, lscHeight, lscGains, sensorClip, false, siteChroma, valueScale);
 }
 
 void MultiframeOutputAdapter::preparePackedCfa(VkImageView mergedView, std::uint32_t lscWidth,
                                                std::uint32_t lscHeight, const std::vector<float>& lscGains,
-                                               const SensorClipParams& sensorClip) {
-    prepare(mergedView, lscWidth, lscHeight, lscGains, sensorClip, true, SiteChromaParams{});
+                                               const SensorClipParams& sensorClip, float valueScale) {
+    prepare(mergedView, lscWidth, lscHeight, lscGains, sensorClip, true, SiteChromaParams{}, valueScale);
 }
 
 void MultiframeOutputAdapter::prepare(VkImageView mergedView, std::uint32_t lscWidth, std::uint32_t lscHeight,
                                       const std::vector<float>& lscGains, const SensorClipParams& sensorClip,
-                                      bool packedCfa, const SiteChromaParams& siteChroma) {
+                                      bool packedCfa, const SiteChromaParams& siteChroma, float valueScale) {
     if (!device_ || !mergedView || rgb_) throw std::invalid_argument("multiframe RGB: invalid prepare");
     const auto setupBegin = std::chrono::steady_clock::now();
     check(vkWaitForFences(device_, 1, &fence_, VK_TRUE, UINT64_MAX), "multiframe RGB prior fence");
@@ -570,6 +572,7 @@ void MultiframeOutputAdapter::prepare(VkImageView mergedView, std::uint32_t lscW
     RgbPreparePush push{};
     push.width = width_;
     push.height = height_;
+    push.valueScale = valueScale;
     push.lscWidth = pushLscW;
     push.lscHeight = pushLscH;
     push.refWidth = useSensorClip ? sensorClip.refWidth : 0u;

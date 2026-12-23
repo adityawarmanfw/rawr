@@ -109,6 +109,14 @@ int main() {
         assert(widest < 0.41);   // a lamp lit for that share of the pulse is caught by one of them
     }
 
+    // The DNG's share of the headroom: all of it for bright scenes, 2 stops on a dark night, never more than there is.
+    assert(ladderDngHeadroom(16.0f, 0.0f) == 16.0f);
+    assert(ladderDngHeadroom(16.0f, 1.47f) == 8.0f);
+    assert(ladderDngHeadroom(16.0f, 2.9f) == 4.0f);
+    assert(ladderDngHeadroom(16.0f, 6.0f) == 4.0f);
+    assert(ladderDngHeadroom(3.0f, 2.9f) == 3.0f);
+    assert(ladderDngHeadroom(1.0f, 0.0f) == 1.0f);
+
     std::puts("ladder_plan_test OK");
     return 0;
 }

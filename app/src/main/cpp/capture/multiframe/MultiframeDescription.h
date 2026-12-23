@@ -32,6 +32,7 @@ struct BracketView {
     std::size_t normal = 0, planned = 0;
     double captureMs = 0.0;  // shutter press to the bracket collected
     float headroom = 1.0f;
+    float dngHeadroom = 1.0f;  // what the merged DNG keeps of it (ladderDngHeadroom)
     std::vector<BracketFrameView> frames;  // as received; empty: not a bracketed capture
 };
 std::string formatBracketSection(const BracketView& bracket);

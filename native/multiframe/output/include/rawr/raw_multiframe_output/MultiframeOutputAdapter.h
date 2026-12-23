@@ -105,19 +105,20 @@ class MultiframeOutputAdapter final {
     PackedRaw16 projectMerged(VkImage mergedImage, VkImageView mergedView, const CfaProjectionParameters& parameters);
     // Copies full camera-linear RGB, applying LSC once and deriving clip evidence
     // before LSC/WB. When sensorClip.refRawView is set and geometry matches
-    // (scale 1x), reference sensor bits are ORed into the mask (1A). The
+    // (scale 1x), reference sensor bits are ORed into the mask (1A). valueScale
+    // maps a merge holding values above white into [0, 1]. The
     // returned images survive release of the merge arena.
     void prepareRgb(VkImageView mergedView, std::uint32_t lscWidth, std::uint32_t lscHeight,
                     const std::vector<float>& lscGains,
                     const SensorClipParams& sensorClip = SensorClipParams{},
-                    const SiteChromaParams& siteChroma = SiteChromaParams{});
+                    const SiteChromaParams& siteChroma = SiteChromaParams{}, float valueScale = 1.0f);
     // Same inputs and clip evidence as prepareRgb, but writes the still
     // demosaicer's packed CFA contract instead: (width/2 x height/2) RGBA16F
     // texels holding the merged R, G1, G2, B site values, LSC applied (see
     // prepare_packed_cfa.comp). rgbImage()/rgbView() then return that image.
     void preparePackedCfa(VkImageView mergedView, std::uint32_t lscWidth, std::uint32_t lscHeight,
                           const std::vector<float>& lscGains,
-                          const SensorClipParams& sensorClip = SensorClipParams{});
+                          const SensorClipParams& sensorClip = SensorClipParams{}, float valueScale = 1.0f);
     [[nodiscard]] bool sensorClipOrApplied() const noexcept { return sensorClipOrApplied_; }
     // Last prepare: wall time creating its resources and pipelines, and from submit to fence (the GPU work).
     [[nodiscard]] double lastSetupMs() const noexcept { return lastSetupMs_; }
@@ -140,7 +141,7 @@ class MultiframeOutputAdapter final {
     void runBaseReadback(VkImage rawR16Uint, VkBuffer destination);
     void prepare(VkImageView mergedView, std::uint32_t lscWidth, std::uint32_t lscHeight,
                  const std::vector<float>& lscGains, const SensorClipParams& sensorClip, bool packedCfa,
-                 const SiteChromaParams& siteChroma);
+                 const SiteChromaParams& siteChroma, float valueScale);
 
     VkPhysicalDevice physical_ = VK_NULL_HANDLE;
     VkDevice device_ = VK_NULL_HANDLE;

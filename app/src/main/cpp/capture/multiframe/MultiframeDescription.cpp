@@ -76,6 +76,7 @@ std::string formatBracketSection(const BracketView& bracket) {
         << " requested), " << merged << " bracket merged\n"
         << "- Highlight headroom: +" << std::setprecision(1) << std::log2(std::max(bracket.headroom, 1.0f)) << " EV ("
         << bracket.headroom << "x)\n"
+        << "- Kept in the DNG: +" << std::log2(std::max(bracket.dngHeadroom, 1.0f)) << " EV\n"
         << "- Capture: " << std::setprecision(0) << bracket.captureMs << " ms from shutter to the last bracket frame\n";
     for (const auto& f : bracket.frames) {
         out << "  - " << std::showpos << std::setprecision(1) << f.ev << " EV" << std::noshowpos << ", ";

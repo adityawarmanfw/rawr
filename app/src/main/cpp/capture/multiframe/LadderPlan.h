@@ -112,6 +112,18 @@ inline std::vector<LadderFrame> planLadder(std::int64_t refShutterNs, std::int32
 // Stops of headroom a bracketed merged DNG can keep above the normal frames' white.
 inline constexpr int kLadderDngStops = 4;
 
+// The DNG keeps headroom by storing the data that far down and raising BaselineExposure. Lightroom mobile breaks up
+// dark areas when the total lift (the scene's own BaselineExposure + the headroom) grows too large: a night scene at
+// +2.9 EV was clean with 2 stops of headroom and patchy with 3 (16-bit integer and float alike). So very dark scenes
+// keep less headroom in the DNG; what exceeds it clips there. The rendered JPEG keeps the full headroom.
+inline constexpr float kLadderDngTotalLiftStops = 5.2f;
+inline constexpr int kLadderDngMinStops = 2;
+inline float ladderDngHeadroom(float headroom, float sceneLiftEv) noexcept {
+    const int stops = std::clamp(static_cast<int>(std::floor(kLadderDngTotalLiftStops - sceneLiftEv)),
+                                 kLadderDngMinStops, kLadderDngStops);
+    return std::min(headroom, static_cast<float>(1 << stops));
+}
+
 // A received frame as the step rule sees it: what was requested, and how many times less light it got than the
 // reference frame (0: unknown).
 struct LadderReceived {
