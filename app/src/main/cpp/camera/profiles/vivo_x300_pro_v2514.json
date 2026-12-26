@@ -1,0 +1,294 @@
+{
+  "id": "vivo_x300_pro_v2514",
+  "schema": 2,
+  "name": "vivo X300 Pro (V2514)",
+  "version": 1,
+  "match": {
+    "models": [
+      "V2514"
+    ],
+    "verifiedModels": [
+      "V2514"
+    ]
+  },
+  "lenses": [
+    {
+      "id": "UW",
+      "camera": {
+        "id": "4",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 4080,
+          "height": 3060
+        }
+      },
+      "image": {
+        "levels": {
+          "static": false,
+          "black": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "white": 0
+        }
+      }
+    },
+    {
+      "id": "1x",
+      "camera": {
+        "id": "2",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 4096,
+          "height": 3072
+        }
+      },
+      "image": {
+        "levels": {
+          "static": false,
+          "black": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "white": 0
+        }
+      }
+    },
+    {
+      "id": "3.5x",
+      "camera": {
+        "id": "3",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 4080,
+          "height": 3072
+        }
+      },
+      "image": {
+        "levels": {
+          "static": false,
+          "black": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "white": 0
+        }
+      }
+    },
+    {
+      "id": "H1x",
+      "camera": {
+        "id": "2",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 4096,
+          "height": 3072
+        },
+        "photo": {
+          "format": "RAW16",
+          "width": 8192,
+          "height": 6144,
+          "buffers": {
+            "count": 2
+          },
+          "mergeFrameLimit": 1
+        }
+      },
+      "image": {
+        "levels": {
+          "static": false,
+          "black": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "white": 0
+        }
+      },
+      "session": {
+        "separatePhotoSession": false,
+        "workarounds": [
+          "keepTemplateEntries"
+        ],
+        "gate": {
+          "name": "vivoFullSize"
+        }
+      },
+      "vendorKeys": [
+        {
+          "tag": "vivo.control.ai_highresolution",
+          "type": "int32",
+          "scope": "sessionAndRequest",
+          "values": [
+            1
+          ],
+          "enabled": true
+        },
+        {
+          "tag": "vivo.control.is_pro_mode",
+          "type": "int32",
+          "scope": "sessionAndRequest",
+          "values": [
+            1
+          ],
+          "enabled": true
+        },
+        {
+          "tag": "com.vivo.current_ui_module",
+          "type": "int32",
+          "scope": "still",
+          "values": [
+            16
+          ],
+          "enabled": true
+        },
+        {
+          "tag": "com.vivo.current_ui_module",
+          "type": "int32",
+          "scope": "decision",
+          "values": [
+            16
+          ],
+          "enabled": true
+        },
+        {
+          "tag": "vivo.control.advance_fullsize",
+          "type": "int32",
+          "scope": "still",
+          "values": [
+            1
+          ],
+          "enabled": true
+        },
+        {
+          "tag": "vivo.control.advance_fullsize",
+          "type": "int32",
+          "scope": "decision",
+          "values": [
+            1
+          ],
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "id": "H3.5x",
+      "camera": {
+        "id": "3",
+        "physical": ""
+      },
+      "streams": {
+        "raw": {
+          "format": "RAW16",
+          "width": 4080,
+          "height": 3072
+        },
+        "photo": {
+          "format": "RAW16",
+          "width": 8160,
+          "height": 6144,
+          "buffers": {
+            "count": 2
+          },
+          "mergeFrameLimit": 1
+        }
+      },
+      "image": {
+        "levels": {
+          "static": false,
+          "black": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "white": 0
+        }
+      },
+      "session": {
+        "separatePhotoSession": false,
+        "workarounds": [
+          "keepTemplateEntries"
+        ],
+        "gate": {
+          "name": "vivoFullSize"
+        }
+      },
+      "vendorKeys": [
+        {
+          "tag": "vivo.control.ai_highresolution",
+          "type": "int32",
+          "scope": "sessionAndRequest",
+          "values": [
+            1
+          ],
+          "enabled": true
+        },
+        {
+          "tag": "vivo.control.is_pro_mode",
+          "type": "int32",
+          "scope": "sessionAndRequest",
+          "values": [
+            1
+          ],
+          "enabled": true
+        },
+        {
+          "tag": "com.vivo.current_ui_module",
+          "type": "int32",
+          "scope": "still",
+          "values": [
+            16
+          ],
+          "enabled": true
+        },
+        {
+          "tag": "com.vivo.current_ui_module",
+          "type": "int32",
+          "scope": "decision",
+          "values": [
+            16
+          ],
+          "enabled": true
+        },
+        {
+          "tag": "vivo.control.advance_fullsize",
+          "type": "int32",
+          "scope": "still",
+          "values": [
+            1
+          ],
+          "enabled": true
+        },
+        {
+          "tag": "vivo.control.advance_fullsize",
+          "type": "int32",
+          "scope": "decision",
+          "values": [
+            1
+          ],
+          "enabled": true
+        }
+      ]
+    }
+  ]
+}

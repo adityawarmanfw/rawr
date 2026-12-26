@@ -141,6 +141,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
     // The decision frame submitted before a full-size still, until its result
     // (or failure) arrives.
     enum class FullSizeDecision : uint8_t { None, Waiting, Seen, Failed };
+    unsigned decisionResults = 0;
     FullSizeDecision fullSizeDecision = FullSizeDecision::None;
     // The viewfinder request is replaced (decision request, then nothing) while
     // full-size stills are in flight (CameraDeviceSession::repeatFullSizeDecision).
@@ -580,6 +581,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
         // frame comes in.
         const bool photoSession = deviceSession.separatePhotoSession();
         if (!photoSession && deviceSession.hasFullSizeDecision()) {
+            decisionResults = 0;
             fullSizeDecision = FullSizeDecision::Waiting;
             const bool decisionSent = deviceSession.repeatFullSizeDecision(
                 requests, control, metadata::kFullSizeDecisionRequestId,
@@ -1724,7 +1726,11 @@ struct NativeCameraController::Impl final : CameraEventSink {
         if (actions.frame->optimizedStillRequestId == metadata::kFullSizeDecisionRequestId) {
             diag("CAMERA_FULL_SIZE_DECISION_RESULT iso=" + std::to_string(actions.frame->sensitivity) +
                  " exposureNs=" + std::to_string(actions.frame->exposureTimeNs));
-            if (fullSizeDecision == FullSizeDecision::Waiting) fullSizeDecision = FullSizeDecision::Seen;
+            if (fullSizeDecision == FullSizeDecision::Waiting &&
+                fullSizeDecisionReady(deviceModel, deviceSession.stillGate(), actions.frame->sensitivity,
+                                      control.capabilities.sensitivityMin, ++decisionResults)) {
+                fullSizeDecision = FullSizeDecision::Seen;
+            }
             captureChanged.notify_all();
             return;
         }
