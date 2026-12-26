@@ -1,8 +1,17 @@
 #pragma once
 #include <cstdint>
 #include <optional>
+#include <string_view>
 
 namespace rawrcam::camera {
+// V2514 can report the previous preview gain on the first decision results.
+// Bound the extra wait even when the HAL omits sensitivity or clamps it.
+inline bool fullSizeDecisionReady(std::string_view model, std::string_view gate, int iso, int minIso,
+                                  unsigned results) noexcept {
+    if (model != "V2514" || gate != "vivoFullSize" || results >= 6) return true;
+    return iso > 0 && (iso <= 100 || iso <= minIso);
+}
+
 // Protected by the controller mutex. A timeout is a failed session, never
 // permission to submit a replacement into a possibly running sequence.
 class FullSizeSequence {
