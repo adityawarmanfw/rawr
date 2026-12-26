@@ -15,13 +15,22 @@ inline constexpr int videoRotationDegrees(int sensorOrientationDegrees, int devi
     return rotation % 90 == 0 ? rotation : -1;
 }
 
-// Authoritative clockwise sensor/native-buffer -> displayed-image rotation.
-// Device posture never changes native buffer dimensions. This convention is shared
-// by live presentation, scope measurement orientation, still rendering, and DNG.
+// Clockwise native-buffer -> displayed-image rotation for live presentation and scopes.
 inline constexpr std::uint32_t presentationQuarterTurns(int sensorOrientationDegrees,
                                                         int displayRotationDegrees) noexcept {
     const int rotation = (sensorOrientationDegrees - displayRotationDegrees + 360) % 360;
     return static_cast<std::uint32_t>((rotation / 90) & 3);
+}
+
+// CameraContextMetadata::lensFacing of a front camera (ACAMERA_LENS_FACING_FRONT).
+inline constexpr int kLensFacingFront = 0;
+
+// Clockwise native-buffer -> upright rotation for still rendering and JPEG/DNG
+// orientation tags. Front cameras reverse the posture sign, as they do for video.
+inline constexpr std::uint32_t stillQuarterTurns(int sensorOrientationDegrees, int deviceRotationDegrees,
+                                                 bool frontFacing) noexcept {
+    const int device = (deviceRotationDegrees % 360 + 360) % 360;
+    return presentationQuarterTurns(sensorOrientationDegrees, frontFacing ? (360 - device) % 360 : device);
 }
 
 }  // namespace rawrcam::geometry
