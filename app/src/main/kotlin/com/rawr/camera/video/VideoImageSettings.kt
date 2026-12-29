@@ -54,3 +54,16 @@ fun SettingsValues.toVideoImageSettings(): VideoImageSettings {
         videoDistortionCorrectionEnabled
     )
 }
+
+/**
+ * What the viewfinder and an idle recorder are given. The viewfinder takes its highlight method, threshold and
+ * compression from here: Photo's own values in Photo, so the screen shows what the photo saves, and Video's in Video.
+ */
+fun SettingsValues.toViewfinderImageSettings(): VideoImageSettings = toVideoImageSettings().let {
+    if (isVideo) it else it.copy(
+        highlightEnabled = photoHighlightEnabled,
+        highlightMethod = photoHighlightMethod,
+        highlightThreshold = photoHighlightThreshold,
+        highlightCompression = photoHighlightCompression
+    )
+}
