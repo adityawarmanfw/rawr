@@ -83,6 +83,8 @@ class DynamicRangeStage final {
     std::uint64_t deviceBytes() const;
     // Frees the scratch (pipelines stay). No work may be in flight.
     void releaseScratch() noexcept;
+    // Builds the Local tone and Dehaze pipelines now rather than on first use. False when unavailable.
+    bool prewarm() { return ensure(); }
     VkDevice device() const noexcept { return gpu_.device; }
 
    private:

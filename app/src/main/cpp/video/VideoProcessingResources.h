@@ -60,6 +60,8 @@ class VideoProcessingResources final {
         rawrcam::vulkan::OwnedImage dummyMonitor{};
         std::array<VkQueryPool, rawrcam::imaging::kRealtimeFramesInFlight> stagePools{};
         std::array<VkQueryPool, rawrcam::imaging::kRealtimeFramesInFlight> monitorPools{};
+        std::array<std::unique_ptr<develop::rendered::DcpRenderStage>, rawrcam::imaging::kRealtimeFramesInFlight> dcp{};
+        std::unique_ptr<develop::rendered::DynamicRangeStage> dynamicRange;
         Prepared() = default;
         Prepared(Prepared&&) = default;
         Prepared& operator=(Prepared&&) = delete;
