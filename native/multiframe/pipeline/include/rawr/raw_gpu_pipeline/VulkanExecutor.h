@@ -42,6 +42,7 @@ enum class ShaderId : std::uint32_t {
     RxCandSelect,
     RxBlockMatch,
     RxBlockMatchR1,
+    RxBlockMatchR1Sq,
     RxBlockMatchR4,
     RxLk,
     RxLkFine,
@@ -61,7 +62,6 @@ enum class ShaderId : std::uint32_t {
     RxAccumulateLean,
     RxCandSelectLean,
     RxAccumulateLeanFit,
-    RxFitMotion,
     RxMergedCfa,
     RxAccumulateFitUniformBlack,
     RxRobustShadow,
@@ -81,6 +81,24 @@ enum class ShaderId : std::uint32_t {
     RxLadderAlign,
     RxShortResolve,
     RxHighlightFill,
+    RxHotSum,
+    RxHotFind,
+    RxHotMedian,
+    RxHotPut,
+    // Production kernels on the fp16 alignment pyramid ("half") and with the sampler's bilinear filter ("sampled").
+    RxFramePrepHalf,
+    RxFramePrepQuadHalf,
+    RxFramePrepLadderHalf,
+    RxPyramidHalf,
+    RxRefTilesHalf,
+    RxBlockMatchHalf,
+    RxLkHalf,
+    RxRobustSampled,
+    RxAccumulateLeanSampled,
+    RxAccumulateLeanFitSampled,
+    RxAccumulateFitUniformBlackSampled,
+    RxFitStep,   // rx_fit's ops 1 and 2 (RxFit is op 0)
+    RxFitAdd,
     Count
 };
 struct ImageBinding {
@@ -130,6 +148,7 @@ class VulkanExecutor final {
         std::vector<VkDescriptorPoolSize> poolSizes;
     };
     VkDevice device_ = VK_NULL_HANDLE;
+    VkSampler edgeSampler_ = VK_NULL_HANDLE, borderSampler_ = VK_NULL_HANDLE;  // bilinear: clamp to edge / black outside
     std::uint32_t batchSlot_ = 0;
     bool trace_ = false;
     Program programs_[static_cast<std::size_t>(ShaderId::Count)]{};
