@@ -76,7 +76,11 @@ set(RAWR_MF_SHADER_SOURCES
   ${RAWR_MF_DIR}/merge_rexture/shaders/rx_moving.comp
   ${RAWR_MF_DIR}/merge_rexture/shaders/rx_ladder_align.comp
   ${RAWR_MF_DIR}/merge_rexture/shaders/rx_short_resolve.comp
-  ${RAWR_MF_DIR}/merge_rexture/shaders/rx_highlight_fill.comp)
+  ${RAWR_MF_DIR}/merge_rexture/shaders/rx_highlight_fill.comp
+  ${RAWR_MF_DIR}/merge_rexture/shaders/rx_hot_sum.comp
+  ${RAWR_MF_DIR}/merge_rexture/shaders/rx_hot_find.comp
+  ${RAWR_MF_DIR}/merge_rexture/shaders/rx_hot_median.comp
+  ${RAWR_MF_DIR}/merge_rexture/shaders/rx_hot_put.comp)
 # Guide positions per workgroup edge of rx_frame_prep (shader RX_PG and the recorder's dispatch must agree).
 set(RAWR_RX_PREP_PG 16 CACHE STRING "rx_frame_prep workgroup tile edge")
 set(RAWR_MF_SPV_OUTPUTS)
@@ -163,6 +167,7 @@ add_library(raw_gpu_pipeline STATIC
   src/ResourceArena.cpp
   src/HdrPlusRecorder.cpp
   src/RextureRecorder.cpp
+  src/HotPixelRemoval.cpp
   src/RextureFrameScorer.cpp
   src/AndroidBurstCoordinator.cpp
   src/BurstNoiseEstimate.cpp)
@@ -216,4 +221,8 @@ if(RAW_GPU_PIPELINE_BUILD_TESTS)
   target_link_libraries(rexture_even_vulkan_test PRIVATE raw_gpu_pipeline)
   add_test(NAME rexture_even_vulkan_test COMMAND rexture_even_vulkan_test)
   add_test(NAME rexture_fit_vulkan_test COMMAND rexture_fit_vulkan_test)
+  add_executable(rexture_hot_pixel_vulkan_test tests/rexture_hot_pixel_vulkan_test.cpp)
+  target_include_directories(rexture_hot_pixel_vulkan_test PRIVATE ${RAWR_NATIVE_DIR}/vk_common/testing)
+  target_link_libraries(rexture_hot_pixel_vulkan_test PRIVATE raw_gpu_pipeline)
+  add_test(NAME rexture_hot_pixel_vulkan_test COMMAND rexture_hot_pixel_vulkan_test)
 endif()

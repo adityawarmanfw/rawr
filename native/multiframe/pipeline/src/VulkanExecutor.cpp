@@ -101,6 +101,10 @@
 #include "mf_rx_moving_ladder_prod.h"
 #include "mf_rx_ladder_align_prod.h"
 #include "mf_rx_short_resolve_prod.h"
+#include "mf_rx_hot_sum_prod.h"
+#include "mf_rx_hot_find_prod.h"
+#include "mf_rx_hot_median_prod.h"
+#include "mf_rx_hot_put_prod.h"
 #include "mf_rx_highlight_fill_prod.h"
 namespace rawr::raw_gpu_pipeline {
 namespace {
@@ -377,7 +381,15 @@ const std::array<Spec, static_cast<size_t>(ShaderId::Count)> specs{{{"noise_esti
                                   {"rx_short_resolve", mf_rx_short_resolve_prod_spv, mf_rx_short_resolve_prod_spv_size, mf_rx_short_resolve_prod_spv, mf_rx_short_resolve_prod_spv_size,
                                    {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}}},
                                   {"rx_highlight_fill", mf_rx_highlight_fill_prod_spv, mf_rx_highlight_fill_prod_spv_size, mf_rx_highlight_fill_prod_spv, mf_rx_highlight_fill_prod_spv_size,
-                                   {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}}}}};
+                                   {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}}},
+                                  {"rx_hot_sum", mf_rx_hot_sum_prod_spv, mf_rx_hot_sum_prod_spv_size, mf_rx_hot_sum_prod_spv, mf_rx_hot_sum_prod_spv_size,
+                                   {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {5, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {6, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {7, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER}}},
+                                  {"rx_hot_find", mf_rx_hot_find_prod_spv, mf_rx_hot_find_prod_spv_size, mf_rx_hot_find_prod_spv, mf_rx_hot_find_prod_spv_size,
+                                   {{0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER}, {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER}}},
+                                  {"rx_hot_median", mf_rx_hot_median_prod_spv, mf_rx_hot_median_prod_spv_size, mf_rx_hot_median_prod_spv, mf_rx_hot_median_prod_spv_size,
+                                   {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER}, {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER}}},
+                                  {"rx_hot_put", mf_rx_hot_put_prod_spv, mf_rx_hot_put_prod_spv_size, mf_rx_hot_put_prod_spv, mf_rx_hot_put_prod_spv_size,
+                                   {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER}, {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER}}}}};
 void ck(VkResult r, const char* w) {
     if (r != VK_SUCCESS) throw std::runtime_error(std::string(w) + " VkResult=" + std::to_string(r));
 }
@@ -478,6 +490,10 @@ void VulkanExecutor::initialize(VkDevice d, bool wantTrace) {
         "rx_ladder_align",
         "rx_short_resolve",
         "rx_highlight_fill",
+        "rx_hot_sum",
+        "rx_hot_find",
+        "rx_hot_median",
+        "rx_hot_put",
     };
     static_assert(sizeof(kOrder) / sizeof(kOrder[0]) == static_cast<size_t>(ShaderId::Count),
                   "executor spec order table out of sync with ShaderId");

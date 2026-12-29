@@ -81,6 +81,10 @@ enum class ShaderId : std::uint32_t {
     RxLadderAlign,
     RxShortResolve,
     RxHighlightFill,
+    RxHotSum,
+    RxHotFind,
+    RxHotMedian,
+    RxHotPut,
     Count
 };
 struct ImageBinding {

@@ -9,6 +9,10 @@
 #include "capture/multiframe/MultiframeQueueHelpers.h"
 #include "diagnostics/logging/NativeLog.h"
 namespace rawrcam::capture::multiframe {
+namespace {
+// Below this exposure hot pixels barely show, and every run carries a small risk of taking a tiny light for one.
+constexpr std::int64_t kHotPixelMinExposureNs = 25'000'000;
+}  // namespace
 rawr::raw_gpu_pipeline::BurstRunResult MergeProcessor::run(
     vulkan::VulkanContext& context, rawr::raw_gpu_pipeline::AndroidBurstCoordinator& coordinator, FrozenBurst& burst,
     uint32_t width, uint32_t height, uint32_t cfa, const MultiframeTuning& tuning, bool dumpRzslRequested,
@@ -95,6 +99,23 @@ rawr::raw_gpu_pipeline::BurstRunResult MergeProcessor::run(
                                     });
     else
         coordinator.setExternalFlow({}, {});
+    // Hot pixel removal: long-exposure Bayer bursts; quad merges repair their frames at capture. Listed on the
+    // mean of the burst. Resident frames are shared (the ring, a second shot, the raw dump), so the merge repairs copies;
+    // journal-backed ones are summed from the file and repaired where they were loaded.
+    struct ClearHotPixels {
+        rawr::raw_gpu_pipeline::AndroidBurstCoordinator& coordinator;
+        ~ClearHotPixels() { coordinator.setHotPixelRemoval({}); }
+    } clearHotPixels{coordinator};
+    rawr::raw_gpu_pipeline::AndroidBurstCoordinator::HotPixelOptions hotPixels;
+    hotPixels.enabled = algorithm == rawr::raw_gpu_pipeline::MergeAlgorithm::Rexture &&
+                        !burst.quadMerge && burst.referenceMetadata.exposureTimeNs >= kHotPixelMinExposureNs &&
+                        (!burst.loadFrame || burst.sumFrames);
+    if (hotPixels.enabled && burst.loadFrame) {
+        hotPixels.copyFrames = false;
+        hotPixels.sum = [&burst](std::uint32_t* sum, std::uint32_t frames) { return burst.sumFrames(sum, frames); };
+    }
+    const bool removeHotPixels = hotPixels.enabled;
+    coordinator.setHotPixelRemoval(std::move(hotPixels));
     auto result = coordinator.run(
         ladder ? ladder->frames : burst.frames, burst.referenceIndex,
         [&burst, dumpRzslRequested](std::uint32_t index) {
@@ -110,6 +131,10 @@ rawr::raw_gpu_pipeline::BurstRunResult MergeProcessor::run(
                               [&burst](std::uint32_t index) { burst.loadFrame(index); })
                         : rawr::raw_gpu_pipeline::AndroidBurstCoordinator::FrameLoad{},
         burst.snapshot != nullptr);
+    if (removeHotPixels)
+        LOGI("MULTIFRAME_HOT_PIXELS entries=%d detectMs=%.1f exposureMs=%.1f source=%s", result.hotPixels,
+             result.timings.hotPixelMs, double(burst.referenceMetadata.exposureTimeNs) * 1.0e-6,
+             burst.loadFrame ? "journal" : "gpu");
     if (ladder) {
         burst.ladderHeadroom = ladder->headroom;
         burst.ladder->used = ladder->used;
