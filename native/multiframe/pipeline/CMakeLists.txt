@@ -60,6 +60,7 @@ set(RAWR_MF_SHADER_SOURCES
   ${RAWR_MF_DIR}/merge_rexture/shaders/rx_block_match_r1.comp
   ${RAWR_MF_DIR}/merge_rexture/shaders/rx_block_match_r4.comp
   ${RAWR_MF_DIR}/merge_rexture/shaders/rx_lk.comp
+  ${RAWR_MF_DIR}/merge_rexture/shaders/rx_lk_fine.comp
   ${RAWR_MF_DIR}/merge_rexture/shaders/rx_fill.comp
   ${RAWR_MF_DIR}/merge_rexture/shaders/rx_robust.comp
   ${RAWR_MF_DIR}/merge_rexture/shaders/rx_accumulate.comp
@@ -121,9 +122,8 @@ set(RAWR_MF_VARIANTS
   rx_accumulate:rx_accumulate_lean_fit:RX_LEAN_FIT=1
   rx_accumulate:rx_accumulate_fit_uniform_black:RX_FIT_UNIFORM_BLACK=1
   rx_accumulate:rx_accumulate_shadow:RX_SHADOW=1
-  rx_robust:rx_robust_shadow:RX_SHADOW=1
+  rx_robust:rx_robust_shadow:RX_SHADOW=1+RX_SAMPLED=1
   rx_cand_select:rx_cand_select_lean:RX_LEAN=1
-  rx_lk:rx_lk_fine:RX_LK_FINE=1
   rx_block_match_r1:rx_block_match_r1_sq:RX_SQ=1
   rx_finalize:rx_merged_cfa:RX_MERGED_CFA=1
   rx_frame_prep:rx_frame_prep_quad:RX_QUAD=1
@@ -131,13 +131,24 @@ set(RAWR_MF_VARIANTS
   rx_finalize:rx_merged_cfa_quad:RX_MERGED_CFA=1+RX_QUAD=1
   rx_fb_flags:rx_fb_flags_quad:RX_QUAD=1
   rx_frame_prep:rx_frame_prep_ladder:RX_LADDER=1
-  rx_robust:rx_robust_ladder:RX_LADDER=1
+  rx_robust:rx_robust_ladder:RX_LADDER=1+RX_SAMPLED=1
   rx_accumulate:rx_accumulate_ladder:RX_LADDER=1+RX_LEAN=1
   rx_finalize:rx_finalize_ladder:RX_LADDER=1
   rx_finalize:rx_merged_cfa_ladder:RX_MERGED_CFA=1+RX_LADDER=1
   rx_kernel_cov:rx_kernel_cov_ladder:RX_LADDER=1
   rx_even:rx_even_ladder:RX_LADDER=1
-  rx_moving:rx_moving_ladder:RX_LADDER=1)
+  rx_moving:rx_moving_ladder:RX_LADDER=1
+  rx_frame_prep:rx_frame_prep_half:RX_HALF=1
+  rx_frame_prep:rx_frame_prep_quad_half:RX_QUAD=1+RX_HALF=1
+  rx_frame_prep:rx_frame_prep_ladder_half:RX_LADDER=1+RX_HALF=1
+  rx_pyramid:rx_pyramid_half:RX_HALF=1
+  rx_ref_tiles:rx_ref_tiles_half:RX_HALF=1
+  rx_block_match:rx_block_match_half:RX_HALF=1
+  rx_lk:rx_lk_half:RX_HALF=1
+  rx_robust:rx_robust_sampled:RX_SAMPLED=1
+  rx_accumulate:rx_accumulate_lean_sampled:RX_LEAN=1+RX_SAMPLED=1
+  rx_accumulate:rx_accumulate_lean_fit_sampled:RX_LEAN_FIT=1+RX_SAMPLED=1
+  rx_accumulate:rx_accumulate_fit_uniform_black_sampled:RX_FIT_UNIFORM_BLACK=1+RX_SAMPLED=1)
 file(GLOB RAWR_RX_GLSL_ALL ${RAWR_MF_DIR}/merge_rexture/shaders/*.glsl)
 foreach(RAWR_MF_VARIANT IN LISTS RAWR_MF_VARIANTS)
   string(REPLACE ":" ";" RAWR_MF_V ${RAWR_MF_VARIANT})
