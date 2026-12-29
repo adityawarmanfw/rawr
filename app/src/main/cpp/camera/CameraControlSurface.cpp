@@ -132,6 +132,9 @@ void CameraControlSurface::setFaceDetectionEnabled(bool enabled) {
 void CameraControlSurface::setVideoMode(bool video, int fps) {
     if (cameraController_) cameraController_->setVideoMode(video, fps);
 }
+int CameraControlSurface::videoFpsMax() const {
+    return cameraController_ ? cameraController_->controlState().capabilities.videoFpsMax : 0;
+}
 bool CameraControlSurface::setRecordingFps(int fps) {
     return cameraController_ && cameraController_->setRecordingFps(fps);
 }

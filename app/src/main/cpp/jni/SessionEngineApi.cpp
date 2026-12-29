@@ -208,6 +208,8 @@ bool canRecoverStills(EngineHandle h) noexcept { return h && engine(h)->cameraCo
 void setVideoMode(EngineHandle h, bool video, int fps) noexcept {
     if (!h) return;
     engine(h)->cameraControls().setVideoMode(video, fps);
+    // The lens may not run the asked rate; frame for the one it gets.
+    if (const int fpsMax = engine(h)->cameraControls().videoFpsMax(); fpsMax > 0) fps = std::min(fps, fpsMax);
     engine(h)->setVideoHighFps(video && fps > 30);
 }
 void setShutterAngleDegrees(EngineHandle h, double degrees) noexcept {

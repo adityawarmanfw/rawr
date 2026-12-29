@@ -65,7 +65,8 @@ internal class NativeCaptureSnapshotPresentation {
         // Lens settings can change the list without restarting the camera.
         val lenses: List<LensCapability>,
         val cameraProfileId: String,
-        val dngOnly: Boolean
+        val dngOnly: Boolean,
+        val videoFpsMax: Int
     ) {
         companion object {
             fun from(s: NativeCameraUiSnapshot, fps: Int?) = CapabilityContext(
@@ -74,7 +75,8 @@ internal class NativeCaptureSnapshotPresentation {
                 s.manualExposureSupported, s.shutterPrioritySupported, s.isoPrioritySupported,
                 s.tapAfSupported, s.manualFocusSupported, s.focusDistanceReadoutTrustworthy,
                 s.minimumFocusDistance, s.hyperfocalDistance, s.manualWhiteBalanceSupported, s.supportedAwbModes,
-                fps, if (fps != null) s.shutterAngleChoices else emptyList(), s.profileLenses, s.cameraProfileId, s.dngOnly
+                fps, if (fps != null) s.shutterAngleChoices else emptyList(), s.profileLenses, s.cameraProfileId, s.dngOnly,
+                s.videoFpsMax
             )
         }
     }

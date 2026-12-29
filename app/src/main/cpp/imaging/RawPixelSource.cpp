@@ -172,4 +172,29 @@ std::string rawContentStatsLine(const RawPixelSource& source, const RawContentSt
     return out.str();
 }
 
+std::optional<RawPictureExtent> rawPictureExtent(const RawPixelSource& s) noexcept {
+    constexpr uint32_t kSamples = 64, kFilled = 16;
+    if (!s.base || s.width < kSamples * 2 || s.height < kSamples * 2 || s.rowStrideBytes < minimumRowBytes(s.format, s.width))
+        return std::nullopt;
+    const auto rowFilled = [&](uint32_t y) {
+        uint32_t filled = 0;
+        for (uint32_t i = 0; i < kSamples; ++i) filled += readRawPixel(s, s.width / kSamples * i, y) != 0;
+        return filled >= kFilled;
+    };
+    RawPictureExtent e;
+    while (e.firstRow < s.height && !rowFilled(e.firstRow)) ++e.firstRow;
+    if (e.firstRow == s.height) return std::nullopt;
+    e.endRow = s.height;
+    while (!rowFilled(e.endRow - 1)) --e.endRow;
+    const uint32_t rows = e.endRow - e.firstRow;
+    const auto columnFilled = [&](uint32_t x) {
+        uint32_t filled = 0;
+        for (uint32_t i = 0; i < kSamples; ++i) filled += readRawPixel(s, x, e.firstRow + uint32_t(uint64_t(rows) * i / kSamples)) != 0;
+        return filled >= kFilled;
+    };
+    e.endColumn = s.width;
+    while (e.endColumn > 1 && !columnFilled(e.endColumn - 1)) --e.endColumn;
+    return e;
+}
+
 }  // namespace rawrcam::imaging

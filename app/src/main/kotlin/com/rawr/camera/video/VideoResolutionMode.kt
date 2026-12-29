@@ -11,14 +11,17 @@ enum class VideoResolutionMode(val label: String) {
 
     fun resolve(
         cameraSnapshot: JSONObject,
-        aspect: VideoAspect = VideoAspect.Native
+        aspect: VideoAspect = VideoAspect.Native,
+        fps: Int = 30
     ): VideoFrameSize {
         val rawWidth = cameraSnapshot.optInt("rawWidth")
         val rawHeight = cameraSnapshot.optInt("rawHeight")
         require(rawWidth > 0 && rawHeight > 0) { "Active RAW camera geometry is unavailable" }
-        // Image area without padded raw edges (lens profile cropEdges): Open Gate records just that.
-        val keptWidth = cameraSnapshot.optInt("keptWidth").takeIf { it in 1..rawWidth } ?: rawWidth
-        val keptHeight = cameraSnapshot.optInt("keptHeight").takeIf { it in 1..rawHeight } ?: rawHeight
+        // Image area without padded raw edges (lens profile cropEdges, cropEdgesHighFps above 30 fps):
+        // Open Gate records just that.
+        val suffix = if (fps > 30) "HighFps" else ""
+        val keptWidth = cameraSnapshot.optInt("keptWidth$suffix").takeIf { it in 1..rawWidth } ?: rawWidth
+        val keptHeight = cameraSnapshot.optInt("keptHeight$suffix").takeIf { it in 1..rawHeight } ?: rawHeight
         val size = videoCropRequest(this, aspect)?.resolve(keptWidth, keptHeight)
             ?: VideoFrameSize(keptWidth and -2, keptHeight and -2)
         require(size.width > 0 && size.height > 0 &&

@@ -345,6 +345,7 @@ class SessionEngine {
         [this](const std::string& line) { appendDiagnostic(line); },
         [this](const std::string& line) { recordPipelineAuditLine(line); }};
     uint64_t captureReaderGeneration_ = 0;
+    std::atomic<uint64_t> rawPictureWanted_{0};  // generation whose next frame is measured
     std::atomic<uint32_t> fullSizeFrames_{0};
     std::atomic<int64_t> fullSizeArrivalNs_{0};
     std::atomic<uint64_t> fullSizeSensorNs_{0};

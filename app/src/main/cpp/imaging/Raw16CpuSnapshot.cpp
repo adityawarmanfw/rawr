@@ -286,4 +286,25 @@ std::string sampleRawContentStats(AImage* image, AHardwareBuffer* ahb, int acqui
     return line;
 }
 
+std::optional<RawPictureExtent> measureRawPicture(AImage* image, AHardwareBuffer* ahb, int acquireFenceFd) {
+    if (!image || !ahb) return std::nullopt;
+    AHardwareBuffer_Desc desc{};
+    AHardwareBuffer_describe(ahb, &desc);
+    const auto format = rawPixelFormatOf(image);
+    int32_t rowStride = 0;
+    if (!(desc.usage & AHARDWAREBUFFER_USAGE_CPU_READ_MASK) || !format ||
+        AImage_getPlaneRowStride(image, 0, &rowStride) != AMEDIA_OK || rowStride <= 0)
+        return std::nullopt;
+    const int fence = acquireFenceFd >= 0 ? dup(acquireFenceFd) : -1;
+    void* address = nullptr;
+    if (AHardwareBuffer_lock(ahb, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, fence, nullptr, &address) != 0 || !address)
+        return std::nullopt;
+    const auto extent = rawPictureExtent({static_cast<const uint8_t*>(address), *format, desc.width, desc.height,
+                                          static_cast<size_t>(rowStride)});
+    int releaseFence = -1;
+    AHardwareBuffer_unlock(ahb, &releaseFence);
+    if (releaseFence >= 0) close(releaseFence);
+    return extent;
+}
+
 }  // namespace rawrcam::imaging

@@ -254,6 +254,7 @@ SessionEngine::SessionEngine(std::string filesDir) : filesDir_(std::move(filesDi
         }
         fullSize_.arrived.notify_all();
     };
+    callbacks.measureRawPicture = [this](uint64_t generation) { rawPictureWanted_.store(generation, std::memory_order_release); };
     callbacks.submitMetadata = [this](const rawrcam::metadata::FrameMetadataSnapshot& metadata) {
         return submitMetadata(metadata);
     };
@@ -261,6 +262,7 @@ SessionEngine::SessionEngine(std::string filesDir) : filesDir_(std::move(filesDi
     auto controller = std::make_unique<rawrcam::camera::NativeCameraController>(std::move(callbacks));
     controller->setSensitivityCalibrationStore(filesDir_ + "/rawrcam_iso_calibration.txt");
     controller->setStartLadderStore(filesDir_ + "/rawrcam_start_ladder.txt");
+    controller->setHighFpsStore(filesDir_ + "/rawrcam_high_fps.txt");
     cameraControls_.attach(std::move(controller));
     look_.start();
     videoSession_.startPrewarm();
@@ -472,7 +474,14 @@ bool SessionEngine::submitMetadata(const metadata::FrameMetadataSnapshot& metada
     }
     return ingressQueue_.enqueue(metadata);
 }
-void SessionEngine::enqueueRawFrame(imaging::AcquiredRawFrame frame) { ingressQueue_.enqueue(std::move(frame)); }
+void SessionEngine::enqueueRawFrame(imaging::AcquiredRawFrame frame) {
+    if (auto wanted = frame.generation; wanted != 0 && rawPictureWanted_.compare_exchange_strong(wanted, 0)) {
+        if (const auto e = imaging::measureRawPicture(frame.image, frame.ahb, frame.acquireFenceFd))
+            if (auto* controller = cameraControls_.controller())
+                controller->rawPictureMeasured(frame.generation, e->firstRow, e->endRow, e->endColumn);
+    }
+    ingressQueue_.enqueue(std::move(frame));
+}
 void SessionEngine::stopIngress() { ingressQueue_.stop(); }
 void SessionEngine::tickRawReaderUsage() {
     const auto failed = failedCameraGeneration_.exchange(0);

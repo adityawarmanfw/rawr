@@ -87,6 +87,11 @@ struct CameraControlCapabilities {
     // equal to rawWidth/rawHeight when nothing is dropped. Open Gate size.
     int32_t keptWidth = 0;
     int32_t keptHeight = 0;
+    // The same above 30 fps (image.cropEdgesHighFps on top of cropEdges).
+    int32_t keptWidthHighFps = 0;
+    int32_t keptHeightHighFps = 0;
+    // Highest video rate this lens offers (HighFpsSensorMode.h); 0 = not known yet.
+    int32_t videoFpsMax = 0;
     // Active camera profile and the route used by each of its lenses.
     std::string cameraProfileId;
     std::vector<CameraProfileLens> profileLenses;

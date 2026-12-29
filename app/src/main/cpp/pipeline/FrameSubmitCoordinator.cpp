@@ -331,7 +331,13 @@ std::optional<FrameSubmitCoordinator::AcquiredSubmit> FrameSubmitCoordinator::ac
             vkCheck(preview, "video preview fence status");
     }
     const bool uiActive = uiPresentationActive_.load(std::memory_order_relaxed) || capturePort_.multiframeEnabled();
-    if (uiActive && !presentationPaused_ && !metadata.hidePreview && !metadata.ringOnly && swapchainRenderer_.ready() && !slot->previewSubmitted) {
+    // Recording above 30 fps: refresh the viewfinder on every other frame. The
+    // recorded video is untouched; the skipped frames save the monitor write
+    // in the tonemap plus the scopes/present pass (~1.2 ms GPU at 4K60).
+    const bool monitorThrottled =
+        videoIndex && videoHighFps_.load(std::memory_order_relaxed) && ((videoMonitorTick_++ & 1u) != 0u);
+    if (uiActive && !presentationPaused_ && !metadata.hidePreview && !metadata.ringOnly && swapchainRenderer_.ready() &&
+        !slot->previewSubmitted && !monitorThrottled) {
         uint32_t index = 0;
         const VkResult acquire = swapchainRenderer_.acquireNextImage(slot->imageAvailable, &index);
         trace.record(rawrcam::diagnostics::RuntimeTraceStage::SwapAcquire, params.timestampNs, metadata.frameOrdinal,
@@ -349,7 +355,7 @@ std::optional<FrameSubmitCoordinator::AcquiredSubmit> FrameSubmitCoordinator::ac
         } else {
             vkCheck(acquire, "vkAcquireNextImageKHR");
         }
-    } else if (videoIndex) {
+    } else if (videoIndex && !monitorThrottled) {
         ++previewSkippedDuringVideo_;
     }
     // A ring-only frame has no output, yet must be submitted to reach the ring.
@@ -549,8 +555,10 @@ void FrameSubmitCoordinator::submitSplitVideoAndMonitor(const SubmitParams& para
         waits[waitCount] = slot->cameraAcquire;
         stages[waitCount++] = rawWaitStage;
     }
-    waits[waitCount] = videoOutput_->available(slotIndex);
-    stages[waitCount++] = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+    if (const VkSemaphore available = videoOutput_->available(slotIndex)) {
+        waits[waitCount] = available;
+        stages[waitCount++] = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+    }
 
     // Each frame goes to the queue in three parts (demosaic, post, tonemap).
     VkCommandBuffer current = slot->videoCommand;
@@ -675,7 +683,7 @@ void FrameSubmitCoordinator::submitSplitVideoAndMonitor(const SubmitParams& para
         vkCheck(vkResetCommandBuffer(slot->command, 0), "video monitor reset command");
         vkCheck(vkBeginCommandBuffer(slot->command, &begin), "video monitor begin command");
         videoOutput_->beginMonitorTiming(slot->command, slotIndex);
-        const auto extent = videoOutput_->extent();
+        const auto extent = videoOutput_->monitorExtent();
         resources_.recorder()->recordVideoScopes(slot->command, slotIndex, videoOutput_->monitorView(slotIndex),
                                                  videoOutput_->monitorImage(slotIndex), extent.width, extent.height,
                                                  config_.sensorOrientationDegrees, scopeDeviceRotationDegrees_);
@@ -905,8 +913,10 @@ void FrameSubmitCoordinator::submitAndPresent(const SubmitParams& params, const 
         stages[waitCount++] = recorded.rawWaitStage;
     }
     if (acquired.videoIndex && videoOutput_) {
-        waits[waitCount] = videoOutput_->available(slotIndex);
-        stages[waitCount++] = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+        if (const VkSemaphore available = videoOutput_->available(slotIndex)) {
+            waits[waitCount] = available;
+            stages[waitCount++] = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+        }
     }
 
     VkSubmitInfo si{};

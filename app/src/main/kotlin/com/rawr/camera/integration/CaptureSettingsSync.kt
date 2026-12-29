@@ -115,6 +115,12 @@ internal class CaptureSettingsSync(
             previewCoordinator.setAutoMinFps(com.rawr.camera.settings.model.autoMinFpsForId(it))
         }
         syncSetting({ it.persistZslRingEnabled }) { previewCoordinator.setPersistZslRingEnabled(it) }
+        // Video mode and fps reach the engine before the camera opens (this binding is part of the initial-config
+        // gate). A 60 fps sensor mode can pad more rows and need another session; sent later, the first viewfinder
+        // frames are cropped for 30 fps and then jump.
+        syncSetting({ it.isVideo to com.rawr.camera.settings.model.videoFpsOrDefault(it.videoFps) }) { (video, fps) ->
+            previewCoordinator.setVideoMode(video, fps)
+        }
         syncSetting({ it.photoLensShadingEnabled }) { previewCoordinator.setLensShadingCorrectionEnabled(it) }
         // The viewfinder frames what the current mode saves.
         syncSetting({ if (it.isVideo) it.videoDistortionCorrectionEnabled else it.distortionCorrectionEnabled }) {
