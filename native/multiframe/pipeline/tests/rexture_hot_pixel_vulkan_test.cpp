@@ -1,6 +1,8 @@
 // Hot pixel removal (HotPixelRemoval.h) on a synthetic burst: nine flat RGGB frames with a gradient of levels, holding
 //  - a stuck pixel and a clump of three pixels (defects: replaced in every frame by their same-colour median),
-//  - a small blurred light and a one-pixel line (real detail: untouched).
+//  - a small blurred light and a one-pixel line (real detail: untouched),
+//  - a dark patch with dim dots: a red one one step up and a green one two steps up (replaced), a green one a single
+//    step up and a 2x2 block two steps up (untouched). With a noisy noise model the dim dots stay as well.
 // Nine frames so the sum takes two passes.
 #include <rawr/raw_gpu_pipeline/HotPixelRemoval.h>
 
@@ -16,6 +18,7 @@
 namespace {
 constexpr std::uint32_t W = 96, H = 64, N = 9;
 constexpr std::uint16_t kLevel = 80;  // 16 codes above the black level of 64
+constexpr std::uint16_t kDark = 66;
 std::vector<std::uint16_t> scene(std::uint32_t frame) {
     std::vector<std::uint16_t> f(W * H, kLevel);
     const auto set = [&](std::uint32_t x, std::uint32_t y, int v) { f[y * W + x] = std::uint16_t(v); };
@@ -27,6 +30,13 @@ std::vector<std::uint16_t> scene(std::uint32_t frame) {
         for (int dx = -3; dx <= 3; ++dx)
             set(std::uint32_t(24 + dx), std::uint32_t(44 + dy), kLevel + int(std::lround(200.0 * std::exp(-(dx * dx + dy * dy) / 3.0))));
     for (std::uint32_t x = 56; x < 84; ++x) set(x, 45, 200);  // a thin line
+    for (std::uint32_t y = 4; y < 36; ++y)                    // a dark patch, 2 codes above black
+        for (std::uint32_t x = 56; x < 92; ++x) set(x, y, kDark);
+    set(66, 10, kDark + 1);                                   // dim dots: red, green below its limit, green above it
+    set(75, 10, kDark + 1);
+    set(75, 20, kDark + 2);
+    for (std::uint32_t y = 26; y < 28; ++y)
+        for (std::uint32_t x = 68; x < 70; ++x) set(x, y, kDark + 2);
     return f;
 }
 }  // namespace
@@ -97,27 +107,43 @@ int main() {
         }
         VulkanExecutor executor;
         executor.initialize(c.dev, false);
-        executor.beginBatch();
-        *static_cast<std::uint32_t*>(mapped(list)) = 0u;
-        oneShot([&] {
-            hot_pixels::recordSum(executor, cmd, views.data(), 8u, sum.b, W, H, true);
-            hot_pixels::recordSum(executor, cmd, views.data() + 8, N - 8u, sum.b, W, H, false);
-            hot_pixels::recordFind(executor, cmd, sum.b, list.b, {{64.0f, 64.0f, 64.0f, 64.0f}, 1023.0f}, N, W, H, 0u, H);
-        });
         void* listData = nullptr;
-        vkUnmapMemory(c.dev, list.m);
         vktest::ck(vkMapMemory(c.dev, list.m, 0, list.size, 0, &listData), "map list");
         const auto* found = static_cast<const std::uint32_t*>(listData);
+        // The list the find step makes under a noise model, without repeats.
+        const auto find = [&](float beta) {
+            hot_pixels::Levels levels{{64.0f, 64.0f, 64.0f, 64.0f}, 1023.0f};
+            levels.noiseBeta = beta;
+            executor.beginBatch();
+            *static_cast<std::uint32_t*>(listData) = 0u;
+            oneShot([&] {
+                hot_pixels::recordSum(executor, cmd, views.data(), 8u, sum.b, W, H, true);
+                hot_pixels::recordSum(executor, cmd, views.data() + 8, N - 8u, sum.b, W, H, false);
+                hot_pixels::recordFind(executor, cmd, sum.b, list.b, levels, N, W, H, 0u, H);
+            });
+            std::vector<std::uint32_t> u(found + 1, found + 1 + std::min(found[0], hot_pixels::kListCapacity));
+            std::sort(u.begin(), u.end());
+            u.erase(std::unique(u.begin(), u.end()), u.end());
+            return u;
+        };
+        const auto at = [](std::uint32_t x, std::uint32_t y) { return y * W + x; };
+        const std::vector<std::uint32_t> bright{at(20, 20), at(48, 20), at(49, 20), at(48, 21)};
+        const std::vector<std::uint32_t> dim{at(66, 10), at(75, 20)};
+        const auto sorted = [](std::vector<std::uint32_t> v) {
+            std::sort(v.begin(), v.end());
+            return v;
+        };
+        // One step of noise in a frame (a third in the mean of nine) keeps the dim dots.
+        bool ok = find(1.0f / (959.0f * 959.0f)) == sorted(bright);
+        if (!ok) std::fprintf(stderr, "the noisy model listed something else\n");
+        const auto unique = find(0.0f);
         const std::uint32_t sites = found[0];
-        std::vector<std::uint32_t> unique(found + 1, found + 1 + std::min(sites, hot_pixels::kListCapacity));
-        std::sort(unique.begin(), unique.end());
-        unique.erase(std::unique(unique.begin(), unique.end()), unique.end());
-        const std::vector<std::uint32_t> expected{20u * W + 20u, 20u * W + 48u, 20u * W + 49u, 21u * W + 48u};
-        std::vector<std::uint32_t> sortedExpected = expected;
-        std::sort(sortedExpected.begin(), sortedExpected.end());
-        bool ok = unique == sortedExpected;
-        if (!ok)
+        std::vector<std::uint32_t> expected = bright;
+        expected.insert(expected.end(), dim.begin(), dim.end());
+        if (unique != sorted(expected)) {
+            ok = false;
             for (const auto s : unique) std::fprintf(stderr, "listed %u,%u\n", s % W, s / W);
+        }
         for (std::uint32_t k = 0; k < N && ok; ++k) {
             executor.beginBatch();
             oneShot([&] {
@@ -130,7 +156,8 @@ int main() {
                 vkCmdCopyImageToBuffer(cmd, images[k].i, VK_IMAGE_LAYOUT_GENERAL, staging.b, 1, &copy);
             });
             auto want = scene(k);
-            for (const auto s : expected) want[s] = kLevel;
+            for (const auto s : bright) want[s] = kLevel;
+            for (const auto s : dim) want[s] = kDark;
             if (std::memcmp(bytes, want.data(), want.size() * 2u) != 0) {
                 ok = false;
                 for (std::uint32_t i = 0; i < W * H; ++i)

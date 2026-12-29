@@ -20,6 +20,8 @@ void recordSum(VulkanExecutor& executor, VkCommandBuffer cmd, const VkImageView*
 struct Levels {
     std::array<float, 4> black{};  // per raster phase
     float white = 1.0f;
+    float noiseAlpha = 0.0f, noiseBeta = 0.0f;  // one frame: variance = alpha * x + beta, x normalised black..white
+    std::uint32_t greenParity = 1u;             // (x + y) & 1 of the green sites
 };
 // Appends the defects of rows [row0, row0 + rows) to list; its count word must be zero before the first rows.
 void recordFind(VulkanExecutor& executor, VkCommandBuffer cmd, VkBuffer sum, VkBuffer list, const Levels& levels,

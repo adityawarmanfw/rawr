@@ -1,18 +1,21 @@
 #version 450
 // Hot pixel removal, step 2: lists the defective pixels of the burst's mean frame (given as the per-pixel sum of N
 // frames). Hot pixels keep their place while the scene moves with the hand, so the mean shows them with little noise.
-// The union of three rules; "steps" are 10-bit codes above black, "same colour" the eight neighbours two pixels away.
+// The union of four rules; "steps" are 10-bit codes above black, "same colour" the eight neighbours two pixels away.
 //  1. Lone outlier: rises above every same-colour neighbour by more than 5 steps and by twice their spread, and at most
 //     one touching pixel rises with it.
 //  2. Dark surround (after Paulo Goncalves): above 6 steps, with every same-colour and touching pixel below a third of
 //     it; one touching partner up to the same value is allowed and is defective too.
 //  3. Small group: an island of 3 or 4 touching pixels that rise together out of their surround. A blurred light lights
 //     more pixels than that and is left alone.
+//  4. Dim dot: in dark surroundings (same-colour median below 8 steps), a lone pixel only a step or so above them, which
+//     still shows once a dark shot is brightened. It must rise more than 0.8 steps on red and blue or 1.5 on green,
+//     and more when the noise left in the mean (from the noise model) is larger.
 // Rules 2 and 3 compare whole numbers, so a value exactly on a threshold decides the same way on every GPU.
 layout(local_size_x = 16, local_size_y = 16) in;
 layout(set = 0, binding = 0) readonly buffer Sum { uint s[]; };
 layout(set = 0, binding = 1) buffer List { uint count; uint site[]; };
-layout(push_constant) uniform P { vec4 black; int w, h, frames, row0; float white; int capacity; } p;
+layout(push_constant) uniform P { vec4 black; int w, h, frames, row0; float white; int capacity; float alpha, beta; int green; } p;
 
 float scale;
 float blackAt(ivec2 n) { return p.black[(n.y & 1) * 2 + (n.x & 1)]; }
@@ -95,10 +98,34 @@ void island(ivec2 q) {
     for (int k = 0; k < n; ++k) append(isl[k]);
 }
 
+void dim(ivec2 q) {
+    if (q.x < 4 || q.y < 4 || q.x >= p.w - 4 || q.y >= p.h - 4) return;
+    float med = median8(q), e = at(q) - med;
+    if (med >= 8.0 || e <= 0.8) return;
+    float noise = 959.0 * sqrt(max(p.alpha * med / 959.0, 0.0) + p.beta) / sqrt(float(p.frames));   // of the mean, in steps
+    bool isGreen = ((q.x + q.y) & 1) == p.green;
+    if (e <= (isGreen ? max(1.5, 9.0 * noise) : max(0.8, 5.0 * noise))) return;
+    int high = 0;   // one same-colour neighbour may be half as high; more means grain or texture
+    for (int dy = -2; dy <= 2; dy += 2)
+        for (int dx = -2; dx <= 2; dx += 2) {
+            if (dx == 0 && dy == 0) continue;
+            if (at(q + ivec2(dx, dy)) - med >= 0.5 * e && ++high > 1) return;
+        }
+    int rises = 0;  // and at most one touching pixel rises with it
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx) {
+            if (dx == 0 && dy == 0) continue;
+            ivec2 t = q + ivec2(dx, dy);
+            if (at(t) - median8(t) > 0.35 * e && ++rises > 1) return;
+        }
+    append(q);
+}
+
 void main() {
     ivec2 q = ivec2(int(gl_GlobalInvocationID.x), int(gl_GlobalInvocationID.y) + p.row0);
     if (q.x < 2 || q.y < 2 || q.x >= p.w - 2 || q.y >= p.h - 2) return;
     scale = 959.0 / (p.white - p.black.x);
+    dim(q);
     float v = at(q);
     if (v <= 5.0) return;
     island(q);

@@ -640,6 +640,15 @@ std::int32_t AndroidBurstCoordinator::findHotPixels(const std::vector<BurstFrame
     auto* list = static_cast<std::uint32_t*>(defectList_.mapped);
     list[0] = 0u;
     hot_pixels::Levels levels{frames[ref].parameters.normalization.blackByPhase, frames[ref].parameters.normalization.whiteLevel};
+    levels.noiseAlpha = merge_.noiseAlpha;  // the burst's fit when there is one
+    levels.noiseBeta = merge_.noiseBeta;
+    if (merge_.sensorNoiseProfile) {
+        const auto& n = *merge_.sensorNoiseProfile;
+        levels.noiseAlpha = .25f * (n.slopeBySite[0] + n.slopeBySite[1] + n.slopeBySite[2] + n.slopeBySite[3]);
+        levels.noiseBeta = .25f * (n.offsetBySite[0] + n.offsetBySite[1] + n.offsetBySite[2] + n.offsetBySite[3]);
+    }
+    const auto cfa = static_cast<std::uint32_t>(merge_.cfa);
+    levels.greenParity = cfa == 0u || cfa == 3u ? 1u : 0u;  // RGGB, BGGR
     // In bands of about 4 MP, so the preview gets the GPU in between.
     const std::uint32_t band = std::max(16u, (4u << 20) / width_ / 16u * 16u);
     for (std::uint32_t row = 0; row < height_; row += band)

@@ -34,13 +34,18 @@ void recordFind(VulkanExecutor& executor, VkCommandBuffer cmd, VkBuffer sum, VkB
         std::int32_t w, h, frames, row0;
         float white;
         std::int32_t capacity;
+        float alpha, beta;
+        std::int32_t green;
     } pc{{levels.black[0], levels.black[1], levels.black[2], levels.black[3]},
          std::int32_t(width),
          std::int32_t(height),
          std::int32_t(frames),
          std::int32_t(row0),
          levels.white,
-         std::int32_t(kListCapacity)};
+         std::int32_t(kListCapacity),
+         levels.noiseAlpha,
+         levels.noiseBeta,
+         std::int32_t(levels.greenParity)};
     executor.record(cmd, ShaderId::RxHotFind, {{}, {{0u, sum}, {1u, list}}}, &pc, sizeof(pc), groups(width, 16u), groups(rows, 16u));
     barrier(cmd);
 }
