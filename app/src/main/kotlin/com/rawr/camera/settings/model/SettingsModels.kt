@@ -1103,7 +1103,7 @@ fun com.rawr.camera.video.VideoResolutionMode.persistedId(): String = when (this
     com.rawr.camera.video.VideoResolutionMode.HD1080 -> "1080p"
 }
 
-/** Recording frame rate clamp; only 24 and 30 are supported by the native recorder. */
+/** Recording frame rate clamp to the rates the app knows; the lens decides whether it runs 60. */
 fun videoFpsOrDefault(fps: Int): Int = if (fps in com.rawr.camera.architecture.VIDEO_FPS_CHOICES) fps else 30
 
 /** Linear AE post-gain cap for an ID (gain.100=1x, gain.200=2x, gain.400=4x). Defaults to 4x. */

@@ -240,6 +240,16 @@ struct LensRoute {
     uint32_t highFpsCropTop = 0;
     uint32_t highFpsCropRight = 0;
     uint32_t highFpsCropBottom = 0;
+    // Runtime only, not profile fields (HighFpsSensorMode.h). highFpsRequested: the controller wants this start above
+    // 30 fps. The rest is CameraDeviceSession::select's answer: whether this session is the 60 fps one, the way it uses
+    // (HighFpsWay::id, -1: the lens has none left or needs none), the lens's key in HighFpsMemory, whether its picture
+    // area was measured, and the highest video rate the lens offers.
+    bool highFpsRequested = false;
+    bool highFpsActive = false;
+    int highFpsWay = -1;
+    std::string highFpsMemoryKey;
+    bool highFpsMeasured = false;
+    int32_t videoFpsMax = 30;
     // Lens distortion calibration when the camera reports none (vendor
     // calibration): undistorts photo renders and goes into the DNG as a
     // WarpRectilinear opcode. Defined on its own frame size, scaled to others.

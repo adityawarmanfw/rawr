@@ -4,6 +4,7 @@
 #include <sys/system_properties.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <sstream>
@@ -54,6 +55,19 @@ CameraControlState readInitialCameraControlState(const ACameraMetadata* characte
         const bool crop = (dropX || dropY) && dropX < route.stream.width && dropY < route.stream.height;
         state.capabilities.keptWidth = static_cast<int32_t>(crop ? route.stream.width - dropX : route.stream.width);
         state.capabilities.keptHeight = static_cast<int32_t>(crop ? route.stream.height - dropY : route.stream.height);
+        const uint64_t hiX = uint64_t(std::max(route.cropLeft, route.highFpsCropLeft)) +
+                             std::max(route.cropRight, route.highFpsCropRight);
+        const uint64_t hiY = uint64_t(std::max(route.cropTop, route.highFpsCropTop)) +
+                             std::max(route.cropBottom, route.highFpsCropBottom);
+        const bool hiCrop = (hiX || hiY) && hiX < route.stream.width && hiY < route.stream.height;
+        state.capabilities.keptWidthHighFps = static_cast<int32_t>(hiCrop ? route.stream.width - hiX : route.stream.width);
+        state.capabilities.keptHeightHighFps = static_cast<int32_t>(hiCrop ? route.stream.height - hiY : route.stream.height);
+        state.capabilities.videoFpsMax = route.videoFpsMax;
+        // A phone can run 60 fps with its key and not list the range; this session may ask for it.
+        const std::array<int32_t, 2> highFps{60, 60};
+        auto& ranges = state.capabilities.aeTargetFpsRanges;
+        if (route.highFpsActive && std::find(ranges.begin(), ranges.end(), highFps) == ranges.end())
+            ranges.push_back(highFps);
     }
 
     if (const auto e = entry(characteristics, ACAMERA_SENSOR_INFO_SENSITIVITY_RANGE);

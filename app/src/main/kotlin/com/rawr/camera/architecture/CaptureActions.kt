@@ -58,12 +58,12 @@ data class SetCaptureGrid(val mode: GridMode) : PresentationCaptureAction
 
 data object CycleVideoResolution : PresentationCaptureAction
 
-/**
- * Video frame rates the fps button cycles through. The native side takes any positive value
- * (CameraCadencePolicy derives the frame period from it), and the camera session opens at the
- * lens profile's own frame rate, so a rate the lens can't sustain simply records slower than asked.
- */
-val VIDEO_FPS_CHOICES = listOf(24, 30, 60, 120)
+/** Video frame rates the app knows; a lens offers those up to its CameraCapabilities.videoFpsMax. */
+val VIDEO_FPS_CHOICES = listOf(24, 30, 60)
+
+/** The rates a lens with this ceiling offers. Until the camera has named it (0): up to 30 fps. */
+fun videoFpsChoices(videoFpsMax: Int): List<Int> =
+    VIDEO_FPS_CHOICES.filter { it <= maxOf(videoFpsMax, 30) }
 
 data object CycleVideoFps : PresentationCaptureAction
 

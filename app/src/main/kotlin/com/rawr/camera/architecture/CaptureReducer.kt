@@ -119,8 +119,8 @@ object CaptureReducer {
         ToggleVideoLog -> if (state.captureMode == CaptureMode.Video) state.copy(videoLogEnabled = !state.videoLogEnabled) else state
 
         CycleVideoFps -> {
-            val next = VIDEO_FPS_CHOICES.getOrNull(VIDEO_FPS_CHOICES.indexOf(state.videoFps) + 1)
-            state.copy(videoFps = next ?: VIDEO_FPS_CHOICES.first())
+            val choices = videoFpsChoices(state.capabilities.videoFpsMax)
+            state.copy(videoFps = choices.firstOrNull { it > state.videoFps } ?: choices.first())
         }
 
         CycleSelfTimer -> {

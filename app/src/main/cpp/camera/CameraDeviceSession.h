@@ -33,7 +33,8 @@ class CameraDeviceSession final {
     // with `stream` resolved, or nullopt when the camera can't be used.
     // retry = a repeat of a start the camera service rejected as unlisted: no discovery sweep and no reject line per
     // attempt (the sweep probes up to 63 ids and logs each), it runs once for the attempt that finds the camera.
-    std::optional<LensRoute> select(const LensRoute&, const Diagnostic&, bool retry = false);
+    std::optional<LensRoute> select(const LensRoute&, const Diagnostic&, bool retry = false,
+                                    const class HighFpsMemory* highFpsMemory = nullptr);
     // True when the last select() failed only because the camera service does not list a camera id this process
     // has opened before: the id comes back once the HAL finishes closing the device (after a forced close).
     bool lastSelectRejectedTransient() const noexcept { return selectRejectedTransient_; }

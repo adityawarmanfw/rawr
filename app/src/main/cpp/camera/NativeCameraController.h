@@ -29,6 +29,8 @@ struct PreviewCallbacks {
     std::function<void(uint64_t)> destroyCaptureWindow;
     std::function<void(uint64_t, int64_t)> captureFailed;  // generation, frame number
     std::function<void(uint64_t, uint64_t)> acquisitionFailed;  // tag 0 = device failure
+    // Measure where the next RAW frame of this generation holds a picture, then call rawPictureMeasured. Must not block.
+    std::function<void(uint64_t)> measureRawPicture;
     std::function<bool(const metadata::FrameMetadataSnapshot&)> submitMetadata;
     std::function<void(const std::string&)> diagnostic;
 };
@@ -103,6 +105,10 @@ class NativeCameraController {
     void setSensitivityCalibrationStore(const std::string& path);
     // File keeping, across launches, the lenses the start ladder proved need RAW-only (no companion).
     void setStartLadderStore(const std::string& path);
+    // 60 fps ways tried on each lens (HighFpsSensorMode.h).
+    void setHighFpsStore(const std::string& path);
+    // The answer to PreviewCallbacks::measureRawPicture; any thread. Rows and columns from the top left corner.
+    void rawPictureMeasured(uint64_t generation, uint32_t firstRow, uint32_t endRow, uint32_t endColumn);
     void setExposureCompensationSteps(int32_t steps);
     // rawr auto exposure (opt-in, color/RawrAutoExposure.h). When enabled
     // and eligible (A/S/I mode, manual sensor control, stills, no spot AE,

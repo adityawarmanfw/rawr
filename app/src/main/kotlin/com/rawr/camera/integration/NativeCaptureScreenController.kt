@@ -529,11 +529,25 @@ class NativeCaptureScreenController(
                 fullSizeBurstsToSingle = maxOf(current.fullSizeBurstsToSingle, snapshot.fullSizeBurstsToSingle)
             )
         }
+        fallBackToLensVideoFps(snapshot)
         val prepared = snapshotPresentation.prepare(state.value, snapshot) ?: return
         update { current ->
             prepared.project(current, focusRequestIds.get(), whiteBalanceRequestIds.get())
         }
         selfTimer.reconcile()
+    }
+
+    /**
+     * The chosen video rate is more than the running lens offers (another lens, or its 60 fps mode did not start):
+     * use its fastest one. The saved choice stays, so the next launch asks for it again.
+     */
+    private fun fallBackToLensVideoFps(snapshot: NativeCameraUiSnapshot) {
+        val current = state.value
+        if (current.captureMode != CaptureMode.Video || !snapshot.videoMode || snapshot.lensId != current.selectedLensId ||
+            snapshot.videoFpsMax <= 0 || current.videoFps <= snapshot.videoFpsMax || videoLocked()) return
+        val fps = videoFpsChoices(snapshot.videoFpsMax).last()
+        update { if (it.videoFps == current.videoFps) it.copy(videoFps = fps) else it }
+        coordinator.setVideoMode(true, state.value.videoFps)
     }
 
     private inline fun update(transform: (CaptureUiState) -> CaptureUiState) {

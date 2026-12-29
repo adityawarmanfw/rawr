@@ -35,6 +35,7 @@
 #include "camera/CameraStartLadder.h"
 #include "camera/CameraWhiteBalanceControls.h"
 #include "camera/FullSizeSequence.h"
+#include "camera/HighFpsSensorMode.h"
 #include "camera/SessionRecipe.h"
 #include "camera/VendorGatePreset.h"
 #include "camera/SensitivityProbeStartup.h"
@@ -195,6 +196,100 @@ struct NativeCameraController::Impl final : CameraEventSink {
     // (capture-stream routes, whose companion is required).
     std::set<std::string> rawOnlyRoutes;
     CameraStartLadder startLadder;
+    // The 60 fps ways of each lens, tried and proven (HighFpsSensorMode.h).
+    HighFpsMemory highFpsMemory;
+    std::string highFpsStorePath;
+    HighFpsWatch highFpsWatch;
+    struct HighFpsRun {
+        bool active = false;     // the running (or starting) session is the 60 fps one
+        bool available = false;  // the lens has a way
+        std::string key;         // HighFpsMemory key
+        HighFpsWay way;
+        HighFpsArea area;        // framed now
+        bool measured = false;   // area comes from a measurement
+        bool asked = false;      // the measurement of this session was asked for
+        int64_t provenMs = 0;    // the rate is proven, the measurement may still come
+        bool restart = false;    // the control tick starts the lens again
+    } highFps;
+    // The measured picture, from the RAW reader's thread: generation, then first row, end row, end column (16 bits each).
+    std::atomic<uint64_t> highFpsPicture{0};
+    std::atomic<uint64_t> highFpsPictureGeneration{0};
+    static constexpr int64_t kHighFpsPictureWaitMs = 1500;
+
+    bool highFpsWantedLocked() const { return cadencePolicy.videoMode() && cadencePolicy.videoFps() > 30; }
+    void saveHighFpsMemoryLocked() const {
+        if (highFpsStorePath.empty()) return;
+        const std::string temp = highFpsStorePath + ".tmp";
+        {
+            std::ofstream out(temp, std::ios::trunc);
+            highFpsMemory.save(out);
+            if (!out) return;
+        }
+        (void)std::rename(temp.c_str(), highFpsStorePath.c_str());
+    }
+    void highFpsFailedLocked(const char* reason, bool crashed) {
+        char fps[32];
+        std::snprintf(fps, sizeof(fps), "%.1f", highFpsWatch.measuredFps());
+        diag("CAMERA_HIGH_FPS_CHECK lens=" + lensId + " way=" + highFps.way.name() + " result=failed reason=" + reason +
+             " sensorFps=" + fps);
+        highFpsWatch.stop();
+        highFps.provenMs = 0;
+        highFpsMemory.failed(highFps.key, highFps.way, crashed);
+        saveHighFpsMemoryLocked();
+    }
+    // True when the 60 fps session failed: the lens starts again, with its next way or at 30 fps.
+    bool noteHighFpsOutcomeLocked(HighFpsWatch::Outcome outcome, bool crashed = false) {
+        if (outcome == HighFpsWatch::Outcome::Failed) {
+            highFpsFailedLocked(highFpsWatch.reason(), crashed);
+            return true;
+        }
+        if (outcome == HighFpsWatch::Outcome::Proven) highFps.provenMs = monotonicMs();
+        return false;
+    }
+    // The rate is proven: keep the way, with the measured picture when there is one.
+    void finishHighFpsCheckLocked(int64_t nowMs) {
+        if (highFps.provenMs == 0) return;
+        const bool arrived = highFpsPictureGeneration.load(std::memory_order_acquire) == deviceSession.generation();
+        if (!highFps.measured && !arrived && nowMs - highFps.provenMs < kHighFpsPictureWaitMs) return;
+        highFps.provenMs = 0;
+        HighFpsArea area{};
+        if (!highFps.measured && arrived) {
+            const uint64_t p = highFpsPicture.load(std::memory_order_acquire);
+            const uint32_t first = uint32_t(p >> 32) & 0xffff, rows = uint32_t(p >> 16) & 0xffff, columns = uint32_t(p) & 0xffff;
+            const auto measured = highFpsAreaFrom(first, rows, columns, highFpsRawWidth, highFpsRawHeight);
+            diag("CAMERA_HIGH_FPS_PICTURE lens=" + lensId + " firstRow=" + std::to_string(first) + " endRow=" +
+                 std::to_string(rows) + " endColumn=" + std::to_string(columns) + " usable=" + (measured ? "1" : "0"));
+            if (!measured) {
+                highFpsFailedLocked("no_picture", false);
+                highFps.restart = true;
+                return;
+            }
+            area = *measured;
+        }
+        char fps[32];
+        std::snprintf(fps, sizeof(fps), "%.1f", highFpsWatch.measuredFps());
+        diag("CAMERA_HIGH_FPS_CHECK lens=" + lensId + " way=" + highFps.way.name() + " result=proven reason=none sensorFps=" + fps);
+        highFpsMemory.proven(highFps.key, highFps.way, area);
+        saveHighFpsMemoryLocked();
+        // The picture is not the assumed one: one more start frames it. Later starts know it.
+        if (area.width && !(area == highFps.area)) highFps.restart = true;
+    }
+    uint32_t highFpsRawWidth = 0;
+    uint32_t highFpsRawHeight = 0;
+    // Moves between the lens's normal session and its 60 fps one. Lenses that need no way keep their session.
+    bool restartForHighFpsLocked(std::unique_lock<std::mutex>& lock) {
+        if (!active || starting || !deviceSession.hasDevice()) return false;
+        const bool wanted = highFpsWantedLocked() && highFps.available && control.capabilities.videoFpsMax > 30;
+        if (wanted == highFps.active) return false;
+        diag(std::string("CAMERA_HIGH_FPS_RESTART lens=") + lensId + " to=" + (wanted ? "60" : "30"));
+        active = false;
+        if (!retireSessionLocked(lock, kStopRetireTimeout, "CAMERA_HIGH_FPS_RESTART"))
+            forceRetireSessionLocked(lock, "CAMERA_HIGH_FPS_RESTART");
+        teardownCameraResourcesLocked(lock);
+        active = true;
+        startLocked(lock);
+        return true;
+    }
     // RAW-only lenses kept across launches (CameraStartLadder::rememberedRawOnly).
     std::string ladderStorePath;
     std::vector<std::string> ladderStoreSaved;
@@ -1120,9 +1215,12 @@ struct NativeCameraController::Impl final : CameraEventSink {
         if (const auto outcome = applyCameraApiOverride(requestedRoute, systemProperty("debug.rawr.camera_api"));
             !outcome.empty())
             diag("CAMERA_API_OVERRIDE lens=" + requestedRoute.lensId + " " + outcome);
+        requestedRoute.highFpsRequested = highFpsWantedLocked();
+        highFpsWatch.stop();
+        highFps = {};
         const std::optional<LensRoute> selected =
             deviceSession.select(requestedRoute, [this](const std::string& line) { diag(line); },
-                                 /*retry=*/selectRetryUntilMs != 0);
+                                 /*retry=*/selectRetryUntilMs != 0, &highFpsMemory);
         if (!selected) {
             starting = false;
             if (deviceSession.lastSelectRejectedTransient()) {
@@ -1143,6 +1241,18 @@ struct NativeCameraController::Impl final : CameraEventSink {
             return;
         }
         const LensRoute& route = *selected;
+        highFps.active = route.highFpsActive;
+        highFps.available = route.highFpsWay >= 0;
+        highFps.key = route.highFpsMemoryKey;
+        highFps.way = HighFpsWay::fromId(std::max(route.highFpsWay, 0));
+        highFps.measured = route.highFpsMeasured;
+        highFps.area = {route.stream.width - route.highFpsCropRight, route.stream.height - route.highFpsCropBottom};
+        highFpsRawWidth = route.stream.width;
+        highFpsRawHeight = route.stream.height;
+        if (highFps.active) {
+            highFpsMemory.trying(highFps.key, highFps.way);
+            saveHighFpsMemoryLocked();
+        }
         // Session recreation (notably sensor-mode key changes) must not erase the user's
         // semantic exposure intent. Preserve request-side controls only when
         // reopening the same physical camera; a lens/camera change gets a fresh
@@ -1218,10 +1328,13 @@ struct NativeCameraController::Impl final : CameraEventSink {
         };
         control.recordingFps = recordingFpsPreference > 0 && fixedFpsSupported() ? recordingFpsPreference : 0;
         cadencePolicy.setRecordingFps(control.recordingFps);
-        // Rawr 17U fork: the fresh controls above start in Photo; Video mode and its fps must be in the session
+        // The fresh controls above start in Photo; Video mode and its fps must be in the session
         // parameters. Without this the session opened at 10..30 fps and the 17U's 1x switched sensor mode
         // (full rows -> 60 fps padded rows) a few frames later: the viewfinder jumped ~12% sideways at 4K60.
         control.videoMode = cadencePolicy.videoMode();
+        // A lens without a 60 fps mode runs its fastest rate; the app reads the rate back and follows.
+        if (cadencePolicy.videoMode() && cadencePolicy.videoFps() > control.capabilities.videoFpsMax)
+            cadencePolicy.setVideoMode(true, control.capabilities.videoFpsMax);
         control.videoPreviewFps = cadencePolicy.videoFps();
         if (!sameCameraRestart) cadencePolicy.clearShutterAngle();
         applyHeldShutterLocked();
@@ -1394,6 +1507,15 @@ struct NativeCameraController::Impl final : CameraEventSink {
                 lock.lock();
             }
         }
+        if (!sessionCreated && opened && route.highFpsActive) {
+            // The camera refused this 60 fps session: start the lens again with its next way, or at 30 fps.
+            highFpsFailedLocked("session_refused", false);
+            rollbackCameraStartLocked(lock, "high_fps_session");
+            if (shutDown) return;
+            active = true;
+            startLocked(lock);
+            return;
+        }
         if (!sessionCreated) {
             // Some HALs reject RAW + YUV at configure time (observed: physical
             // RAW16 + YUV on a Xiaomi logical camera). Retry this route once
@@ -1415,6 +1537,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
             return;
         }
         starting = false;
+        if (route.highFpsActive) highFpsWatch.begin(deviceSession.generation(), monotonicMs());
         if (selectRetryUntilMs != 0) {
             diag("CAMERA_NDK_SELECTION_RETRY_RECOVERED lens=" + lensId + " afterMs=" +
                  std::to_string(monotonicMs() - (selectRetryUntilMs - kSelectRetryBudgetMs)));
@@ -1471,6 +1594,13 @@ struct NativeCameraController::Impl final : CameraEventSink {
     }
 
     void teardownCameraResourcesLocked(std::unique_lock<std::mutex>& lock) {
+        // Stopped before there was an answer (lens switch, app left): the way is asked again.
+        if (highFps.active && (highFps.provenMs != 0 || highFpsWatch.running())) {
+            highFpsWatch.stop();
+            highFps.provenMs = 0;
+            highFpsMemory.leftOff(highFps.key);
+            saveHighFpsMemoryLocked();
+        }
         if (deviceSession.hasSession()) {
             diag("CAMERA_NDK_TEARDOWN_DEFERRED reason=session_not_retired");
             return;
@@ -1604,6 +1734,16 @@ struct NativeCameraController::Impl final : CameraEventSink {
     void cameraCaptureFailed(uint64_t callbackGeneration, int64_t frameNumber) override {
         // Set once at construction; the receiver checks the generation.
         if (callbacks.captureFailed) callbacks.captureFailed(callbackGeneration, frameNumber);
+        bool highFpsRestart = false;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (callbackGeneration == deviceSession.generation())
+                highFpsRestart = noteHighFpsOutcomeLocked(highFpsWatch.captureFailed(callbackGeneration));
+        }
+        if (highFpsRestart) {
+            if (callbacks.acquisitionFailed) callbacks.acquisitionFailed(callbackGeneration, 0);
+            return;
+        }
         if (ladderGeneration.load(std::memory_order_acquire) != callbackGeneration) return;
         bool restart = false;
         {
@@ -1652,6 +1792,8 @@ struct NativeCameraController::Impl final : CameraEventSink {
             if (deviceError) failedDeviceGeneration = generation;
             // The restart that follows (acquisitionFailed below) uses the new step.
             (void)noteLadderOutcomeLocked(startLadder.deviceFailed(generation), "device_error");
+            // Another app taking the camera (no device error) says nothing about the way.
+            if (deviceError) (void)noteHighFpsOutcomeLocked(highFpsWatch.deviceFailed(generation), true);
             fullSizeSequence.fail();
             longExposureTag.store(0, std::memory_order_relaxed);
             longExposureStartMs.store(-1, std::memory_order_relaxed);
@@ -1724,6 +1866,15 @@ struct NativeCameraController::Impl final : CameraEventSink {
                                        requests.latestSubmittedSerial());
         captureChanged.notify_all();
         if (!actions.frame) return;
+        if (highFps.active && highFpsWatch.watching(callbackGeneration)) {
+            if (noteHighFpsOutcomeLocked(highFpsWatch.frame(callbackGeneration, int64_t(actions.frame->timestampNs),
+                                                            actions.frame->exposureTimeNs)))
+                highFps.restart = true;  // the control tick restarts the lens
+            else if (!highFps.measured && !highFps.asked && highFpsWatch.settled() && callbacks.measureRawPicture) {
+                highFps.asked = true;
+                callbacks.measureRawPicture(callbackGeneration);
+            }
+        }
         // The decision frame only fills the discarded companion: no viewfinder
         // or capture consumer may see its metadata.
         if (actions.frame->optimizedStillRequestId == metadata::kFullSizeDecisionRequestId) {
@@ -2120,6 +2271,8 @@ struct NativeCameraController::Impl final : CameraEventSink {
     }
     void setVideoModeValue(bool video, int fps) {
         std::unique_lock<std::mutex> lock(mutex);
+        const int fpsMax = control.capabilities.videoFpsMax;
+        if (video && fpsMax > 0 && fps > fpsMax) fps = fpsMax;
         const auto sanitizedFps = fps > 0 ? fps : 30;
         if (cadencePolicy.videoMode() == video && cadencePolicy.videoFps() == sanitizedFps) return;
         const bool enteringVideo = video && !cadencePolicy.videoMode();
@@ -2131,6 +2284,7 @@ struct NativeCameraController::Impl final : CameraEventSink {
                                       control.capabilities.exposureTimeMaxNs);
         updatePreviewFloorLocked();
         applyHeldShutterLocked();
+        if (restartForHighFpsLocked(lock)) return;
         submitRepeatingLocked();
         if (!video) restartForSensitivityCalibrationLocked(lock);
     }
@@ -2155,7 +2309,8 @@ struct NativeCameraController::Impl final : CameraEventSink {
             if (deviceSession.session()) (void)submitRepeatingLocked();
             return true;
         }
-        if (fps < 1 || control.capabilities.exposureTimeMinNs > 1'000'000'000LL / fps ||
+        if (fps < 1 || (fps > 30 && fps > control.capabilities.videoFpsMax) ||
+            control.capabilities.exposureTimeMinNs > 1'000'000'000LL / fps ||
             !std::any_of(control.capabilities.aeTargetFpsRanges.begin(), control.capabilities.aeTargetFpsRanges.end(),
                          [fps](const auto& range) { return range[0] == fps && range[1] == fps; })) {
             diag("CAMERA_RECORDING_FPS_UNSUPPORTED fps=" + std::to_string(fps));
@@ -2384,6 +2539,18 @@ struct NativeCameraController::Impl final : CameraEventSink {
             if (callbacks.acquisitionFailed) callbacks.acquisitionFailed(watched, 0);
             return;
         }
+        if (highFps.active) {
+            if (noteHighFpsOutcomeLocked(highFpsWatch.tick(deviceSession.generation(), nowMs))) highFps.restart = true;
+            finishHighFpsCheckLocked(nowMs);
+            // Never under a running recording: the file keeps its rate, the lens starts again afterwards.
+            if (highFps.restart && control.recordingFps == 0) {
+                highFps.restart = false;
+                const auto generation = deviceSession.generation();
+                lock.unlock();
+                if (callbacks.acquisitionFailed) callbacks.acquisitionFailed(generation, 0);
+                return;
+            }
+        }
         if (fullSizeSequence.failed()) return;
         if (fullSizeRestoreInProgress) return;
         // A shot that announced more stills but sent none for a while gets its viewfinder back.
@@ -2581,6 +2748,18 @@ void NativeCameraController::setStartLadderStore(const std::string& path) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     impl_->ladderStorePath = path;
     impl_->loadLadderStoreLocked();
+}
+void NativeCameraController::setHighFpsStore(const std::string& path) {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    impl_->highFpsStorePath = path;
+    std::ifstream in(path);
+    impl_->highFpsMemory.load(in);
+}
+void NativeCameraController::rawPictureMeasured(uint64_t generation, uint32_t firstRow, uint32_t endRow, uint32_t endColumn) {
+    // The reader's thread: no controller lock, teardown may hold it while it waits for this thread.
+    impl_->highFpsPicture.store(uint64_t(firstRow & 0xffff) << 32 | uint64_t(endRow & 0xffff) << 16 | (endColumn & 0xffff),
+                                std::memory_order_release);
+    impl_->highFpsPictureGeneration.store(generation, std::memory_order_release);
 }
 void NativeCameraController::setExposureCompensationSteps(int32_t value) { impl_->setEvSteps(value); }
 void NativeCameraController::setRawrAeConfig(const RawrAeConfig& config) { impl_->setRawrAeConfigValue(config); }

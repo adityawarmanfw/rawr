@@ -130,6 +130,9 @@ rawr_test(raw_reader_usage_ladder_test
   "${RAWR_ROOT}/tests/native/raw_reader_usage_ladder_test.cpp")
 rawr_test(camera_key_result_test
   "${RAWR_ROOT}/tests/native/camera_key_result_test.cpp")
+rawr_test(high_fps_sensor_mode_test
+  "${RAWR_ROOT}/tests/native/high_fps_sensor_mode_test.cpp"
+  "${APP}/imaging/RawPixelSource.cpp")
 rawr_test(camera_start_ladder_test
   "${RAWR_ROOT}/tests/native/camera_start_ladder_test.cpp")
 rawr_test(burst_noise_fit_test

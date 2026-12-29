@@ -87,12 +87,15 @@ data class CameraCapabilities(
     val lensUnavailable: Boolean = false,
     /** Why the last lens profile was refused (the previous one stays in force); empty when none. */
     val profileError: String = "",
-    val cameraProfileId: String = ""
+    val cameraProfileId: String = "",
+    /** Highest video frame rate this lens offers; 0 until the camera has said so. */
+    val videoFpsMax: Int = 0
 ) {
     init {
         require(lenses.isNotEmpty()) { "A usable camera capability snapshot must contain at least one lens" }
         require(supportedExposureModes.isNotEmpty()) { "At least one exposure mode must be supported" }
         require(lenses.map(LensCapability::id).distinct().size == lenses.size) { "Lens ids must be unique" }
+        require(videoFpsMax >= 0) { "Video frame rate ceiling must not be negative" }
         require(fpsChoices.all { it > 0 }) { "FPS choices must be positive" }
         require(fpsChoices.distinct().size == fpsChoices.size) { "FPS choices must be unique" }
         require(stabilizationOptions.none(String::isBlank)) { "Stabilization option labels must not be blank" }

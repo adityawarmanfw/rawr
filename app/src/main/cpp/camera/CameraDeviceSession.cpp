@@ -2,6 +2,7 @@
 #include "camera/VendorCameraGate.h"
 
 #include <camera/NdkCameraMetadataTags.h>
+#include <sys/system_properties.h>
 
 #include <algorithm>
 #include <chrono>
@@ -18,6 +19,7 @@
 #include "camera/CameraDiscovery.h"
 #include "camera/CameraKeyInjection.h"
 #include "camera/CompanionStreamSize.h"
+#include "camera/HighFpsSensorMode.h"
 #include "camera/JavaCameraDriver.h"
 #include "camera/NdkCameraDriver.h"
 #include "camera/VendorGatePreset.h"
@@ -179,7 +181,15 @@ void CameraDeviceSession::closeDeviceDetached(std::function<void()> afterClose) 
     }).detach();
 }
 
-std::optional<LensRoute> CameraDeviceSession::select(const LensRoute& requested, const Diagnostic& diag, bool retry) {
+namespace {
+std::string systemProperty(const char* name) {
+    char value[PROP_VALUE_MAX] = {};
+    return __system_property_get(name, value) > 0 ? std::string(value) : std::string();
+}
+}  // namespace
+
+std::optional<LensRoute> CameraDeviceSession::select(const LensRoute& requested, const Diagnostic& diag, bool retry,
+                                                     const HighFpsMemory* highFpsMemory) {
     ++generation_;
     selectRejectedTransient_ = false;
     if (!retry) emitCameraDiscovery(manager_, diag);
@@ -243,6 +253,58 @@ std::optional<LensRoute> CameraDeviceSession::select(const LensRoute& requested,
              << " selected=" << geometry::rawPixelFormatName(route.stream.format) << ':' << route.stream.width << 'x'
              << route.stream.height;
         diag(line.str());
+    }
+    {
+        HighFpsFacts facts;
+        facts.mediatek = isMediatek(systemProperty("ro.board.platform")) || isMediatek(systemProperty("ro.soc.manufacturer")) ||
+                         isMediatek(systemProperty("ro.hardware"));
+        // `adb shell setprop debug.rawr.high_fps 0`: never try a 60 fps way.
+        facts.off = systemProperty("debug.rawr.high_fps") == "0";
+        const auto look = [&](const char* name, bool& known, bool& listed) {
+            const auto tag = resolveMetadataTagByNameCompat(chars, route.cameraId.c_str(), name, nullptr);
+            known = tag.has_value();
+            listed = tag && (containsI32Tag(chars, ACAMERA_REQUEST_AVAILABLE_REQUEST_KEYS, *tag) ||
+                             containsI32Tag(chars, ACAMERA_REQUEST_AVAILABLE_SESSION_KEYS, *tag));
+        };
+        if (facts.mediatek && !facts.off) {
+            look(kMtkCameraScenarioKey, facts.scenarioKnown, facts.scenarioListed);
+            look(kMtkHfpsModeKey, facts.hfpsKnown, facts.hfpsListed);
+        }
+        ACameraMetadata_const_entry sizes{};
+        if (ok(ACameraMetadata_getConstEntry(chars, ACAMERA_SCALER_AVAILABLE_STREAM_CONFIGURATIONS, &sizes)) && sizes.data.i32)
+            for (uint32_t i = 0; i + 3 < sizes.count; i += 4)
+                facts.bigVideo |= sizes.data.i32[i] == AIMAGE_FORMAT_PRIVATE && sizes.data.i32[i + 3] == 0 &&
+                                  sizes.data.i32[i + 1] == int32_t(kHighFpsBigVideoSize.first) &&
+                                  sizes.data.i32[i + 2] == int32_t(kHighFpsBigVideoSize.second);
+        ACameraMetadata_const_entry ranges{};
+        if (ok(ACameraMetadata_getConstEntry(chars, ACAMERA_CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES, &ranges)) &&
+            ranges.data.i32)
+            for (uint32_t i = 0; i + 1 < ranges.count; i += 2)
+                facts.fixedRange |= ranges.data.i32[i] == kHighFpsRate && ranges.data.i32[i + 1] == kHighFpsRate;
+        const auto ways = highFpsWays(route, facts);
+        route.highFpsMemoryKey = systemProperty("ro.build.version.incremental") + '|' + route.cameraId + '|' +
+                                 route.physicalCameraId + '|' + std::to_string(route.stream.width) + 'x' +
+                                 std::to_string(route.stream.height);
+        const auto way = highFpsMemory ? highFpsMemory->next(route.highFpsMemoryKey, ways) : std::nullopt;
+        route.highFpsWay = way ? way->id() : -1;
+        route.videoFpsMax = videoFpsMaxFor(route, facts, way.has_value());
+        route.highFpsActive = route.highFpsRequested && way;
+        if (way) {
+            const auto* known = highFpsMemory->find(route.highFpsMemoryKey);
+            route.highFpsMeasured = known && known->proven && known->area.width > 0;
+            applyHighFpsArea(route, route.highFpsMeasured
+                                        ? known->area
+                                        : assumedHighFpsArea(route.stream.width, route.stream.height, way->scenario));
+            if (route.highFpsActive) applyHighFpsSession(route, *way);
+        }
+        std::string list;
+        for (const auto& w : ways) list += (list.empty() ? "" : ",") + w.name();
+        diag("CAMERA_HIGH_FPS lens=" + route.lensId + " max=" + std::to_string(route.videoFpsMax) +
+             " ways=" + (list.empty() ? "none" : list) + " way=" + (way ? way->name() : "none") +
+             " active=" + (route.highFpsActive ? "1" : "0") + " measured=" + (route.highFpsMeasured ? "1" : "0") +
+             " range60=" + (facts.fixedRange ? "1" : "0") + " picture=" +
+             std::to_string(route.stream.width - route.highFpsCropRight) + 'x' +
+             std::to_string(route.stream.height - route.highFpsCropBottom));
     }
 
     std::string metadataError;
@@ -806,7 +868,9 @@ bool CameraDeviceSession::createSession(ANativeWindow* window, const std::option
                                                          "lens", diag);
             if (!lensKeys.failures.empty())
                 return fail("lens_session_keys", "lensId=" + selected->lensId + " failed=" + joined(lensKeys.failures));
-            sessionKeysApplied_ = lensKeys.applied > 0;
+            // The 60 fps switch leaves the ISO scale alone; the lens's own keys may not.
+            sessionKeysApplied_ =
+                int(lensKeys.applied) > (selected->highFpsActive ? HighFpsWay::fromId(selected->highFpsWay).keys() : 0);
         }
         staticLevels_ = staticLevelsForStream(*selected, false);
         captureStaticLevels_ = staticLevelsForStream(*selected, true);

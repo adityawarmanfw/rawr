@@ -424,7 +424,7 @@ bool VideoOutput::startYuv(JNIEnv* env, jobject surface, uint32_t width, uint32_
         if (!dequeueEncoderImage(env)) throw std::runtime_error("first encoder buffer");
         ++outstandingImages_;
     }
-    // Rawr 17U fork: the encoder's input pool grows when a frame takes longer (the full path after the fast one, a
+    // The encoder's input pool grows when a frame takes longer (the full path after the fast one, a
     // zoom while recording): each new 25 MB buffer is allocated and imported mid-recording, and 4K60 dropped frames
     // right there (24 on the 1x, 68 on the 0.6x, 03/12). Dequeue more now, so they are allocated and imported before
     // the first frame, then hand the extra ones back unqueued (Image.close): the pool and the imports stay.
@@ -436,7 +436,7 @@ bool VideoOutput::startYuv(JNIEnv* env, jobject surface, uint32_t width, uint32_
             std::min<uint32_t>(prewarmSetting[0] ? uint32_t(std::atoi(prewarmSetting)) : 12u, kYuvWriterImages - 2u);
         std::vector<jobject> extra;
         const auto prewarmStart = monotonicNs();
-        while (yuvReadyTarget_ + extra.size() < prewarm) {
+        while (kYuvReady + extra.size() < prewarm) {
             if (!dequeueEncoderImage(env)) break;
             std::lock_guard<std::mutex> lock(yuvMutex_);
             extra.push_back(readyImages_.back().image);
@@ -447,7 +447,7 @@ bool VideoOutput::startYuv(JNIEnv* env, jobject surface, uint32_t width, uint32_
             clearException(env);
             env->DeleteGlobalRef(image);
         }
-        YLOG("VIDEO_YUV_PREWARM buffers=%zu imported=%zu ms=%.1f", yuvReadyTarget_ + extra.size(),
+        YLOG("VIDEO_YUV_PREWARM buffers=%zu imported=%zu ms=%.1f", kYuvReady + extra.size(),
              encoderBuffers_.size(), double(monotonicNs() - prewarmStart) / 1e6);
     }
     yuv_ = true;

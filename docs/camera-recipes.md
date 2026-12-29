@@ -149,8 +149,36 @@ recorded video all frame the kept area, and the DNG geometry moves with it. Ever
 period (2 × `sensorLayout.block`), so the kept area keeps the camera's own colour order; the parser and the lens
 editor refuse anything else. `cropEdgesHighFps` is the same for the sensor mode a lens switches to above 30 fps,
 added on top of `cropEdges` for video framing only (the Xiaomi 17 Ultra's 60 fps modes pad 512 rows, 768 on the
-front camera); stills are not affected. The app records at 24 and 30 fps for now, so `cropEdgesHighFps` has no
-effect until a higher rate is offered.
+front camera); stills are not affected.
+
+## Video at 60 fps
+
+The fps button offers 60 where a lens runs it or may run it; other lenses keep 24 and 30 (`HighFpsSensorMode.h`):
+
+- the camera lists the fixed AE range [60,60], the profile names the 60 fps image area with `cropEdgesHighFps`, and no
+  enabled key holds the sensor in one mode (`org.codeaurora.qcamera3.sensor_meta_data.current_mode`); or
+- the phone has a MediaTek chip. No profile is needed.
+
+MediaTek phones do not say how RAW gets to 60 fps, and some that can do it do not list the range. When 60 fps is first
+chosen on a lens, the app tries these ways in turn, each as a session of its own: a vendor key set to 1 in the session
+parameters and on every request, with a video-encoder output written beside RAW.
+
+1. `com.mediatek.seamlessfeature.cameraScenario`, if listed (measured: vivo X200 Pro, X300, X300 Pro).
+2. `com.mediatek.streamingfeature.hfpsMode`, if listed (measured: Redmi 25080RABDG).
+3. The same with a 3840x2160 output instead of 1920x1080, if the camera has that size.
+4. Both keys together, then a key the phone knows but this camera does not list, then the [60,60] range alone.
+
+A way counts only when the sensor timestamps run at 60 fps, the exposure fits between two frames (otherwise the phone
+fills up 30 real pictures) and the RAW buffer holds a usable picture. The mode usually fills only part of the 4:3
+buffer, so the rows and columns with a picture are measured on one frame and recordings frame that area (4096x2304 of
+4096x3072, 4080x2296 of 4080x3072, 4080x2304 or 3840x2160 of 4080x3060). A way that is refused, slow, or sends nothing
+within 5 s makes room for the next one. After two camera errors on a lens the rest is left untried. With no way left the
+lens stays at 30 fps. The answer is kept until a system update, so the search runs once per lens. A running recording
+is never interrupted for it.
+
+Lenses with their own companion stream, operating mode, frame rate or sensor-mode key and full-size lenses stay at
+30 fps. `adb shell setprop debug.rawr.high_fps 0` turns the ways off; deleting `files/rawrcam_high_fps.txt` makes the
+app ask again.
 
 `photoOutput` (`full`, default, `reduced` or `reduced25`) applies to a Bayer or 4×4 photo stream (`photoBlock` 1
 or 4) and reduces each photo frame before it is stored or merged, so singles and merges run at the smaller size
@@ -274,6 +302,8 @@ params `full` on Java, the aux JPEG, and photos through a photo stream on Java.
 |---|---|
 | `CAMERA_SESSION_RECIPE` | One line per started session: route, RAW stream and aspect, template, session-parameter fps range, session params policy, request defaults, `cameraApi`, key counts per scope, companion (format, size, targeting, source, shape, images, detach), aux JPEG, `photoStream`, `rawBufferUsage`, `photoBufferUsage`, `frameRate`, startup delay, gate and hold, still strategy, `stopViewfinderForPhotos`; `opMode=` and `useCases=` only when set. |
 | `CAMERA_REQUEST_DUMP kind=session_start` / `repeating_start` | Every entry of the session parameters and of the repeating request, right after the first submit, for lenses that carry keys or recipe fields. Fields: tag, type, count, values, `typeName`. Compare two builds or devices with the same lens. |
+| `CAMERA_HIGH_FPS` | Per lens start: highest video rate, the 60 fps ways of the lens, the one in use and the picture area it frames. |
+| `CAMERA_HIGH_FPS_PICTURE` / `CAMERA_HIGH_FPS_CHECK` | The measured picture in the RAW buffer, and the result of a way with the sensor rate. |
 | `CAMERA_KEY_INJECTION … attempts=` | Each setter call made for a vendor key, with status; `(cached)` marks a first try from the memory of an earlier success. |
 | `CAMERA_PROFILE_REJECTED` | A lens profile the app sent was refused (reason, and the profile that stays in force). The viewfinder shows "Lens settings not applied". |
 

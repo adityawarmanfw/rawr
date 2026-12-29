@@ -36,6 +36,15 @@ void unpackRaw10Row(const uint8_t* packed, uint32_t width, uint16_t* destination
 // codes copied: the largest RAW16 code (found while each row is still in cache), or 1023 for RAW10.
 bool copyRawToPackedRaw16(const RawPixelSource& source, uint16_t* destination, uint16_t* maximum = nullptr) noexcept;
 
+// Where a live camera frame holds a picture: a sensor mode can fill only a part of its RAW buffer and leave the rest
+// at 0, which no sensor pixel with a black level is. nullopt: no picture.
+struct RawPictureExtent {
+    uint32_t firstRow = 0;
+    uint32_t endRow = 0;     // one past the last
+    uint32_t endColumn = 0;
+};
+[[nodiscard]] std::optional<RawPictureExtent> rawPictureExtent(const RawPixelSource& source) noexcept;
+
 struct RawContentStatsInput {
     // CFA as Camera2 SENSOR_INFO_COLOR_FILTER_ARRANGEMENT (0=RGGB 1=GRBG 2=GBRG 3=BGGR).
     int cfa = 0;

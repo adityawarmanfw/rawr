@@ -55,6 +55,8 @@ class CameraControlSurface final {
     void setAePriorityDisabled(bool disabled);
     void setFaceDetectionEnabled(bool enabled);
     void setVideoMode(bool video, int fps);
+    // Highest video rate of the running lens; 0 before the camera has started.
+    int videoFpsMax() const;
     bool setRecordingFps(int fps);
     void setShutterAngleDegrees(double degrees);
     void selectLens(const std::string& lensId);
