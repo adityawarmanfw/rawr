@@ -811,7 +811,6 @@ void RextureRecorder::recordFit(VkCommandBuffer c, std::int32_t op, VkImageView 
     p.w = std::int32_t(out.extent.width);
     p.h = std::int32_t(out.extent.height);
     p.cfa = bayerCfa();
-    p.op = op;
     p.omega = rexture_fit::kOmega;
     p.delta = rexture_fit::kDelta;
     for (int i = 0; i < 3; ++i) p.iwb[i] = 1.0f / f.whiteBalance[i];
@@ -822,7 +821,7 @@ void RextureRecorder::recordFit(VkCommandBuffer c, std::int32_t op, VkImageView 
     p.grainHi = rexture_fit::kStepGrainHi;
     p.quad = config_.quad ? 1 : 0;
     ImageBinding raw{0, rawU16, VK_IMAGE_LAYOUT_GENERAL};
-    executor_.record(c, ShaderId::RxFit,
+    executor_.record(c, rexture_fit::kShaders[op],
                      {{raw, ib(1, arena_.image("rx_fit_bg")), ib(2, arena_.image("rx_fit_acc")), ib(3, out), ib(6, arena_.image("rx_fit_acc2"))},
                       {}},
                      &p, sizeof(p), divUp(out.extent.width, 16), divUp(out.extent.height, 16));

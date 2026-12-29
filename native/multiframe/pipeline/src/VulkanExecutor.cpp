@@ -113,6 +113,8 @@
 #include "mf_rx_accumulate_lean_sampled_prod.h"
 #include "mf_rx_accumulate_lean_fit_sampled_prod.h"
 #include "mf_rx_accumulate_fit_uniform_black_sampled_prod.h"
+#include "mf_rx_fit_step_prod.h"
+#include "mf_rx_fit_add_prod.h"
 #include "mf_rx_hot_find_prod.h"
 #include "mf_rx_hot_median_prod.h"
 #include "mf_rx_hot_put_prod.h"
@@ -434,7 +436,11 @@ const std::array<Spec, static_cast<size_t>(ShaderId::Count)> specs{{{"noise_esti
                                   {"rx_accumulate_lean_fit_sampled", mf_rx_accumulate_lean_fit_sampled_prod_spv, mf_rx_accumulate_lean_fit_sampled_prod_spv_size, mf_rx_accumulate_lean_fit_sampled_prod_spv, mf_rx_accumulate_lean_fit_sampled_prod_spv_size,
                                    kAccumulateSampledImages},
                                   {"rx_accumulate_fit_uniform_black_sampled", mf_rx_accumulate_fit_uniform_black_sampled_prod_spv, mf_rx_accumulate_fit_uniform_black_sampled_prod_spv_size, mf_rx_accumulate_fit_uniform_black_sampled_prod_spv, mf_rx_accumulate_fit_uniform_black_sampled_prod_spv_size,
-                                   kAccumulateSampledImages}}};
+                                   kAccumulateSampledImages},
+                                  {"rx_fit_step", mf_rx_fit_step_prod_spv, mf_rx_fit_step_prod_spv_size, mf_rx_fit_step_prod_spv, mf_rx_fit_step_prod_spv_size,
+                                   {storage(0), storage(1), storage(2), storage(3), storage(6)}},
+                                  {"rx_fit_add", mf_rx_fit_add_prod_spv, mf_rx_fit_add_prod_spv_size, mf_rx_fit_add_prod_spv, mf_rx_fit_add_prod_spv_size,
+                                   {storage(0), storage(1), storage(2), storage(3), storage(6)}}}};
 void ck(VkResult r, const char* w) {
     if (r != VK_SUCCESS) throw std::runtime_error(std::string(w) + " VkResult=" + std::to_string(r));
 }
@@ -588,6 +594,8 @@ void VulkanExecutor::initialize(VkDevice d, bool wantTrace) {
         "rx_accumulate_lean_sampled",
         "rx_accumulate_lean_fit_sampled",
         "rx_accumulate_fit_uniform_black_sampled",
+        "rx_fit_step",
+        "rx_fit_add",
     };
     static_assert(sizeof(kOrder) / sizeof(kOrder[0]) == static_cast<size_t>(ShaderId::Count),
                   "executor spec order table out of sync with ShaderId");

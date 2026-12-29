@@ -173,13 +173,12 @@ Result run(Gpu& gpu, const std::vector<uint16_t>& raw, const std::vector<uint16_
             p.w = int32_t(W);
             p.h = int32_t(H);
             p.cfa = 0;
-            p.op = op;
             p.omega = rf::kOmega;
             p.delta = rf::kDelta;
             for (int i = 0; i < 3; ++i) p.iwb[i] = 1.0f / kWb[i];
             p.alpha = kAlpha;
             p.beta = kBeta;
-            exec.record(cmd, ShaderId::RxFit,
+            exec.record(cmd, rf::kShaders[op],
                         {{ib(0, rawI), ib(1, bgI), ib(2, accI), ib(3, outI), ib(6, acc2I)}, {}},
                         &p, sizeof(p), (W + 15) / 16, (H + 15) / 16);
             for (auto* im : {&bgI, &outI}) barrier(cmd, im->i, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);

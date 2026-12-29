@@ -97,6 +97,8 @@ enum class ShaderId : std::uint32_t {
     RxAccumulateLeanSampled,
     RxAccumulateLeanFitSampled,
     RxAccumulateFitUniformBlackSampled,
+    RxFitStep,   // rx_fit's ops 1 and 2 (RxFit is op 0)
+    RxFitAdd,
     Count
 };
 struct ImageBinding {

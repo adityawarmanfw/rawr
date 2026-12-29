@@ -10,6 +10,7 @@
 // b - A z0 = bs - sum_k c_k (z0(o + k) - base(o)), exactly. (An assumed fixed stencil instead sharpens the edges of every other
 // pixel: a pixel's nearest green samples sit on one diagonal, which flips between green and non-green sites, a checkerboard.)
 // The base frame sits on the grid: its green sites add (y - z0) with weight 1.
+// Each op is its own program (RX_FIT_OP), so a dispatch reserves only the shared memory it uses.
 //   op 0 (after the base is prepared): base green plane (green sites as is, the others the mean of their 4 green neighbours)
 //        and its 3 x 3 standard deviation (a variance falls below fp16's normal range in flat areas) -> fitBg
 //   op 1 (after the final pass, before the grain pass): fitBg.x = g (z0 = linear_output green); the base green is not needed after
@@ -23,7 +24,7 @@ layout(set = 0, binding = 6, rg16f) readonly uniform image2D fitAcc2;  // (cSE, 
 layout(push_constant) uniform P {
     vec4 black;
     float white;
-    int w, h, cfa, op;
+    int w, h, cfa;
     float omega, delta;
     float iwb0, iwb1, iwb2;
     float alpha, beta;   // op 1: single-frame noise model
@@ -31,6 +32,9 @@ layout(push_constant) uniform P {
     float grainLo, grainHi;
     int quad;            // op 1: a quad burst (QUAD_SPREAD)
 } p;
+#ifndef RX_FIT_OP
+#define RX_FIT_OP 0
+#endif
 // Bounds of op 1's step at bright and steep edges (see the end of op 1): the step fades out within 2 pixels of a (nearly) clipped
 // merged green, and is limited to REL of the pixel's own value plus 4 single-frame noise SDs.
 const float CLIP_FADE_LO = 0.90, CLIP_FADE_HI = 0.99, REL = 0.12;
@@ -98,7 +102,7 @@ vec3 fitTermsAt(ivec2 qq, ivec2 ll) {
 
 void main() {
     const ivec2 q = ivec2(gl_GlobalInvocationID.xy);
-    if (p.op == 0) {
+    if (RX_FIT_OP == 0) {
         const ivec2 l = ivec2(gl_LocalInvocationID.xy);
         const ivec2 o = ivec2(gl_WorkGroupID.xy) * 16 - 1;
         for (int i = int(gl_LocalInvocationIndex); i < 18 * 18; i += 256) sG[i] = greenAt(o + ivec2(i % 18, i / 18));
@@ -111,7 +115,7 @@ void main() {
         imageStore(fitBg, q, vec4(sG[(l.y + 1) * 18 + l.x + 1], sqrt(max(s2 / 9.0 - m * m, 0.0)), 0.0, 0.0));
         return;
     }
-    if (p.op == 1) {
+    if (RX_FIT_OP == 1) {
         const ivec2 l = ivec2(gl_LocalInvocationID.xy);
         const ivec2 o = ivec2(gl_WorkGroupID.xy) * 16 - 2;
         const ivec2 n = ivec2(p.w - 1, p.h - 1);

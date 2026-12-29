@@ -138,6 +138,8 @@ set(RAWR_MF_VARIANTS
   rx_kernel_cov:rx_kernel_cov_ladder:RX_LADDER=1
   rx_even:rx_even_ladder:RX_LADDER=1
   rx_moving:rx_moving_ladder:RX_LADDER=1
+  rx_fit:rx_fit_step:RX_FIT_OP=1
+  rx_fit:rx_fit_add:RX_FIT_OP=2
   rx_frame_prep:rx_frame_prep_half:RX_HALF=1
   rx_frame_prep:rx_frame_prep_quad_half:RX_QUAD=1+RX_HALF=1
   rx_frame_prep:rx_frame_prep_ladder_half:RX_LADDER=1+RX_HALF=1
