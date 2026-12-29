@@ -3,8 +3,8 @@
 // step, 1 up to the largest power of two below the guide's extent (GuideChain); a pass adds the eight cells one step
 // away to each cell's sum. Up to kReach of the extent they count in full, so a blown sky takes the colour of a wide
 // surrounding and not of a few pixels on its edge; beyond it the weight falls with the fourth power of the distance, so
-// a blown warm lamp doesn't take the colour of a blue TV across the room (it comes out pink when every distance counts
-// the same).
+// a blue TV across the room has little say in the colour of a blown warm lamp (the lamp comes out pink when every
+// distance counts the same).
 // rgb: the average so far; a: its weight, negative in a seed as highlight_guide_seed.comp wrote it.
 layout(local_size_x = 16, local_size_y = 16) in;
 layout(binding = 0, rgba16f) uniform readonly image2D srcGuide;
@@ -17,9 +17,10 @@ layout(push_constant) uniform Pc {
 }
 pc;
 
-// Chosen on 26 photos with highlights blown on purpose (error against the true colour): 1/48 is as good as 1/64, keeps
-// skies cleaner, and the TV out of the lamp, which 1/32 no longer does.
-const float kReach = 1.0 / 48.0;
+// Set on photos with highlights blown on purpose. A short reach such as 1/48 lets the few cells beside a small clipped
+// area decide its colour, which left cyan blobs on stained glass. 1/12 doesn't, at the price of keeping the TV out of
+// the lamp less completely.
+const float kReach = 1.0 / 12.0;
 // Far from any seed the weights run out of half precision: they stop here, and a filled cell never counts as empty.
 const float kLeastWeight = 1e-3;
 const float kMostWeight = 3e4;

@@ -1,5 +1,5 @@
 // Colour propagation through the production shaders and GuideChain (preview scale): a blown light takes the colour of what
-// surrounds it, whatever else is bright in the picture, such as a warm lamp with a blue TV in the room.
+// surrounds it far more than that of other bright things, such as a warm lamp with a blue TV in the room.
 //   highlight_guide_nearest_test SPIRV_DIRECTORY
 //   highlight_guide_nearest_test SPIRV_DIRECTORY W H IN OUT CR CG CB   (raw float RGB in and out, clipped at the ceilings)
 #include <algorithm>
@@ -173,7 +173,9 @@ int main(int argc, char** argv) {
                     p[0] = 1.25f * level, p[1] = level, p[2] = 0.4f * level;
                     if (tv && x > 550 && y > 75 && y < 320) p[0] = 0.10f, p[1] = 0.47f, p[2] = 1.90f;
                 }
-            if (worstColour(room, rebuild(vk, argv[1], room, ceilings), ceilings, tv ? "lamp and blue TV" : "lamp") > 0.05f)
+            // The TV keeps a little say in the lamp's colour; with every distance counting the same it is off by 1.2.
+            const float limit = tv ? 0.45f : 0.05f;
+            if (worstColour(room, rebuild(vk, argv[1], room, ceilings), ceilings, tv ? "lamp and blue TV" : "lamp") > limit)
                 throw std::runtime_error("the lamp took another light's colour");
         }
         // One corner keeps its colour, green is blown everywhere else: the fill has to reach the far corner.
