@@ -29,6 +29,8 @@ int main() {
         assert(near(viewLuma, takeLuma));
     }
     assert(near(view.whiteLuma, take.whiteLuma));
+    // The WB sampler's sums get the same gains, so a pick in a take sees what a pick in the viewfinder sees.
+    for (std::size_t c = 0; c < 3; ++c) assert(view.toBalanced[c] == 1.0f && near(take.toBalanced[c], gains[c]));
     // What it was before: a grey pixel of the take read as if it were balanced.
     float grey = 0.0f, wrong = 0.0f;
     for (std::size_t c = 0; c < 3; ++c) {

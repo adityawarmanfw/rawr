@@ -257,8 +257,9 @@ void SessionFrameCallbacks::updateWbPick(const image_scopes::SceneExposureStatsD
     {
         std::lock_guard<std::mutex> lock(engine_->wbPickMutex_);
         if (!engine_->wbPickPending_) return;
-        // The meter input is camera RGB after the frame's WB gains: equal
-        // channels there are neutral in the render. Needs enough unclipped
+        // The sums are camera RGB after the frame's WB gains (the scopes
+        // processor balances a recording's picture): equal channels are neutral
+        // in the render. Needs enough unclipped
         // samples with signal; otherwise try the next frames, then give up.
         constexpr uint32_t kMinSamples = 16;
         const bool usable = stats && stats->wbSampleCount >= kMinSamples && stats->wbSampleSum[1] > 0u;

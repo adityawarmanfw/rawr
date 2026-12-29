@@ -763,7 +763,7 @@ void RawDevelopRecorder::recordSceneExposure(VkCommandBuffer command, uint32_t f
     // The luma row works in the space the render applies its gain in; white is the WB ceiling.
     const auto color = rawrcam::color::sceneMeterColor(composeCameraToAp1(sensorToSrgb), wb, balanced);
     monitor_.recordSceneExposure(command, frameSlot, view, width, height, color.luma, 0.9f * color.whiteLuma, spot,
-                                 weighting, color.ceilings, focus, sample);
+                                 weighting, color.ceilings, focus, sample, color.toBalanced);
 }
 
 void RawDevelopRecorder::recordVideoScopes(VkCommandBuffer command, uint32_t slot, VkImageView view, VkImage image,
