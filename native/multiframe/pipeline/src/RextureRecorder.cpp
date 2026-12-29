@@ -41,7 +41,7 @@ struct CandPc {
 };
 struct BlockPc {
     std::int32_t ts, radius, metric, exactTies;
-    float priorRatio;  // rx_block_match_r4 only (levels 1-2): prefer the minimum next to the prior, see the shader
+    float priorRatio;  // rx_block_match_r4 only (level 1): prefer the minimum next to the prior, see the shader
 };
 // Repeating texture near the sampling limit (shutter slats, railings, perforated metal): a far block-match minimum replaces the one
 // next to the coarser level's estimate only when its sub-pixel-corrected cost is below this fraction of the near one's. Removes the
@@ -257,17 +257,12 @@ ScratchLayout makeRextureScratchLayout(const MultiframeGeometry& g, bool debug, 
         img("rx_mcfa", Extent2D{g.output.width, std::uint32_t(std::min<std::uint32_t>(kMcfaRows, g.output.height))},
             PixelStorage::R16Uint, Lifetime::Output, "companion", "end:rx_rcd_dir");
     }
-    // Detail fit (rx_fit.comp): the base green plane (read by each companion's motion test; the fitted green after the final
-    // pass) and the fit sums (rx_fit_acc + rx_fit_acc2: the centred sample sum and 5 coefficients of the fit's 3 x 3 stencil),
-    // full resolution,
-    // and the companion's motion weight (half resolution, one per pair slot); 1 x 1 placeholders when the fit is off
-    // (rx_accumulate binds them either way).
-    const Extent2D fitExtent = detail ? g.output : Extent2D{1u, 1u}, fitCells = detail ? g.guide : Extent2D{1u, 1u};
+    // Detail fit (rx_fit.comp): the base green plane (the fitted green after the final pass) and the fit sums (rx_fit_acc + rx_fit_acc2: the centred sample sum and 5 coefficients of the fit's 3 x 3 stencil),
+    // full resolution; 1 x 1 placeholders when the fit is off (rx_accumulate binds them either way).
+    const Extent2D fitExtent = detail ? g.output : Extent2D{1u, 1u};
     img("rx_fit_bg", fitExtent, PixelStorage::RG16Float, Lifetime::Burst);
     img("rx_fit_acc", fitExtent, PixelStorage::RGBA16Float, Lifetime::Burst);
     img("rx_fit_acc2", fitExtent, PixelStorage::RG16Float, Lifetime::Burst);
-    img("rx_fit_w", fitCells, PixelStorage::R16Float, Lifetime::Companion);
-    img("rx_fit_w_b", fitCells, PixelStorage::R16Float, Lifetime::Companion);
     auto bytes = [](const ImageSpec& s) {
         return static_cast<std::uint64_t>(s.extent.width) * s.extent.height * bytesPerPixel(s.storage);
     };
@@ -465,7 +460,10 @@ void RextureRecorder::recordAlignmentLevel(VkCommandBuffer c, std::uint32_t l, b
     if (l == 3u && !debug) {
         // Finest level (tile 16, radius 1, L1): one thread per (tile, candidate), kBmR1TilesPerGroup tiles per workgroup.
         executor_.record(c, ShaderId::RxBlockMatchR1, bmSets, &bp, sizeof(bp), divUp(tx * ty, kBmR1TilesPerGroup), 1u);
-    } else if ((l == 1u || l == 2u) && !debug) {
+    } else if (l == 2u && !debug) {
+        // Half resolution: the same nine candidates around the prior, squared differences with edge clamping.
+        executor_.record(c, ShaderId::RxBlockMatchR1Sq, bmSets, &bp, sizeof(bp), divUp(tx * ty, kBmR1TilesPerGroup), 1u);
+    } else if (l == 1u && !debug) {
         executor_.record(c, ShaderId::RxBlockMatchR4, bmSets, &bp, sizeof(bp), tx, ty);
     } else {
         executor_.record(c, ShaderId::RxBlockMatch, bmSets, &bp, sizeof(bp), tx, ty);
@@ -574,7 +572,7 @@ void RextureRecorder::recordAccumulate(VkCommandBuffer c, VkImageView rawU16, co
     DispatchBindings bindings{{raw, ib(1, arena_.image("rx_flow_l3")), ib(2, arena_.image("rx_er")), ib(3, arena_.image("rx_base_cov")),
                                ib(4, a), ib(5, arena_.image("rx_acc_b")), ib(6, arena_.image("rx_acc_c")), ib(7, ss2),
                                raw8(rawU16), ib(9, arena_.image("rx_flow_l3")), ib(10, arena_.image("rx_er")),
-                               ib(11, arena_.image("rx_fit_w")), ib(12, arena_.image("rx_fit_acc")), ib(13, arena_.image("rx_fit_w")),
+                               ib(12, arena_.image("rx_fit_acc")),
                                ib(14, arena_.image("rx_fit_acc2")), ib(15, arena_.image("rx_fit_bg"))},
                               {}};
     // Only the short frames take the ladder variant; normal and long ones merge as always.
@@ -796,41 +794,29 @@ void RextureRecorder::recordMovingRestore(VkCommandBuffer c, VkImageView rawU16,
     }
 }
 
-void RextureRecorder::recordFitMotion(VkCommandBuffer c, VkImageView rawU16, const MultiframeFrameParameters& f, float gain,
-                                      std::uint32_t slot) const {
-    if (!config_.detailRestore) return;
-    recordFit(c, 3, rawU16, f, gain, slot);
-    if (mark_) mark_("fit_motion");
-}
-
-void RextureRecorder::recordFit(VkCommandBuffer c, std::int32_t op, VkImageView rawU16, const MultiframeFrameParameters& f,
-                                float gain, std::uint32_t slot) const {
+void RextureRecorder::recordFit(VkCommandBuffer c, std::int32_t op, VkImageView rawU16, const MultiframeFrameParameters& f) const {
     const auto& out = arena_.image("linear_output");
     rexture_fit::PushConstants p{};
     std::copy(f.normalization.blackByPhase.begin(), f.normalization.blackByPhase.end(), p.black);
     p.white = f.normalization.whiteLevel;
     p.w = std::int32_t(out.extent.width);
     p.h = std::int32_t(out.extent.height);
-    p.cfa = op == 3 ? rawCfa() : bayerCfa();   // op 3 reads a companion's raw frame, the others the Bayer base
+    p.cfa = bayerCfa();
     p.op = op;
     p.omega = rexture_fit::kOmega;
     p.delta = rexture_fit::kDelta;
     for (int i = 0; i < 3; ++i) p.iwb[i] = 1.0f / f.whiteBalance[i];
     p.alpha = config_.noiseAlpha;
     p.beta = config_.noiseBeta;
-    p.gain = gain;
     p.grainFloor = config_.fullDetailStep ? 1.0f : rexture_fit::kStepGrainFloor;
     p.grainLo = rexture_fit::kStepGrainLo;
     p.grainHi = rexture_fit::kStepGrainHi;
     p.quad = config_.quad ? 1 : 0;
-    const auto& weight = arena_.image(slot == 1 ? "rx_fit_w_b" : "rx_fit_w");
-    const Extent2D grid = op == 3 ? weight.extent : out.extent;
     ImageBinding raw{0, rawU16, VK_IMAGE_LAYOUT_GENERAL};
-    executor_.record(c, op == 3 ? ShaderId::RxFitMotion : ShaderId::RxFit,
-                     {{raw, ib(1, arena_.image("rx_fit_bg")), ib(2, arena_.image("rx_fit_acc")), ib(3, out),
-                       ib(4, arena_.image(slot == 1 ? "rx_flow_l3_b" : "rx_flow_l3")), ib(5, weight), ib(6, arena_.image("rx_fit_acc2"))},
+    executor_.record(c, ShaderId::RxFit,
+                     {{raw, ib(1, arena_.image("rx_fit_bg")), ib(2, arena_.image("rx_fit_acc")), ib(3, out), ib(6, arena_.image("rx_fit_acc2"))},
                       {}},
-                     &p, sizeof(p), divUp(grid.width, 16), divUp(grid.height, 16));
+                     &p, sizeof(p), divUp(out.extent.width, 16), divUp(out.extent.height, 16));
     computeWriteBarrier(c);
 }
 
@@ -1068,7 +1054,7 @@ void RextureRecorder::recordAccumulatePair(VkCommandBuffer c, VkImageView rawSlo
     DispatchBindings bindings{{raw, ib(1, arena_.image("rx_flow_l3")), ib(2, arena_.image("rx_er")), ib(3, arena_.image("rx_base_cov")),
                                ib(4, a), ib(5, arena_.image("rx_acc_b")), ib(6, arena_.image("rx_acc_c")), ib(7, a), raw8(rawSlot1),
                                ib(9, arena_.image("rx_flow_l3_b")), ib(10, arena_.image("rx_er_b")),
-                               ib(11, arena_.image("rx_fit_w")), ib(12, arena_.image("rx_fit_acc")), ib(13, arena_.image("rx_fit_w_b")),
+                               ib(12, arena_.image("rx_fit_acc")),
                                ib(14, arena_.image("rx_fit_acc2")), ib(15, arena_.image("rx_fit_bg"))},
                               {}};
     // never short frames: those are accumulated one at a time

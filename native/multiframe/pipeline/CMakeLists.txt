@@ -124,7 +124,7 @@ set(RAWR_MF_VARIANTS
   rx_robust:rx_robust_shadow:RX_SHADOW=1
   rx_cand_select:rx_cand_select_lean:RX_LEAN=1
   rx_lk:rx_lk_fine:RX_LK_FINE=1
-  rx_fit:rx_fit_motion:RX_FIT_OP=3
+  rx_block_match_r1:rx_block_match_r1_sq:RX_SQ=1
   rx_finalize:rx_merged_cfa:RX_MERGED_CFA=1
   rx_frame_prep:rx_frame_prep_quad:RX_QUAD=1
   rx_finalize:rx_finalize_quad:RX_QUAD=1

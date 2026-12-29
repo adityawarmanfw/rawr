@@ -67,6 +67,7 @@
 #include "mf_rx_cand_select_prod.h"
 #include "mf_rx_block_match_prod.h"
 #include "mf_rx_block_match_r1_prod.h"
+#include "mf_rx_block_match_r1_sq_prod.h"
 #include "mf_rx_block_match_r4_prod.h"
 #include "mf_rx_lk_prod.h"
 #include "mf_rx_lk_fine_prod.h"
@@ -89,7 +90,6 @@
 #include "mf_rx_cand_select_lean_prod.h"
 #include "mf_rx_accumulate_lean_fit_prod.h"
 #include "mf_rx_accumulate_fit_uniform_black_prod.h"
-#include "mf_rx_fit_motion_prod.h"
 #include "mf_rx_merged_cfa_prod.h"
 #include "mf_rx_frame_prep_ladder_prod.h"
 #include "mf_rx_robust_ladder_prod.h"
@@ -128,8 +128,8 @@ const std::vector<B> kRobustImages = {
 const std::vector<B> kAccumulateImages = {
     {0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE},
     {4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {5, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {6, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {7, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE},
-    {8, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {9, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {10, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {11, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE},
-    {12, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {13, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {14, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {15, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE},
+    {8, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {9, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {10, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE},
+    {12, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {14, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {15, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE},
 };
 const std::vector<B> kAccumulateLadderImages = [] {
     auto images = kAccumulateImages;
@@ -304,6 +304,8 @@ const std::array<Spec, static_cast<size_t>(ShaderId::Count)> specs{{{"noise_esti
                                    {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}}},
                                   {"rx_block_match_r1", mf_rx_block_match_r1_prod_spv, mf_rx_block_match_r1_prod_spv_size, mf_rx_block_match_r1_prod_spv, mf_rx_block_match_r1_prod_spv_size,
                                    {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}}},
+                                  {"rx_block_match_r1_sq", mf_rx_block_match_r1_sq_prod_spv, mf_rx_block_match_r1_sq_prod_spv_size, mf_rx_block_match_r1_sq_prod_spv, mf_rx_block_match_r1_sq_prod_spv_size,
+                                   {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}}},
                                   {"rx_block_match_r4", mf_rx_block_match_r4_prod_spv, mf_rx_block_match_r4_prod_spv_size, mf_rx_block_match_r4_prod_spv, mf_rx_block_match_r4_prod_spv_size,
                                    {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}}},
                                   {"rx_lk", mf_rx_lk_prod_spv, mf_rx_lk_prod_spv_size, mf_rx_lk_prod_spv, mf_rx_lk_prod_spv_size,
@@ -333,7 +335,7 @@ const std::array<Spec, static_cast<size_t>(ShaderId::Count)> specs{{{"noise_esti
                                   {"rx_fb_flags", mf_rx_fb_flags_prod_spv, mf_rx_fb_flags_prod_spv_size, mf_rx_fb_flags_prod_spv, mf_rx_fb_flags_prod_spv_size,
                                    {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}}},
                                   {"rx_fit", mf_rx_fit_prod_spv, mf_rx_fit_prod_spv_size, mf_rx_fit_prod_spv, mf_rx_fit_prod_spv_size,
-                                   {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {5, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {6, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}}},
+                                   {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {6, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}}},
                                   {"rx_moving", mf_rx_moving_prod_spv, mf_rx_moving_prod_spv_size, mf_rx_moving_prod_spv, mf_rx_moving_prod_spv_size,
                                    {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {5, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {6, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}}},
                                   {"rx_accumulate_lean", mf_rx_accumulate_lean_prod_spv, mf_rx_accumulate_lean_prod_spv_size, mf_rx_accumulate_lean_prod_spv, mf_rx_accumulate_lean_prod_spv_size,
@@ -342,8 +344,6 @@ const std::array<Spec, static_cast<size_t>(ShaderId::Count)> specs{{{"noise_esti
                                    {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}}},
                                   {"rx_accumulate_lean_fit", mf_rx_accumulate_lean_fit_prod_spv, mf_rx_accumulate_lean_fit_prod_spv_size, mf_rx_accumulate_lean_fit_prod_spv, mf_rx_accumulate_lean_fit_prod_spv_size,
                                    kAccumulateImages},
-                                  {"rx_fit_motion", mf_rx_fit_motion_prod_spv, mf_rx_fit_motion_prod_spv_size, mf_rx_fit_motion_prod_spv, mf_rx_fit_motion_prod_spv_size,
-                                   {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {5, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {6, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}}},
                                   {"rx_merged_cfa", mf_rx_merged_cfa_prod_spv, mf_rx_merged_cfa_prod_spv_size, mf_rx_merged_cfa_prod_spv, mf_rx_merged_cfa_prod_spv_size,
                                    {{0, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {5, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {6, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {7, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {8, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {9, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {10, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {11, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {12, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}, {13, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE}}},
                                   {"rx_accumulate_fit_uniform_black", mf_rx_accumulate_fit_uniform_black_prod_spv, mf_rx_accumulate_fit_uniform_black_prod_spv_size, mf_rx_accumulate_fit_uniform_black_prod_spv, mf_rx_accumulate_fit_uniform_black_prod_spv_size,
@@ -451,6 +451,7 @@ void VulkanExecutor::initialize(VkDevice d, bool wantTrace) {
         "rx_cand_select",
         "rx_block_match",
         "rx_block_match_r1",
+        "rx_block_match_r1_sq",
         "rx_block_match_r4",
         "rx_lk",
         "rx_lk_fine",
@@ -470,7 +471,6 @@ void VulkanExecutor::initialize(VkDevice d, bool wantTrace) {
         "rx_accumulate_lean",
         "rx_cand_select_lean",
         "rx_accumulate_lean_fit",
-        "rx_fit_motion",
         "rx_merged_cfa",
         "rx_accumulate_fit_uniform_black",
         "rx_robust_shadow",

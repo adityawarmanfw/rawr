@@ -8,12 +8,10 @@ namespace rawr::raw_gpu_pipeline::rexture_fit {
 struct PushConstants {  // as rx_fit.comp declares it
     float black[4];
     float white;
-    std::int32_t w, h, cfa, op;  // op 0: base green plane, 1: fitted green, 2: its detail added to the output,
-                                 // 3: a companion's motion weight
+    std::int32_t w, h, cfa, op;  // op 0: base green plane, 1: fitted green, 2: its detail added to the output
     float omega, delta;
     float iwb[3];                // 1 / white balance per channel
-    float alpha, beta;           // op 3: single-frame noise model
-    float gain;                  // op 3: reference exposure / the companion's exposure
+    float alpha, beta;           // op 1: single-frame noise model
     float grainFloor;            // op 2: the step's gain where it is only noise (1 = no noise gain)
     float grainLo, grainHi;      // op 2: step energy over its modelled noise energy where the gain leaves the floor / reaches 1
     std::int32_t quad;           // op 1: 1 for a quad burst (the step is gated by how evenly the companions' greens cover each
