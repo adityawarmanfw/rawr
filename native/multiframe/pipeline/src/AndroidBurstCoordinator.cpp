@@ -731,6 +731,7 @@ BurstRunResult AndroidBurstCoordinator::runRexture(const std::vector<BurstFrame>
         } catch (const std::exception&) {
             destroyFrameCopies();
             hotPixels = -1;  // no memory for the copies: merge as without
+            timings.hotPixelMs = 0.0;
         }
     }
     std::vector<VkImageView> view;
