@@ -52,7 +52,8 @@ class ImageScopesProcessor final {
                              const std::array<float, 4>& spot = {}, uint32_t weighting = 0,
                              const std::array<float, 3>& channelCeilings = {},
                              const std::array<float, 4>& focus = {},
-                             const std::array<float, 4>& sample = {});
+                             const std::array<float, 4>& sample = {},
+                             const std::array<float, 3>& sampleGains = {1.0f, 1.0f, 1.0f});
     [[nodiscard]] std::optional<SceneExposureStats> consumeSceneExposure(uint32_t frameSlot);
     // Clip luma the slot's scene statistics were binned with (0 if none).
     [[nodiscard]] float sceneClipLuma(uint32_t frameSlot) const noexcept {
@@ -100,6 +101,7 @@ class ImageScopesProcessor final {
     std::array<ExposureStatsReadback, rawrcam::imaging::kRealtimeFramesInFlight> exposureStatsReadback_{};
     std::array<ExposureStatsReadback, rawrcam::imaging::kRealtimeFramesInFlight> sceneStatsReadback_{};
     std::array<float, rawrcam::imaging::kRealtimeFramesInFlight> sceneClipLuma_{};
+    std::array<std::array<float, 3>, rawrcam::imaging::kRealtimeFramesInFlight> sceneSampleGains_{};
     void createReadback(ExposureStatsReadback& rb, VkDeviceSize bytes);
     void destroyReadback(ExposureStatsReadback& rb) noexcept;
     bool readReadback(ExposureStatsReadback& rb, void* out, size_t bytes);

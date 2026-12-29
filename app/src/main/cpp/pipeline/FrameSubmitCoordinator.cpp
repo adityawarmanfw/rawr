@@ -616,7 +616,7 @@ void FrameSubmitCoordinator::submitSplitVideoAndMonitor(const SubmitParams& para
                                      toCrop(diagnosticsPort_.sceneMeteringSpot()),
                                      diagnosticsPort_.sceneMeteringWeighting(),
                                      toCrop(diagnosticsPort_.sceneMeteringFocus()),
-                                     toCrop(diagnosticsPort_.sceneWbSample()));
+                                     toCrop(diagnosticsPort_.sceneWbSample()), /*balanced=*/false);
                              });
         if (!directBuffer && !bridgeCopy) {
             releaseRawInputImage(current, *acquired.raw, vulkanContext_.queueFamily(),

@@ -155,7 +155,7 @@ class RawDevelopRecorder final {
                              uint32_t height, const std::array<float, 9>& sensorToSrgb,
                              const std::array<float, 4>& wb, const std::array<float, 4>& spot = {},
                              uint32_t weighting = 0, const std::array<float, 4>& focus = {},
-                             const std::array<float, 4>& sample = {}) const;
+                             const std::array<float, 4>& sample = {}, bool balanced = true) const;
     void recordVideoScopes(VkCommandBuffer command, uint32_t frameSlot, VkImageView monitorView, VkImage monitorImage,
                            uint32_t width, uint32_t height, int sensorOrientationDegrees,
                            int deviceRotationDegrees) const;
