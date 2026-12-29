@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Full resolution: u = log2(max(Y, 2^-16)) (of the dehazed pixel when dehaze is on) into U (level 0),
+// Full-resolution filter: u = log2(max(Y, 2^-16)) (of the dehazed pixel when dehaze is on) into U (level 0),
 // and the histogram of every 7th pixel (row-major index) for the anchor range.
 layout(local_size_x = 16, local_size_y = 16) in;
 layout(binding = 7, rgba16f) uniform readonly image2D image;
@@ -10,7 +10,7 @@ void main() {
     ivec2 q = ivec2(gl_GlobalInvocationID.xy);
     if (q.x >= int(pc.width) || q.y >= int(pc.height)) return;
     vec3 rgb = llfPixel(imageLoad(image, q).rgb, q);
-    float u = log2(max(dot(rgb, pc.luma.rgb), 1.0 / 65536.0));
+    float u = llfLogLuma(rgb);
     uint i = uint(q.y) * pc.width + uint(q.x);
     U[i] = u;
     if (i % 7u == 0u) {
