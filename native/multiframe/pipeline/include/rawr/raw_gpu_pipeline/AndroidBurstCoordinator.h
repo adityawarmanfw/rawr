@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <chrono>
 #include <functional>
+#include <future>
 #include <utility>
 #include <mutex>
 #include <optional>
@@ -262,25 +263,41 @@ class AndroidBurstCoordinator final {
     void finishQueuedChunks(bool runCompletions);
     void finishQueuedSlot(std::uint32_t slot, bool runCompletion);
     void waitAllSubmissions() noexcept;   // teardown: every in-flight submission, completions dropped
+    // `queueNext` (optional) may queue the chunks that follow while the statistics are made; the fit runs beside them.
     bool estimateNoiseFromBurst(const std::vector<BurstFrame>& frames, std::uint32_t ref, const FrameLoad& frameLoad,
-                                BurstStageTimings& timings);
+                                BurstStageTimings& timings, const std::function<void()>& queueNext = {});
     // The frames at the merge's own exposure: a ladder's and the long frames follow them.
     std::size_t normalFrameCount(const std::vector<BurstFrame>& frames) const noexcept;
-    // Lists the burst's hot pixels into defectList_; returns their number, -1 when removal is off or cannot run.
-    std::int32_t findHotPixels(const std::vector<BurstFrame>& frames, std::uint32_t ref, const FrameLoad& frameLoad,
-                               BurstStageTimings& timings);
+    // Hot pixel removal in two steps: the sum of the frames needs no noise model, so it can be queued before the fit.
+    // sumHotPixels returns whether the sum is (being) made; findHotPixels lists the hot pixels into defectList_ and returns
+    // their number.
+    bool sumHotPixels(const std::vector<BurstFrame>& frames, const FrameLoad& frameLoad);
+    std::int32_t findHotPixels(const std::vector<BurstFrame>& frames, std::uint32_t ref);
+    // queueChunk when chunks are pipelined, else executeChunk; two timestamps are written around `record`.
+    void hotPixelChunk(std::uint32_t frameIndex, const std::function<void()>& record);
     HotPixelOptions hotPixelOptions_{};
-    // The repaired copies (copyFrames): the reference and the two companions of a pair. Only held during a run.
+    // The repaired copies (copyFrames): the reference and the two companions of a pair, in one allocation. The frames'
+    // sum lies over the copies: the list is made before the first copy is written. Only held during a run; allocating and
+    // freeing it take several ms, so both run on a worker beside the GPU.
     struct FrameCopy {
         VkImage image = VK_NULL_HANDLE;
-        VkDeviceMemory memory = VK_NULL_HANDLE;
         VkImageView view = VK_NULL_HANDLE;
         bool initialized = false;
     };
     static constexpr std::size_t kFrameCopies = 3;
-    FrameCopy frameCopies_[kFrameCopies]{};
+    struct FrameCopies {
+        FrameCopy copy[kFrameCopies]{};
+        VkBuffer sum = VK_NULL_HANDLE;
+        VkDeviceMemory memory = VK_NULL_HANDLE;
+    };
+    FrameCopies frameCopies_{};
+    std::future<void> frameCopiesReady_;     // createFrameCopies on a worker; without memory it leaves none
+    std::future<void> frameCopiesReleased_;  // the previous run's, being destroyed
     void createFrameCopies();
-    void destroyFrameCopies() noexcept;
+    bool waitFrameCopies() noexcept;         // whether the copies exist
+    static void destroyFrameCopies(VkDevice device, FrameCopies& copies) noexcept;
+    void releaseFrameCopies() noexcept;      // the GPU must be done with them
+    void finishFrameCopies() noexcept;       // teardown: nothing left, no worker running
     void recordFrameCopy(VkImage from, FrameCopy& to);
     RextureObserver rextureObserver_{};
     ExternalFlowBegin externalFlowBegin_{};
@@ -320,7 +337,7 @@ class AndroidBurstCoordinator final {
     HostBuffer hotPixels_{};
     HostBuffer effectiveFrames_{};
     HostBuffer externalFlow_{};  // two flow grids (one per pair slot), host -> GPU
-    HostBuffer hotSum_{};        // hot pixel removal: the frames' sum (freed once the list is made), list, medians
+    HostBuffer hotSum_{};        // hot pixel removal: the sum when a loader makes it (freed after the run), list, medians
     HostBuffer defectList_{};
     HostBuffer defectValues_{};
     void ensureHostBuffer(HostBuffer& buffer, VkDeviceSize bytes);

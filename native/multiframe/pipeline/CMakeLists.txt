@@ -196,7 +196,7 @@ target_include_directories(raw_gpu_pipeline
 target_link_libraries(raw_gpu_pipeline PUBLIC ${VULKAN_LIB})
 target_compile_definitions(raw_gpu_pipeline PRIVATE RX_PREP_PG=${RAWR_RX_PREP_PG})
 target_compile_features(raw_gpu_pipeline PUBLIC cxx_std_17)
-target_compile_options(raw_gpu_pipeline PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_options(raw_gpu_pipeline PRIVATE -Wall -Wextra -Wpedantic $<$<CONFIG:Debug>:-O2>)
 # Warnings are errors on Android. Host SDKs declare core entry points as
 # functions, so the runtime-availability checks for API-level-dependent
 # entry points (vkGet*MemoryRequirements2) trip -Wpointer-bool-conversion there.
