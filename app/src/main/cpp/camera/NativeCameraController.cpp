@@ -541,15 +541,35 @@ struct NativeCameraController::Impl final : CameraEventSink {
              " ageMs=" + std::to_string(monotonicMs() - control.focusObservedAtMs));
         preparingFocus = false;
         CameraRequestPipeline::BracketExposure e{};
-        // Past the viewfinder cap, the stills take the capture's own pair.
-        if (const auto deferred = deferredCaptureExposureLocked()) {
-            e = {deferred->exposureTimeNs, deferred->sensitivity};
-        } else if (control.exposureMode == ExposureControlMode::Manual) {
-            e = {control.requestedExposureTimeNs, control.requestedSensitivity};
-        } else if (control.rawrAeActive && control.rawrAeExposureTimeNs > 0 && control.rawrAeSensitivity > 0) {
-            e = {control.rawrAeExposureTimeNs, control.rawrAeSensitivity};
-        } else if (control.appliedExposureTimeNs && control.appliedSensitivity) {
-            e = {*control.appliedExposureTimeNs, *control.appliedSensitivity};
+        const auto pickExposure = [&] {
+            CameraRequestPipeline::BracketExposure picked{};
+            // Past the viewfinder cap, the stills take the capture's own pair.
+            if (const auto deferred = deferredCaptureExposureLocked()) {
+                picked = {deferred->exposureTimeNs, deferred->sensitivity};
+            } else if (control.exposureMode == ExposureControlMode::Manual) {
+                picked = {control.requestedExposureTimeNs, control.requestedSensitivity};
+            } else if (control.rawrAeActive && control.rawrAeExposureTimeNs > 0 && control.rawrAeSensitivity > 0) {
+                picked = {control.rawrAeExposureTimeNs, control.rawrAeSensitivity};
+            } else if (control.appliedExposureTimeNs && control.appliedSensitivity) {
+                picked = {*control.appliedExposureTimeNs, *control.appliedSensitivity};
+            }
+            return picked;
+        };
+        const auto missing = [](const CameraRequestPipeline::BracketExposure& x) {
+            return x.exposureTimeNs <= 0 || x.sensitivity <= 0;
+        };
+        e = pickExposure();
+        // Right after a lens switch the new lens's viewfinder may not have reported an exposure yet. Wait for it, with
+        // the lock released, instead of dropping the photo.
+        if (missing(e)) {
+            const int64_t waitFrom = monotonicMs();
+            while (missing(e) && monotonicMs() - waitFrom < 2000) {
+                captureChanged.wait_for(lock, std::chrono::milliseconds(40));
+                if (!valid()) return abandon();
+                e = pickExposure();
+            }
+            diag("CAMERA_FULL_SIZE_WAIT_EXPOSURE tag=" + std::to_string(requestId) + " waitedMs=" +
+                 std::to_string(monotonicMs() - waitFrom) + " found=" + std::to_string(missing(e) ? 0 : 1));
         }
         // With levels the viewfinder's black floor confirms, the still takes that checked frame's exposure. Unconfirmed
         // or mismatched levels never cancel the still: it goes out with the normal exposure and the log says so, since
