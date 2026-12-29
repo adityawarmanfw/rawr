@@ -178,7 +178,7 @@ VideoProcessingResources::Prepared VideoProcessingResources::prepare(rawrcam::vu
     // render thread long enough to drop frames. A failure leaves them to be built on demand.
     try {
         for (auto& stage : out.dcp)
-            stage = std::make_unique<develop::rendered::DcpRenderStage>(context.physicalDevice(), context.device());
+            stage = std::make_unique<develop::rendered::DcpRenderStage>(context.physicalDevice(), context.device(), true);
         if (renderLut && renderLut->lookStage) {
             out.dynamicRange = std::make_unique<develop::rendered::DynamicRangeStage>(
                 context.gpuContext(), rawrcam::imaging::kRealtimeFramesInFlight, [](const std::string& line) {
