@@ -7,7 +7,7 @@ app-equivalent replay pipeline. See docs/replay.md for current limitations.
 
 Commands:
   dng INPUT.dng OUTPUT_DIR [DNG diagnostic options]
-  burst --output-dir OUTPUT_DIR [merge options] INPUT.rzsl|DNG_DIRECTORY ...
+  burst --output-dir OUTPUT_DIR [merge options] INPUT.craw|INPUT.rzsl|DNG_DIRECTORY ...
   packed --input INPUT.rgba16f --config CONFIG --output-dir OUTPUT_DIR [options]
 """
 from pathlib import Path

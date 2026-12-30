@@ -845,12 +845,16 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_rawr_camera_integration_NativePrevie
     jstring rendererDisplayName, jint demosaicAlgorithm, jboolean dualAutoContrast, jfloat dualContrastPercent,
     jint fccSteps, jboolean lensShadingCorrectionEnabled, jboolean highlightReconstructionEnabled, jint rotation,
     jlong wallClockMillis, jint utcOffsetMinutes, jstring make, jstring model, jstring baseDngDisplayName,
-    jstring mergedDngDisplayName, jstring jpegDisplayName, jboolean dumpRzslRequested, jfloatArray tuningValues,
+    jstring mergedDngDisplayName, jstring jpegDisplayName, jint crawDumpFd,
+    jstring crawDumpDisplayName, jfloatArray tuningValues,
     jint baseFrameMode, jboolean distortionCorrectionEnabled, jstring filmDescription, jboolean defringeEnabled,
     jfloat defringeStrength, jfloat defringeEdgeThreshold, jfloat defringeLumaFloor, jintArray denoiseModes,
     jfloatArray denoiseStrengths, jstring captureRecipe, jfloatArray captureTone, jfloatArray captureFilmValues,
     jintArray captureFilmEnums, jboolean captureFilmEnabled, jboolean ultraHdrEnabled, jint ultraHdrGainmapQuality,
     jint dngCompression, jobject gps, jfloatArray level, jlong pressedAtNs) {
+    // Owned from here: a descriptor closes on every path that does not hand it on.
+    rawrcam::encoding::craw::CrawDumpDestination crawDump{rawrcam::encoding::OutputFd(crawDumpFd), {}};
+    crawDump.displayName = jString(env, crawDumpDisplayName);
     const std::string deviceMake = jString(env, make);
     const std::string deviceModel = jString(env, model);
     const DenoiseIntent denoise = parseDenoiseSpec(env, denoiseModes, denoiseStrengths);
@@ -887,7 +891,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_rawr_camera_integration_NativePrevie
     auto baseMode = rawrcam::capture::multiframe::MultiframeBaseFrameMode::Sharpest;
     if (baseFrameMode == 0) baseMode = rawrcam::capture::multiframe::MultiframeBaseFrameMode::Middle;
     return static_cast<jlong>(rawrcam::session::startPreparedMultiframeCapture(
-        handle(h), std::move(base), std::move(merged), std::move(jpeg), dumpRzslRequested == JNI_TRUE,
+        handle(h), std::move(base), std::move(merged), std::move(jpeg), std::move(crawDump),
         multiframeTuning(env, tuningValues), baseMode));
 }
 extern "C" JNIEXPORT jstring JNICALL

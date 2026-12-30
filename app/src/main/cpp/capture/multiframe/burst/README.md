@@ -1,6 +1,6 @@
 # Multiframe Burst (future)
 
-Reserved for Mode 3: burst capture producing **many DNGs / JPEGs / RZSL**
+Reserved for Mode 3: burst capture producing **many DNGs / JPEGs / CRAW**
 (one output set per frame), as opposed to `../mfsr/` (merge-to-one MFSR).
 
 ## Status
@@ -11,10 +11,10 @@ is never misused for burst work.
 
 ## Planned surface (when implemented)
 
-- `BurstCaptureService`: `start{N,dng[],jpeg[],rzsl}/pollMany/cancel`
+- `BurstCaptureService`: `start{N,dng[],jpeg[],craw}/pollMany/cancel`
 - Reuses `../common/` (`MultiframeFrameRing`, `SharedCompletionMailbox`,
   `MultiframeQueueHelpers`, `MultiframeTuning`) and `../../encode/`
-  (`AsyncDngWriter`, `AsyncJpegWriter`, `RzslBundleSink`) plus
+  (`AsyncDngWriter`, `AsyncJpegWriter`, `writeCrawDump`) plus
   `../../develop/` stages. Must NOT import `../mfsr/` merge path.
 - Routed from `session/SessionEngine` alongside single-frame and MFSR,
   sharing its `mu_`, AE plan, and camera arming sequence.

@@ -229,6 +229,22 @@ rawr_test(multiframe_frame_ring_test
   "${RAWR_ROOT}/tests/native/multiframe_frame_ring_test.cpp"
   "${APP}/capture/multiframe/MultiframeFrameRing.cpp"
   "${RAWR_ROOT}/native/zsl_ring/src/RawImageRing.cpp")
+add_subdirectory("${RAWR_ROOT}/native/craw" "${CMAKE_CURRENT_BINARY_DIR}/craw" EXCLUDE_FROM_ALL)
+rawr_test(craw_dump_writer_test native/craw_dump_writer_test.cpp
+  "${APP}/encoding/craw/CrawDumpWriter.cpp"
+  "${APP}/encoding/craw/FrameMetadataTsv.cpp")
+target_link_libraries(craw_dump_writer_test PRIVATE rawr::craw_encoder rawr::craw_decoder)
+rawr_test(craw_dump_exporter_test native/craw_dump_exporter_test.cpp
+  "${APP}/capture/multiframe/CrawDumpExporter.cpp"
+  "${APP}/capture/persistence/CaptureJob.cpp"
+  "${APP}/diagnostics/logging/RuntimeTraceRecorder.cpp"
+  "${APP}/encoding/craw/CrawDumpWriter.cpp"
+  "${APP}/encoding/craw/FrameMetadataTsv.cpp"
+  "${APP}/color/DcpProfile.cpp"
+  "${APP}/color/ColorMath.cpp"
+  "${APP}/geometry/LensDistortion.cpp")
+target_include_directories(craw_dump_exporter_test BEFORE PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/native/capture_stubs")
+target_link_libraries(craw_dump_exporter_test PRIVATE rawr::craw_encoder rawr::craw_decoder)
 rawr_test(dng_capture_test native/dng_capture_test.cpp
   "${APP}/encoding/dng/DngExif.cpp"
   "${APP}/encoding/dng/DngGainMapOpcode.cpp"

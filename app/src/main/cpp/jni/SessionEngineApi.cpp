@@ -116,7 +116,7 @@ void setFlashMode(EngineHandle h, int mode) noexcept {
 }
 uint64_t startPreparedMultiframeCapture(EngineHandle h, rawrcam::encoding::dng::DngCaptureContext baseDng,
                                         rawrcam::encoding::dng::DngCaptureContext mergedDng,
-                                        rawrcam::capture::JpegCaptureRequest mergedJpeg, bool dumpRzslRequested,
+                                        rawrcam::capture::JpegCaptureRequest mergedJpeg, rawrcam::encoding::craw::CrawDumpDestination crawDump,
                                         rawrcam::capture::multiframe::MultiframeTuning tuning,
                                         rawrcam::capture::multiframe::MultiframeBaseFrameMode baseFrameMode) noexcept {
     // The contexts own their destinations: whoever holds them when a request
@@ -124,7 +124,7 @@ uint64_t startPreparedMultiframeCapture(EngineHandle h, rawrcam::encoding::dng::
     if (!h) return 0u;
     try {
         return engine(h)->startPreparedMultiframeCapture(
-            std::move(baseDng), std::move(mergedDng), std::move(mergedJpeg), dumpRzslRequested, tuning, baseFrameMode);
+            std::move(baseDng), std::move(mergedDng), std::move(mergedJpeg), std::move(crawDump), tuning, baseFrameMode);
     } catch (...) {
         return 0u;
     }

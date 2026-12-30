@@ -22,13 +22,14 @@
 #include "capture/multiframe/BracketCollector.h"
 #include "capture/multiframe/MergeExposure.h"
 #include "capture/multiframe/MergeArenaEstimate.h"
+#include "capture/multiframe/MultiframeReadbackPolicy.h"
 #include "capture/multiframe/CpuAlignPolicy.h"
 #include "capture/multiframe/CpuFlowAligner.h"
-#include "capture/multiframe/RzslCaptureWriter.h"
 #include "capture/multiframe/mfsr/MfsrCaptureJob.h"
 #include "capture/persistence/AcquiredRawJournal.h"
 #include "capture/persistence/CaptureJob.h"
 #include "diagnostics/logging/RuntimeTraceRecorder.h"
+#include "rawr/raw_multiframe_output/MultiframeOutputAdapter.h"
 
 namespace rawrcam::capture::multiframe {
 namespace {
@@ -210,7 +211,8 @@ void MfsrCaptureService::reset() noexcept {
 std::uint64_t MfsrCaptureService::start(std::unique_ptr<PendingMultiframeCapture> capture,
                                         rawrcam::encoding::dng::DngCaptureContext baseDng,
                                         rawrcam::encoding::dng::DngCaptureContext mergedDng,
-                                        rawrcam::capture::JpegCaptureRequest mergedJpeg, bool dumpRzslRequested,
+                                        rawrcam::capture::JpegCaptureRequest mergedJpeg,
+                                        rawrcam::encoding::craw::CrawDumpDestination crawDump,
                                         tonemap::TonemapParams frozenTonemap,
                                         rawrcam::capture::multiframe::MultiframeTuning tuning,
                                         rawrcam::capture::multiframe::MultiframeBaseFrameMode baseFrameMode,
@@ -240,7 +242,6 @@ std::uint64_t MfsrCaptureService::start(std::unique_ptr<PendingMultiframeCapture
     work->mergedDng = std::move(mergedDng);
     work->mergedJpeg = std::move(mergedJpeg);
     work->jpegRequested = jpegRequested;
-    work->dumpRzslRequested = dumpRzslRequested;
     work->frozenTonemap = frozenTonemap;
     work->filmEnabled = filmEnabled;
     work->filmLook = filmLook;
@@ -254,6 +255,8 @@ std::uint64_t MfsrCaptureService::start(std::unique_ptr<PendingMultiframeCapture
     pending->journalOnly = work->capture && work->capture->acquiredJournal != nullptr;
     pending->work = std::move(work);
     pending->reservation = std::move(reservation);
+    if (crawDump.fd.valid())
+        pending->crawDump = std::make_unique<CrawDumpTarget>(std::move(crawDump), requestId, dngBox_);
     {
         std::lock_guard<std::mutex> lock(spoolMutex_);
         spoolQueue_.push_back(pending);
@@ -352,9 +355,8 @@ std::uint64_t MfsrCaptureService::start(std::unique_ptr<PendingMultiframeCapture
                     // Frames load from the journal as the merge reaches them: single-pass
                     // merges (super-resolution, HDR+) hold the reference plus one
                     // companion and drop each once merged; HDR+ Quality's four passes
-                    // load the whole burst first. The RZSL dump reads every frame.
-                    auto restored =
-                        persistence::loadBurst(current->path, vulkan_, queue0Mutex_, !original.dumpRzslRequested);
+                    // load the whole burst first.
+                    auto restored = persistence::loadBurst(current->path, vulkan_, queue0Mutex_, true);
                     restored->acceptedAt = original.acceptedAt;
                     LOGI("BURST_READY requestId=%llu acceptedToReadyMs=%.1f",
                          static_cast<unsigned long long>(original.requestId),
@@ -362,7 +364,6 @@ std::uint64_t MfsrCaptureService::start(std::unique_ptr<PendingMultiframeCapture
                     restored->baseDng.outputFd = std::move(original.baseDng.outputFd);
                     restored->mergedDng.outputFd = std::move(original.mergedDng.outputFd);
                     restored->mergedJpeg.output.outputFd = std::move(original.mergedJpeg.output.outputFd);
-                    restored->dumpRzslRequested = original.dumpRzslRequested;
                     // Not in the journal either: the JPEG's "since shutter press" line needs the press time.
                     restored->mergedJpeg.output.pressedAtBoottimeNs = original.mergedJpeg.output.pressedAtBoottimeNs;
                     MfsrCaptureJob::Context ctx{vulkan_,
@@ -586,9 +587,8 @@ void MfsrCaptureService::spoolLoop() {
                 }
             }
             const auto requestId = pending->work->requestId;
-            const bool live = burst.snapshot && !burst.cpuFrame && !burst.acquiredJournal && !burst.pendingBracket &&
-                              // A bracket stays live for its dump too: the journal holds the normal frames only.
-                              (!pending->work->dumpRzslRequested || burst.ladder);
+            const bool live =
+                burst.snapshot && !burst.cpuFrame && !burst.acquiredJournal && !burst.pendingBracket;
             if (live) {
                 // Everything the journal header needs is copied out of the work item first. From the moment the
                 // worker is released it owns the work item and the live frames; this thread then only reads the
@@ -609,15 +609,20 @@ void MfsrCaptureService::spoolLoop() {
                 pending->readyCondition.notify_all();
                 journal = persistence::saveBurstFrames(pending->path, journalJob, *liveBurst, requestId, vulkan_,
                                                        queue0Mutex_, cpuFlow.get());
+                // Before `durable` and `ready`: the job holds the ring pins and publishes nothing until then.
+                submitCrawDump(std::move(pending->crawDump), pending->path, liveBurst->ladder.get());
                 pending->durable.store(true, std::memory_order_release);
             } else {
                 persistence::saveBurst(pending->path, *pending->work, vulkan_, queue0Mutex_);
+                submitCrawDump(std::move(pending->crawDump), pending->path, burst.ladder.get());
             }
             diagnostics::RuntimeTraceRecorder::instance().record(diagnostics::RuntimeTraceStage::StillDurable, 0,
                                                                  requestId, -1, 0, 0, 1u);
         } catch (const std::exception& e) {
             pending->error = e.what();
+            if (pending->crawDump) pending->crawDump->fail(pending->error);
         }
+        pending->crawDump.reset();
         // Release live ring pins immediately after durable readback; a live merge's job owns them until it ends.
         if (!liveRun) pending->work->capture.reset();
         pending->reservation.reset();
@@ -629,6 +634,36 @@ void MfsrCaptureService::spoolLoop() {
         }
         pending->readyCondition.notify_all();
     }
+}
+
+void MfsrCaptureService::submitCrawDump(std::unique_ptr<CrawDumpTarget> target, const std::string& journalPath,
+                                        const LadderFrames* ladder) noexcept {
+    if (!target) return;
+    std::vector<CrawDumpBracketFrame> bracket;
+    // Bracket frames are not in the journal: copied off the GPU here, while the burst still pins them.
+    if (ladder && !ladder->frames.empty()) try {
+            if (ladder->frames.size() != ladder->metadata.size()) throw std::runtime_error("craw_dump_ladder_mismatch");
+            rawr::raw_multiframe_output::MultiframeOutputAdapter adapter;
+            adapter.setPreferCachedReadback(multiframeCopyFixes());
+            const auto& first = ladder->frames.front().raw.ref;
+            adapter.initialize(
+                vulkan_.physicalDevice(), vulkan_.device(), vulkan_.queueFamily(),
+                [&](const VkSubmitInfo& info, VkFence fence) {
+                    std::lock_guard<std::mutex> lock(queue0Mutex_);
+                    if (vkQueueSubmit(vulkan_.queue(), 1, &info, fence) != VK_SUCCESS)
+                        throw std::runtime_error("craw_dump_queue_submit");
+                },
+                first.width, first.height);
+            for (std::size_t i = 0; i < ladder->frames.size(); ++i) {
+                auto pixels = std::make_shared<std::vector<std::uint8_t>>();
+                adapter.readBaseInto(ladder->frames[i].raw.image, *pixels);
+                bracket.push_back({ladder->metadata[i], std::move(pixels)});
+            }
+        } catch (const std::exception& e) {
+            target->fail(e.what());
+            return;
+        }
+    crawExporter_.submit(std::move(target), journalPath, std::move(bracket));
 }
 
 std::string MfsrCaptureService::pollDngCompletion() { return dngBox_.poll(); }

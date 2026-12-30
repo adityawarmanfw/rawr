@@ -62,10 +62,6 @@
             android:name=".storage.StillProcessingService"
             android:exported="false"
             android:foregroundServiceType="camera|dataSync|mediaProcessing" />
-        <service
-            android:name=".storage.ZslBundleExportService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
         <activity android:name=".settings.SettingsActivity" android:exported="false" android:label="@string/settings_title" android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".MainActivity"

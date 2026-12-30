@@ -377,7 +377,7 @@
   "Double-tap any parameter label to restore its default.": "Varsayılanını geri yüklemek için herhangi bir parametre etiketine çift dokunun.",
   "Drag scale": "Sürükleme ölçeği",
   "Drop padded raw edges": "Doldurulmuş ham kenarları at",
-  "Dump RZSL on Shutter": "Deklanşörde RZSL dökümü al",
+  "Dump CRAW on Shutter": "Deklanşörde CRAW dökümü al",
   "Duplicate DOMAIN_MAX": "Yinelenen DOMAIN_MAX",
   "Duplicate DOMAIN_MIN": "Yinelenen DOMAIN_MIN",
   "Duplicate LUT_3D_INPUT_RANGE": "Yinelenen LUT_3D_INPUT_RANGE",

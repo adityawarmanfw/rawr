@@ -32,7 +32,6 @@ struct MultiframeWorkItem {
     rawrcam::encoding::dng::DngCaptureContext mergedDng;
     rawrcam::capture::JpegCaptureRequest mergedJpeg;
     bool jpegRequested = false;
-    bool dumpRzslRequested = false;
     tonemap::TonemapParams frozenTonemap{};
     bool filmEnabled = false;
     spektrafilm_native::FilmLook filmLook{};
@@ -41,7 +40,7 @@ struct MultiframeWorkItem {
         rawrcam::capture::multiframe::MultiframeBaseFrameMode::Sharpest;
     // Per-frame GPU sharpness scores, index-aligned with capture->frames.
     // Populated by spool-time selection in Sharpest mode; empty otherwise
-    // (Middle mode, scorer fallback). Persisted for RZSL audit + replay.
+    // (Middle mode, scorer fallback). Persisted for the dump and replay.
     std::vector<float> sharpnessScores{};
     // Scoring pass wall time (ms), for EXIF. Zero when unscored.
     double sharpnessMs = 0.0;

@@ -20,7 +20,6 @@ import com.rawr.camera.storage.ArtifactDiagnosticExporter
 import com.rawr.camera.storage.CaptureTime
 import com.rawr.camera.storage.StillProcessingService
 import com.rawr.camera.storage.StillOutputStore
-import com.rawr.camera.storage.ZslBundleExportService
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -56,11 +55,13 @@ class StillCaptureCoordinator(
     private data class ArtifactRequest(
         val baseName: String,
         val scratchJpeg: File?,
-        val waitForZsl: Boolean,
         val saveLocationId: String
     )
 
     private val artifactRequests = ConcurrentHashMap<Long, ArtifactRequest>()
+    // Burst dumps native has not reported yet. Each holds the process and the engine like a capture, but not the
+    // request's completion: the dump can finish before or after the photo.
+    private val crawDumps = ConcurrentHashMap<Long, ArtifactDiagnosticExporter.CrawDump>()
     private val requestStates = ConcurrentHashMap<Long, RequestState>()
     private val fallbackAliases = ConcurrentHashMap<Long, Long>()
     private val finishedEvents = mutableListOf<CompletionEvent>()
@@ -222,9 +223,9 @@ class StillCaptureCoordinator(
         if (BuildConfig.DEBUG) Log.i(TAG, "CAPTURE_TIMING stage=prepare_outputs event=end token=${input.requestedAtNs} " +
             "wallMs=${(android.os.SystemClock.elapsedRealtimeNanos() - outputStartedNs) / 1e6}")
         val diagnosticsEnabled = current.pipelineDiagnosticsEnabled
-        val zslPersistRequested = current.experimentalMultiframeEnabled && current.persistZslRingOnShutterEnabled
         val artifactExportRequested = diagnosticsEnabled
-        if (artifactExportRequested || zslPersistRequested) artifactExporter.clearPrivateLatest()
+        if (artifactExportRequested) artifactExporter.clearPrivateLatest()
+        var crawDump: ArtifactDiagnosticExporter.CrawDump? = null
         val scratchJpeg =
             if (diagnosticsEnabled && !jpegEnabled) {
                 File(application.cacheDir, "rawrcam_artifact_scratch_${now}_${System.nanoTime()}.jpg").also { it.delete() }
@@ -263,6 +264,10 @@ class StillCaptureCoordinator(
             if (multiframe) {
                 val mfDenoise = current.photoDenoise.resolve(StillPath.MULTIFRAME)
                 mfDenoise.skipped.forEach { Log.i(TAG, "Denoise resolve path=multiframe skip=$it") }
+                if (current.persistZslRingOnShutterEnabled) {
+                    crawDump = artifactExporter.createCrawDump(current.saveLocationId, output.jobName.removeSuffix(".dng"))
+                    if (crawDump == null) showCrawDumpMessage("CRAW dump skipped: cannot create the file")
+                }
                 preview.startPreparedMultiframeCapture(
                     deviceRotationDegrees = input.deviceRotationDegrees,
                     baseDngOutputFd = (if (output.conditionalDng) -1 else output.dng?.fd ?: -1),
@@ -309,7 +314,8 @@ class StillCaptureCoordinator(
                     mergedDngDisplayName = output.mergedDng?.displayName
                         ?: "${output.baseName}${com.rawr.camera.storage.multiframeSuffix(namedFrames, bracketFrames)}.dng",
                     jpegDisplayName = jpegDisplayName,
-                    dumpRzslRequested = zslPersistRequested,
+                    crawDumpFd = crawDump?.fd ?: -1,
+                    crawDumpDisplayName = crawDump?.displayName.orEmpty(),
                     multiframeTuning = current.multiframeTuning,
                     multiframeBaseFrameMode = current.multiframeBaseFrameMode,
                     // One denoise switch (Image > Denoise) covers single frames, merges and video.
@@ -369,7 +375,13 @@ class StillCaptureCoordinator(
             scratchJpeg?.delete()
             // FDs have already been closed by native; remove provider targets without re-closing.
             outputs.discardPublishedTargets(output)
+            crawDump?.let { artifactExporter.finishCrawDump(it.uri, false) }
         } else {
+            crawDump?.let {
+                crawDumps[requestId] = it
+                activeCaptures.incrementAndGet()
+                StillProcessingService.acquire(application, this)
+            }
             outputs.register(requestId, output)
             requestStates[requestId] =
                 RequestState(
@@ -379,22 +391,11 @@ class StillCaptureCoordinator(
                     requestedAtNs = input.requestedAtNs
                 )
             Log.i(TAG, "CAPTURE_ACCEPTED requestId=$requestId requestedNs=${input.requestedAtNs} jpeg=${output.jpeg != null}")
-            if (zslPersistRequested) {
-                val baseName = output.jobName.removeSuffix(".dng")
-                ContextCompat.startForegroundService(
-                    application,
-                    Intent(application, ZslBundleExportService::class.java)
-                        .putExtra(ZslBundleExportService.EXTRA_BASE_NAME, baseName)
-                        .putExtra(ZslBundleExportService.EXTRA_SAVE_LOCATION_ID, current.saveLocationId)
-                        .putExtra(ZslBundleExportService.EXTRA_DUMP_STATUS, 0)
-                )
-            }
             if (artifactExportRequested) {
                 artifactRequests[requestId] =
                     ArtifactRequest(
                         output.jobName.removeSuffix(".dng"),
                         scratchJpeg,
-                        zslPersistRequested,
                         current.saveLocationId
                     )
             }
@@ -445,6 +446,11 @@ class StillCaptureCoordinator(
             val requestId = fallbackAliases[nativeId] ?: nativeId
             val success = parts.getOrNull(1) == "1"
             val displayName = parts.getOrNull(2).orEmpty()
+            // Burst dumps report on this channel too; they are not one of the request's outputs.
+            if (displayName.endsWith(ArtifactDiagnosticExporter.CRAW_SUFFIX)) {
+                finishCrawDump(nativeId, success, parts.getOrNull(3).orEmpty())
+                return@let
+            }
             if (!success) {
                 Log.e(TAG, "DNG capture failed for $displayName: ${parts.getOrNull(3).orEmpty()}")
                 runCatching { outputs.recordFailure(requestId, parts.getOrNull(3).orEmpty()) }
@@ -525,6 +531,24 @@ class StillCaptureCoordinator(
         return events
     }
 
+    private fun finishCrawDump(requestId: Long, written: Boolean, error: String) {
+        val dump = crawDumps.remove(requestId) ?: return
+        val bytes = artifactExporter.finishCrawDump(dump.uri, written)
+        InternalTraceNative.recordZslArtifactPublished(bytes >= 0L, maxOf(bytes, 0L))
+        showCrawDumpMessage(
+            if (bytes >= 0L) "Saved ${dump.displayName}"
+            else "CRAW dump failed: ${error.ifBlank { "could not publish the file" }}"
+        )
+        releaseCapture()
+    }
+
+    private fun showCrawDumpMessage(message: String) {
+        Log.i(TAG, message)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(application, message, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun finishRequestIfDone(requestId: Long) {
         val state = requestStates[requestId] ?: return
         if (!state.dngDone || !state.jpegDone) return
@@ -546,7 +570,7 @@ class StillCaptureCoordinator(
                 Thread({
                     // Diagnostic export is best-effort: a storage error must never kill the camera.
                     runCatching {
-                        artifactExporter.exportLatest(artifact.baseName, artifact.waitForZsl, artifact.saveLocationId)
+                        artifactExporter.exportLatest(artifact.baseName, artifact.saveLocationId)
                     }.onFailure { android.util.Log.e(TAG, "Artifact export failed", it) }
                 }, "rawr-artifact-export").start()
             }

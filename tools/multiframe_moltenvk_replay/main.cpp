@@ -4,6 +4,7 @@
 #include <rawr/raw_multiframe_output/MultiframeOutputAdapter.h>
 #include <rawr/zsl_codec/ZslDecoder.h>
 #include <rawr/zsl_container/ZslContainer.h>
+#include <craw/Reader.h>
 #include <raw_sharpness/raw_sharpness_types.hpp>
 #include <tinydng.h>
 
@@ -11,6 +12,7 @@
 #include "color/ColorCalibration.h"
 #include "color/ColorMath.h"
 #include "color/WhiteBalance.h"
+#include "encoding/craw/CrawFrameJson.h"
 #include "geometry/CfaPattern.h"
 #include "imaging/CfaRemosaic.h"
 #include "imaging/QuadConvert.h"
@@ -497,7 +499,7 @@ struct TuneOpts {
     int quadHotMin = 0;                      // --quad-hot-min N: frames a steady defect must be listed in (0: max(3, N/4))
     float quadHotRelaxed = 4.0f;             // --quad-hot-relaxed S: sigmas of the relaxed per-frame test (count)
     bool quadDisparity = true;               // --quad-disparity 0: skip the per-position disparity correction
-    bool quadPre = true;                     // --quad-pre 0: frames are already corrected (app RZSL dump)
+    bool quadPre = true;                     // --quad-pre 0: frames are already corrected (app burst dump)
     int quadHot = -1;                        // --quad-hot 0|1: repair hot/dead quad pixels (default: on for direct only)
     std::string crop;                        // "X,Y,W,H" (multiples of 4): raw-pixel inputs only, a test window
     std::string writeRawburst;               // --write-rawburst DIR: the frames after the quad preprocessing (and, for
@@ -510,6 +512,47 @@ std::uint64_t fnv1a(const void* data, std::size_t bytes) {
     std::uint64_t hash = 1469598103934665603ull;
     for (std::size_t i = 0; i < static_cast<std::size_t>(bytes); ++i) hash = (hash ^ p[i]) * 1099511628211ull;
     return hash;
+}
+
+// The app's .craw burst dump: lossless frames with the canonical metadata TSV in each frame's JSON. Frames are stored in
+// timestamp order; they go back into the dump's own order here (normal frames first, then bracket frames).
+rawr::zsl_container::Bundle crawBundle(const std::string& path) {
+    namespace dump = rawrcam::encoding::craw;
+    const craw::Reader reader(path);
+    rawr::zsl_container::Bundle out{};
+    const std::string& meta = reader.metaJson();
+    const char* const cfaNames[] = {"RGGB", "GRBG", "GBRG", "BGGR"};
+    out.cfa = 4u;
+    for (std::uint32_t i = 0; i < 4u; ++i)
+        if (meta.find(std::string("\"cfa\":\"") + cfaNames[i] + '"') != std::string::npos) out.cfa = i;
+    if (out.cfa > 3u) throw std::runtime_error("craw: not a Bayer burst");
+    out.frames.resize(reader.frameCount());
+    std::vector<std::uint16_t> samples;
+    const std::string indexKey = '"' + std::string(dump::kBundleIndexKey) + "\":";
+    for (std::size_t i = 0; i < reader.frameCount(); ++i) {
+        const auto record = reader.frame(i);
+        const auto at = record.metaJson.find(indexKey);
+        if (at == std::string::npos) throw std::runtime_error("craw: not a burst dump (no bundle index)");
+        const std::size_t index = std::stoul(record.metaJson.substr(at + indexKey.size()));
+        if (index >= out.frames.size() || !out.frames[index].metadata.empty())
+            throw std::runtime_error("craw: bad bundle index");
+        auto& frame = out.frames[index];
+        frame.metadata = dump::jsonStringMember(record.metaJson, dump::kMetadataTsvKey);
+        const auto info = craw::decodeFrame(record.payload, record.payloadSize, samples, 4);
+        frame.width = info.width;
+        frame.height = info.height;
+        frame.gpuPacket.resize(samples.size() * sizeof(std::uint16_t));
+        std::memcpy(frame.gpuPacket.data(), samples.data(), frame.gpuPacket.size());
+        const auto num = [&](const char* key, std::uint64_t fallback) {
+            const std::string prefix = std::string(key) + "\t";
+            const auto found = frame.metadata.find(prefix);
+            if (found == std::string::npos) return fallback;
+            return static_cast<std::uint64_t>(std::stoull(frame.metadata.substr(found + prefix.size())));
+        };
+        frame.frameId = num("zslFrameId", index + 1u);
+        frame.timestampNs = num("timestampNs", static_cast<std::uint64_t>(record.timestampNs));
+    }
+    return out;
 }
 
 // Offline DNG-burst layout (.cache/dng_burst/rawburst convention, byte-exact
@@ -739,10 +782,12 @@ int replay(const std::string& path, const std::filesystem::path& outputDir, cons
     const bool isSynthetic = path.rfind("synthetic:", 0) == 0;
     const bool isRawburst = path.rfind("rawburst:", 0) == 0;
     const bool isDng = path.rfind("dng:", 0) == 0;
-    const bool isRawPixels = isSynthetic || isRawburst || isDng;
+    const bool isCraw = std::filesystem::path(path).extension() == ".craw";
+    const bool isRawPixels = isSynthetic || isRawburst || isDng || isCraw;
     auto bundle = isSynthetic  ? synthetic::burst(path)
                   : isRawburst ? rawburstBundle(path)
                   : isDng      ? dngBundle(path)
+                  : isCraw     ? crawBundle(path)
                                : rawr::zsl_container::readBundle(path);
     const double loadMs = std::chrono::duration<double, std::milli>(Clock::now() - loadBegin).count();
     if (bundle.frames.size() < 2) throw std::runtime_error("bundle needs at least two frames");
@@ -1089,7 +1134,7 @@ int replay(const std::string& path, const std::filesystem::path& outputDir, cons
     } else {
         std::cerr << "reference_source=recorded_index ref=" << originalRef << '\n';
     }
-    if (originalRef >= burst.size()) throw std::invalid_argument("RZSL: reference index out of range");
+    if (originalRef >= burst.size()) throw std::invalid_argument("replay metadata: reference index out of range");
     if (tune.noiseSource == "recorded" || tune.noiseSource == "burst") {
         const bool recorded = rawr::raw_gpu_pipeline::applyReplayNoise(bundle.frames[originalRef].metadata, merge);
         std::cerr << "noise_source=" << (recorded ? "recorded_resolved" : "legacy_missing_recorded_model") << '\n';
@@ -1109,7 +1154,7 @@ int replay(const std::string& path, const std::filesystem::path& outputDir, cons
         double sRaw[4], oRaw[4];
         for (int i = 0; i < 4; ++i)
             if (!(in >> sRaw[i] >> oRaw[i]))
-                throw std::invalid_argument("RZSL: missing Camera2 noise profile");
+                throw std::invalid_argument("replay metadata: missing Camera2 noise profile");
         const auto& refMeta = metadata[originalRef];
         const float white = refMeta.effectiveWhiteLevel;
         rawr::raw_merge_common::CfaNoiseProfile profile{};
@@ -1118,12 +1163,12 @@ int replay(const std::string& path, const std::filesystem::path& outputDir, cons
             const float range = white - black;
             if (!(std::isfinite(sRaw[i]) && std::isfinite(oRaw[i]) && std::isfinite(range) && range > 0.f &&
                   sRaw[i] >= 0.0 && oRaw[i] >= 0.0))
-                throw std::invalid_argument("RZSL: invalid Camera2 noise levels");
+                throw std::invalid_argument("replay metadata: invalid Camera2 noise levels");
             profile.slopeBySite[i] = static_cast<float>(sRaw[i] / range);
             profile.offsetBySite[i] =
                 static_cast<float>((sRaw[i] * black + oRaw[i]) / (double(range) * range));
         }
-        if (!rawr::raw_merge_common::valid(profile)) throw std::invalid_argument("RZSL: invalid Camera2 noise profile");
+        if (!rawr::raw_merge_common::valid(profile)) throw std::invalid_argument("replay metadata: invalid Camera2 noise profile");
         merge.sensorNoiseProfile = profile;
         std::cerr << "noise_source=camera2_override white=" << white
                   << " slope=" << profile.slopeBySite[0] << " offset=" << profile.offsetBySite[0] << '\n';
@@ -1687,7 +1732,7 @@ int main(int argc, char** argv) {
          " [--max-frames I] [--rexture-detail-restore 0|1|2] [--rexture-moving 0|1] [--suffix STR] [--dump-base] [--dump-all-singles] [--dump-raw16] [--export-dng DIR] [--export-merged-dng FILE] [--merge rexture|hdrplus-freq] [--rexture-strip-rows N] [--hdrplus-strength F] [--hdrplus-tile 16|32] [--hdrplus-search 32|64|128] [--hdrplus-faithful] [--affine-deadzone F] [--affine-softness F] [--affine-isotropic] [--fallback-chroma GAIN] [--fallback-luma GAIN] [--fallback-max-sigma PX] [--no-hot-pixels] [--hot-pixel-list FILE] [--hot-pixel-removal] [--hot-pixel-in-place]"
          " [--rexture-ladder] [--ladder-flow DIR] [--rexture-shadow-weighting] [--reference recorded|middle|sharpest|darkest] INPUT [INPUT2 ...]\n"
          "  --rexture-shadow-weighting: treat brighter companions at the same ISO as shadow frames; select a normal base.\n"
-         "  INPUT: FILE.rzsl | DNG_DIR or dng:DNG_DIR (every *.dng, name-sorted, is one burst)"
+         "  INPUT: FILE.craw | FILE.rzsl | DNG_DIR or dng:DNG_DIR (every *.dng, name-sorted, is one burst)"
          " | rawburst:DIR | synthetic:{shifted,static,flat,motion,dark}";
     try {
         std::filesystem::path outputDir;

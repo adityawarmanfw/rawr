@@ -95,8 +95,7 @@ void MultiframeCaptureCoordinator::shutdown() noexcept {
 void MultiframeCaptureCoordinator::setExperimentalMultiframeEnabled(bool enabled) noexcept {
     if (experimentalMultiframeEnabled_ == enabled) return;
     experimentalMultiframeEnabled_ = enabled;
-    // Live multiframe owns an uncompressed RAW16 GPU ring. RZSL persistence is a
-    // separate opt-in compressed path and does not keep the RAW ring alive.
+    // Live multiframe owns an uncompressed RAW16 GPU ring.
     resetZsl();
     if (experimentalMultiframeEnabled_) initializeZslIfNeeded();
 }
@@ -253,7 +252,7 @@ std::string MultiframeCaptureCoordinator::pollMultiframeJpegCompletion() { retur
 
 uint64_t MultiframeCaptureCoordinator::startPreparedMultiframeCapture(
     rawrcam::encoding::dng::DngCaptureContext baseDng, rawrcam::encoding::dng::DngCaptureContext mergedDng,
-    rawrcam::capture::JpegCaptureRequest mergedJpeg, bool dumpRzslRequested,
+    rawrcam::capture::JpegCaptureRequest mergedJpeg, rawrcam::encoding::craw::CrawDumpDestination crawDump,
     rawrcam::capture::multiframe::MultiframeTuning tuning,
     rawrcam::capture::multiframe::MultiframeBaseFrameMode baseFrameMode, const tonemap::TonemapParams& tone,
     bool filmEnabled, const spektrafilm_native::FilmLook& filmLook) noexcept {
@@ -286,7 +285,7 @@ uint64_t MultiframeCaptureCoordinator::startPreparedMultiframeCapture(
         auto capture = std::move(pendingMultiframeCapture_);
         const uint64_t requestId =
             mfsrService_->start(std::move(capture), std::move(baseDng), std::move(mergedDng), std::move(mergedJpeg),
-                                dumpRzslRequested, frozenTonemap, tuning, baseFrameMode, captureFilmEnabled, captureFilm);
+                                std::move(crawDump), frozenTonemap, tuning, baseFrameMode, captureFilmEnabled, captureFilm);
         if (requestId == 0u) {
             // The service owned and closed the outputs on rejection; nothing pending remains.
             return 0u;

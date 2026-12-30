@@ -190,7 +190,6 @@ target_include_directories(raw_gpu_pipeline
          ${RAWR_MF_DIR}/merge_common/include
          ${RAWR_MF_DIR}/merge_hdrplus/include
          ${RAWR_MF_DIR}/merge_rexture/include
-         ${RAWR_NATIVE_DIR}/zsl_codec/include
          ${RAWR_NATIVE_DIR}/zsl_ring/include
   PRIVATE ${RAWR_MF_SPV_DIR})
 target_link_libraries(raw_gpu_pipeline PUBLIC ${VULKAN_LIB})

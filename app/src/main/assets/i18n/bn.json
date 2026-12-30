@@ -497,7 +497,7 @@
   "Double-tap any parameter label to restore its default.": "ডিফল্ট ফিরিয়ে আনতে যেকোনো প্যারামিটার লেবেলে ডাবল-ট্যাপ করুন।",
   "Drag scale": "ড্র্যাগ স্কেল",
   "Drop padded raw edges": "প্যাড করা র প্রান্ত বাদ দিন",
-  "Dump RZSL on Shutter": "শাটারে RZSL ডাম্প করুন",
+  "Dump CRAW on Shutter": "শাটারে CRAW ডাম্প করুন",
   "Duplicate DOMAIN_MAX": "ডুপ্লিকেট DOMAIN_MAX",
   "Duplicate DOMAIN_MIN": "ডুপ্লিকেট DOMAIN_MIN",
   "Duplicate LUT_3D_INPUT_RANGE": "ডুপ্লিকেট LUT_3D_INPUT_RANGE",

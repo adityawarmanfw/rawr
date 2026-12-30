@@ -255,7 +255,7 @@
   "Double": "Doble",
   "Drag scale": "Escala de arrastre",
   "Drop padded raw edges": "Descartar bordes RAW de relleno",
-  "Dump RZSL on Shutter": "Volcar RZSL al disparar",
+  "Dump CRAW on Shutter": "Volcar CRAW al disparar",
   "Duplicate DOMAIN_MAX": "DOMAIN_MAX duplicado",
   "Duplicate DOMAIN_MIN": "DOMAIN_MIN duplicado",
   "Duplicate LUT_3D_INPUT_RANGE": "LUT_3D_INPUT_RANGE duplicado",

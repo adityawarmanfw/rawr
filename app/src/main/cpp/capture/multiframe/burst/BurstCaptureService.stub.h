@@ -11,7 +11,7 @@
 // Planned surface (non-binding):
 //   class BurstCaptureService {
 //    public:
-//     struct BurstRequest { int count; /* per-frame dng/jpeg fds + rzsl sink */ };
+//     struct BurstRequest { int count; /* per-frame dng/jpeg fds + craw sink */ };
 //     bool start(const BurstRequest& request);  // single-flight + 1-deep queue,
 //                                               // same protocol as single/mfsr
 //     bool pollMany();                          // drain per-frame completions

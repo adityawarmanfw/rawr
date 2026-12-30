@@ -131,7 +131,7 @@ std::string buildSharpnessSection(MultiframeBaseFrameMode mode, const std::vecto
     for (float score : scores) {
         if (std::isfinite(score) && score > maxScore) maxScore = score;
     }
-    // Per-frame scores stay in RZSL; the description keeps their mean,
+    // Per-frame scores stay in the burst dump; the description keeps their mean,
     // relative to the sharpest frame (the base).
     double sum = 0.0;
     for (float score : scores)

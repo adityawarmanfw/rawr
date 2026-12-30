@@ -48,5 +48,7 @@ Opposed, and every pipeline runs the selected one; see
 | `gainmap` | UltraHDR gain map compute and muxing. |
 | `image_scopes`, `monitoring_overlays` | Scopes and exposure/focus overlays. |
 | `tinydng` | DNG writing (streaming writer, LosslessJPEG default) and reading. |
-| `zsl_codec`, `zsl_ring`, `zsl_container` | Zero-shutter-lag RAW compression and ring buffer. |
+| `zsl_ring` | Zero-shutter-lag RAW image ring. |
+| `craw` | Vendored lossless `.CRAW` codec and container (Apache-2.0), used by the burst dump. |
+| `zsl_codec`, `zsl_container` | Reader of older `.rzsl` burst bundles, for the replay tool. |
 | `libjpeg-turbo` | Vendored JPEG codec. |

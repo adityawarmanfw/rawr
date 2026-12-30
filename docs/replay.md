@@ -7,15 +7,16 @@ Android SDK. Builds and Python environments stay under `tmp/`.
 
 ```sh
 uv run --no-project tools/replay.py dng input.dng tmp/render
-uv run --no-project tools/replay.py burst --output-dir tmp/merge --dump-linear input.rzsl
+uv run --no-project tools/replay.py burst --output-dir tmp/merge --dump-linear input.craw
 uv run --no-project tools/replay.py burst --output-dir tmp/merge --dump-linear path/to/dng-burst
 uv run --no-project tools/replay.py packed --input input.rgba16f --config input.txt --output-dir tmp/render
 ```
 
 **These remain diagnostic stages, not a complete app-equivalent pipeline.**
 The DNG helper currently requires RAWR provenance, RGGB, DualRcdVng4, neutral
-tone controls, and no film simulation. The burst tool accepts RZSL or a
-name-sorted DNG directory and exports merge intermediates. Packed replay has
+tone controls, and no film simulation. The burst tool accepts a `.craw` burst
+dump (or an older `.rzsl` bundle) or a name-sorted DNG directory, and exports
+merge intermediates. Packed replay has
 separate render controls and experimental film presets.
 
 Packed replay also supports `--rcd` for the production RCD demosaicer, using
@@ -33,7 +34,7 @@ additional output color-space conversion. This option cannot be combined with
 while bypassing its separate SDR compression during a comparison.
 
 The intended replacement is one production-backed replay pipeline: single DNG,
-RZSL burst, or explicit DNG burst/batch; a versioned recipe plus parameter
+`.craw` burst, or explicit DNG burst/batch; a versioned recipe plus parameter
 overrides; the app's processing stages and output encoding. It must reject
 unsupported settings explicitly rather than silently substitute defaults.
 

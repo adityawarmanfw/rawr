@@ -32,15 +32,15 @@ inline bool applyReplayNoise(const std::string& metadata, rawr::raw_merge_common
         std::istringstream in(line.substr(key.size()));
         int hasProfile = -1;
         if (!(in >> hasProfile >> candidate.noiseAlpha >> candidate.noiseBeta) || (hasProfile != 0 && hasProfile != 1))
-            throw std::invalid_argument("RZSL: invalid resolved noise header");
-        auto read = [&](auto& values) { for (float& v : values) if (!(in >> v)) throw std::invalid_argument("RZSL: truncated resolved noise"); };
+            throw std::invalid_argument("replay metadata: invalid resolved noise header");
+        auto read = [&](auto& values) { for (float& v : values) if (!(in >> v)) throw std::invalid_argument("replay metadata: truncated resolved noise"); };
         if (hasProfile) {
             rawr::raw_merge_common::CfaNoiseProfile low{}, high{};
             read(low.slopeBySite); read(low.offsetBySite); read(high.slopeBySite); read(high.offsetBySite);
             read(candidate.noiseKneeBySite);
             candidate.sensorNoiseProfile = low; candidate.highSignalNoiseProfile = high;
         }
-        if (!rawr::raw_merge_common::valid(candidate)) throw std::invalid_argument("RZSL: invalid resolved noise");
+        if (!rawr::raw_merge_common::valid(candidate)) throw std::invalid_argument("replay metadata: invalid resolved noise");
         c = candidate;
         return true;
     }

@@ -17,8 +17,8 @@ struct AAssetManager;
 namespace rawrcam::capture::multiframe {
 
 // Background burst worker: base-DNG readback, GPU merge, projection,
-// demosaic, render, JPEG/DNG writers, RZSL dump. Previously
-// FrameSubmitCoordinator::processMultiframeWorkItem + writePostShutterRzsl.
+// demosaic, render, JPEG/DNG writers. Previously
+// FrameSubmitCoordinator::processMultiframeWorkItem.
 // Runs on the service's worker thread; touches no preview slots.
 class MfsrCaptureJob {
    public:

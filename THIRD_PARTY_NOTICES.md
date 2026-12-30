@@ -22,6 +22,7 @@ of this file. The GNU GPL v3 text is the repository `LICENSE`.
 | spektrafilm / spektrafilm-ofx | `native/spektrafilm`, `app/src/main/assets/spektrafilm` | https://github.com/chaert-s/spektrafilm-ofx , https://github.com/andreavolpato/spektrafilm | GPL-3.0-only |
 | hdr-plus-swift / Burst Photo (HDR+ spatial merge) | `native/multiframe/merge_hdrplus` | https://github.com/martin-marek/hdr-plus-swift | GPL-3.0 |
 | libultrahdr (Ultra HDR / JPEG_R mux) | `native/gainmap` | https://github.com/google/libultrahdr | Apache-2.0 |
+| Cinematic RAW Studio `.CRAW` encoder (lossless RAW codec and container, for the burst dump; the matching decoder is built into the replay tool only) | `native/craw` | https://github.com/matthew777777/CinematicRAWStudio-Encoder , https://github.com/matthew777777/CinematicRAWStudio-Decoder | Apache-2.0 |
 | Oklab gamut clipping (Björn Ottosson) | `native/tonemap_engine` | https://bottosson.github.io/posts/gamutclipping/ | MIT |
 | Exposure-fusion local tonemapping demo (Bart Wronski) | `native/local_tone` (`ExposureFusion`, `fus_*.comp`) | https://bartwronski.com/2022/02/28/exposure-fusion-local-tonemapping-for-real-time-rendering/ | Public domain |
 | three.js `ACESFilmicToneMapping` fit (r138), used as the fusion lightness curve | `native/local_tone/shaders/fus_common.glsl` | https://github.com/mrdoob/three.js | MIT |
@@ -75,6 +76,8 @@ is assigned to them; their permission notice is separate from rawr's code licens
 - **Handheld Multi-Frame Super-Resolution** — Copyright (c) 2023 Jamy Lafenetre
   (jamy.lafenetre@ens-paris-saclay.fr). MIT.
 - **libultrahdr** — Copyright (c) Google LLC. Apache-2.0.
+- **Cinematic RAW Studio (.CRAW) Encoder and Decoder** — Copyright 2026 The
+  Cinematic RAW Studio Authors. Apache-2.0.
 - **Oklab gamut clipping** — Copyright (c) Björn Ottosson. MIT.
 - **Exposure-fusion local tonemapping demo** — Bart Wronski, released to the
   public domain ("I release it to public domain, feel free to use or modify").
@@ -266,7 +269,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## Apache License 2.0
 
 The full text is bundled with the app at `assets/licenses/Apache-2.0.txt` and is
-shown by the in-app Legal notices screen. It applies to libultrahdr and
+shown by the in-app Legal notices screen. It applies to libultrahdr, the `.CRAW` codec and
 the Gradle dependencies (AndroidX, Compose, Media3, Kotlin). A copy is also kept
 in the APK's dependency license metadata.
 

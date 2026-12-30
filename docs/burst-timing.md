@@ -6,7 +6,7 @@ measurements. Existing operational/error logs are unchanged.
 
 Capture timing records are INFO logcat output, independent of persistent
 pipeline diagnostics. They time existing stages without changing capture,
-remosaic, merge or output behaviour. Enable no extra RAW/RZSL diagnostic dump
+remosaic, merge or output behaviour. Enable no extra RAW/CRAW diagnostic dump
 for a baseline: those dumps add work and storage traffic.
 
 ```sh

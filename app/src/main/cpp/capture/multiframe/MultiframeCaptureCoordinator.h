@@ -7,6 +7,7 @@
 #include "capture/CaptureRequest.h"
 #include "capture/multiframe/BracketCollector.h"
 #include "capture/multiframe/MultiframeFrameRing.h"
+#include "encoding/craw/CrawDumpDestination.h"
 #include "capture/multiframe/mfsr/MfsrCaptureService.h"
 
 namespace rawrcam::capture::multiframe {
@@ -43,7 +44,7 @@ class MultiframeCaptureCoordinator final {
     uint32_t prepareExperimentalMultiframeOnShutter(uint32_t maxFrames = 30u, std::uint64_t beforeNs = 0) noexcept;
     uint64_t startPreparedMultiframeCapture(encoding::dng::DngCaptureContext baseDng,
                                             encoding::dng::DngCaptureContext mergedDng,
-                                            rawrcam::capture::JpegCaptureRequest mergedJpeg, bool dumpRzslRequested,
+                                            rawrcam::capture::JpegCaptureRequest mergedJpeg, rawrcam::encoding::craw::CrawDumpDestination crawDump,
                                             MultiframeTuning tuning, MultiframeBaseFrameMode baseFrameMode,
                                             const tonemap::TonemapParams& tone, bool filmEnabled,
                                             const spektrafilm_native::FilmLook& filmLook) noexcept;
