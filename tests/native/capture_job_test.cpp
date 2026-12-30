@@ -528,6 +528,32 @@ int main(int argc, char** argv) {
             constexpr size_t dcpBytes = sizeof(uint32_t) + sizeof(uint64_t);     // empty string
             size_t fieldEnd = acquisition ? bytes.size() - footerBytes : offset;
             const size_t gpsBytes = sizeof(uint32_t) + sizeof(bool) + sizeof(uint32_t) + sizeof(tinydng_gps);
+            // v19/v20 end at the GPS fix: the settings after it (all at their defaults here) come back as defaults.
+            {
+                constexpr size_t flag = sizeof(uint32_t) + sizeof(bool);                        // nativeRgb, no look, no level
+                constexpr size_t text = sizeof(uint32_t) + sizeof(uint64_t);                    // empty string
+                constexpr size_t gamut = sizeof(uint32_t) + sizeof(rawrcam::encoding::jpeg::OutputGamut);
+                constexpr size_t aspect = 2 * sizeof(uint32_t);
+                constexpr size_t lateBytes = 3 * flag + 2 * text + gamut + 2 * aspect;
+                bytes.erase(fieldEnd - lateBytes, lateBytes);
+                fieldEnd -= lateBytes;
+                auto v19 = bytes;
+                const uint64_t version = acquisition ? 0x524157524a4f4214ull : 0x524157524a4f4213ull;
+                std::memcpy(v19.data() + sizeof(uint32_t), &version, sizeof(version));
+                const auto v19Path = jobPath(root, "v19-gps.dng");
+                {
+                    std::ofstream output(v19Path, std::ios::binary);
+                    output.write(v19.data(), v19.size());
+                }
+                const auto legacy = loadHeader(v19Path, offset);
+                assert(legacy.jpeg.output.gps && !legacy.jpeg.develop.look && !legacy.dng.level);
+                size_t count = 0;
+                (void)load(v19Path, [&](CaptureJob&, size_t, const std::vector<uint8_t>& pixels) {
+                    assert(pixels == j.frame.raw16);
+                    ++count;
+                });
+                assert(count == 2);
+            }
             bytes.erase(fieldEnd - gpsBytes, gpsBytes);
             fieldEnd -= gpsBytes;
             {
@@ -625,6 +651,47 @@ int main(int argc, char** argv) {
             assert(consumed == 2);
         }
     }
+    // Settings that change how the picture looks survive both journal formats: a capture recovered after a crash is
+    // finished like the one the app would have written.
+    {
+        auto styled = j;
+        auto& develop = styled.jpeg.develop;
+        develop.multiframeNativeRgb = true;
+        develop.look.emplace();
+        develop.look->controls = {1.0f, 0.5f, -2.0f};
+        develop.look->lookLutId = "warm";
+        develop.look->profileToneCurve = {0.0f, 0.0f, 1.0f, 1.0f};
+        develop.lookDescription = "Tonemap: AgX";
+        develop.lookDescriptionFilm = "Dehaze: 4 %";
+        styled.jpeg.output.outputGamut = rawrcam::encoding::jpeg::OutputGamut::DisplayP3;
+        styled.jpeg.output.aspectNum = 16;
+        styled.jpeg.output.aspectDen = 9;
+        styled.dng.level = rawrcam::metadata::CaptureLevel{1.5f, -0.25f};
+        const auto check = [&](const CaptureJob& r) {
+            assert(r.jpeg.develop.multiframeNativeRgb && r.jpeg.develop.look == develop.look);
+            assert(r.jpeg.develop.lookDescription == develop.lookDescription);
+            assert(r.jpeg.develop.lookDescriptionFilm == develop.lookDescriptionFilm);
+            assert(r.jpeg.output.outputGamut == styled.jpeg.output.outputGamut);
+            assert(r.jpeg.output.aspectNum == 16 && r.jpeg.output.aspectDen == 9);
+            for (const auto* level : {&r.dng.level, &r.mergedDng.level, &r.jpeg.output.level})
+                assert(*level && (*level)->pitchDeg == 1.5f && (*level)->rollDeg == -0.25f);
+        };
+        for (bool acquisition : {false, true}) {
+            const auto path = jobPath(root, acquisition ? "styled-acquired.dng" : "styled.dng");
+            if (acquisition) {
+                AcquiredRawJournal acquired(root, 384, 2);
+                acquired.append(j.frame.raw16);
+                acquired.append(j.frame.raw16);
+                acquired.commit(path, styled);
+            } else {
+                save(path, styled, [&](size_t) { return j.frame.raw16; });
+            }
+            uint64_t offset = 0;
+            check(loadHeader(path, offset));
+            check(load(path, [](CaptureJob&, size_t, const std::vector<uint8_t>&) {}));
+        }
+    }
+
     // A mirror alone must survive both journal formats and lazy header loading.
     for (uint32_t mirror : {0u, 1u, 2u, 3u}) {
         for (bool acquisition : {false, true}) {

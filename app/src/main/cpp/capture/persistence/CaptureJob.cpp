@@ -67,8 +67,13 @@ constexpr uint64_t acquisitionMagicV16 = 0x524157524a4f4210ull;
 // v17/v18 append the lens profile's mirror (geometry::LensMirror bits).
 constexpr uint64_t magicV17 = 0x524157524a4f4211ull;
 constexpr uint64_t acquisitionMagicV18 = 0x524157524a4f4212ull;
-constexpr uint64_t magic = 0x524157524a4f4213ull;
-constexpr uint64_t acquisitionMagic = 0x524157524a4f4214ull;
+// v19/v20 append the GPS fix.
+constexpr uint64_t magicV19 = 0x524157524a4f4213ull;
+constexpr uint64_t acquisitionMagicV20 = 0x524157524a4f4214ull;
+// v21/v22 append the rest of the JPEG's settings and the camera level (v20 and older reloaded them as defaults, so a
+// recovered capture lost its look, Rexture's own colour, Display P3 and the aspect crop).
+constexpr uint64_t magic = 0x524157524a4f4215ull;
+constexpr uint64_t acquisitionMagic = 0x524157524a4f4216ull;
 constexpr uint64_t acquisitionPrefixBytes = 2 * (sizeof(uint32_t) + sizeof(uint64_t));
 std::mutex acquisitionMutex;
 constexpr uint64_t footer = 0x434f4d4d49545445ull;
@@ -153,6 +158,17 @@ void fields(A& a, rawrcam::capture::JpegCaptureRequest& v) {
       v.output.imageDescription, v.output.filmDescription, v.output.demosaicMs, v.output.colorProcessingMs,
       v.output.highlightReconstructionMs, v.output.refinementMs, v.output.tonemapMs, v.output.renderTotalMs,
       v.output.filmRendered, v.output.renderSetupMs, v.output.queueGapsMs, v.output.readbackMs);
+}
+template <class A>
+void fields(A& a, rawrcam::tonemap_integration::LookSpec& v) {
+    a(v.controls, v.lookLutId, v.profileToneCurve);
+}
+// The settings added in v21/v22, in file order.
+template <class A>
+void lateSettings(A& a, CaptureJob& v) {
+    a(v.jpeg.develop.multiframeNativeRgb, v.jpeg.develop.look, v.jpeg.develop.lookDescription,
+      v.jpeg.develop.lookDescriptionFilm, v.jpeg.output.outputGamut, v.jpeg.output.aspectNum, v.jpeg.output.aspectDen,
+      v.dng.level);
 }
 template <class A>
 void fields(A& a, CaptureJob& v) {
@@ -512,6 +528,7 @@ void writeHeader(Writer& w, CaptureJob& job) {
     uint32_t mirror = context ? context->profileMirror : 0u;
     w(mirror);
     w(job.dng.gps);
+    lateSettings(w, job);
 }
 // The context fields predate the lens profile ones; put the job's back on every frame.
 void attachLensProfile(CaptureJob& job, const std::optional<geometry::LensDistortionModel>& distortion,
@@ -825,10 +842,12 @@ CaptureJob loadImpl(const std::string& path,
     RetiredDenoise retired{};
     uint64_t version = 0;
     r(version);
-    const bool acquisition = version == acquisitionMagic || version == acquisitionMagicV18 || version == acquisitionMagicV16 ||
+    const bool acquisition = version == acquisitionMagic || version == acquisitionMagicV20 ||
+                             version == acquisitionMagicV18 || version == acquisitionMagicV16 ||
                              version == acquisitionMagicV14 || version == acquisitionMagicV12 ||
                              version == acquisitionMagicV10;
-    const bool hasGps = version == magic || version == acquisitionMagic;
+    const bool hasLateSettings = version == magic || version == acquisitionMagic;
+    const bool hasGps = hasLateSettings || version == magicV19 || version == acquisitionMagicV20;
     const bool hasMirror = hasGps || version == magicV17 || version == acquisitionMagicV18;
     const bool hasDcp = hasMirror || version == magicV15 || version == acquisitionMagicV16;
     const bool hasDistortion = hasDcp || version == magicV13 || version == acquisitionMagicV14;
@@ -901,6 +920,11 @@ CaptureJob loadImpl(const std::string& path,
             job.dng.gps = gps ? metadata::sanitizeGps(*gps) : std::nullopt;
             job.mergedDng.gps = job.dng.gps;
             job.jpeg.output.gps = job.dng.gps;
+        }
+        if (hasLateSettings) {
+            lateSettings(r, job);
+            job.mergedDng.level = job.dng.level;
+            job.jpeg.output.level = job.dng.level;
         }
     } else {
         readLegacyJob(r, job);
