@@ -14,6 +14,7 @@
 
 #include "capture/persistence/CaptureJob.h"
 #include "diagnostics/logging/RuntimeTraceRecorder.h"
+#include "geometry/OrientationTransform.h"
 
 namespace rawrcam::capture::multiframe {
 namespace {
@@ -69,6 +70,9 @@ void CrawDumpExporter::submit(std::unique_ptr<CrawDumpTarget> target, const std:
         request.description.cfa = header.frame.metadata.cameraContext->rawPreviewCfa;
         request.description.quadMosaic = header.tuning.quadMerge != 0;
         request.description.referenceIndex = header.referenceIndex;
+        request.description.quarterTurns = geometry::presentationQuarterTurns(
+            header.frame.metadata.cameraContext->geometry.sensorOrientationDegrees,
+            header.jpegRequested ? header.jpeg.output.deviceRotationDegrees : header.dng.deviceRotationDegrees);
 
         // Noise is fitted from the burst at merge time and offline replay re-fits it, so the replay record carries
         // the default model.
