@@ -23,6 +23,7 @@ void checkRing(const FrameRouteInput& in, const FrameRoute& route) {
 }
 
 void everyViewfinderCombination() {
+    static_assert(sizeof(FrameRouteInput) == 6 * sizeof(bool), "a new input must be walked below too");
     for (unsigned bits = 0; bits < 128u; ++bits) {
         const auto on = [bits](unsigned i) { return ((bits >> i) & 1u) != 0u; };
         const FrameRouteInput in{on(0), on(1), on(2), on(3), on(4), on(5)};
