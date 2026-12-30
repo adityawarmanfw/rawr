@@ -24,6 +24,7 @@ struct CrawDumpDescription {
     std::uint32_t height = 0;
     std::uint32_t cfa = 0;  // Camera2 arrangement code: RGGB 0, GRBG 1, GBRG 2, BGGR 3
     bool quadMosaic = false;
+    std::uint32_t quarterTurns = 0;  // clockwise turns that stand the frames upright, as for the photo
     std::size_t referenceIndex = 0;  // frame whose metadata describes the take
 };
 

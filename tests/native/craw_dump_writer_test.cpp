@@ -55,7 +55,11 @@ int main() {
         frame.metadata.sensitivity = 400;
         frame.metadata.effectiveWhiteLevel = 1023;
         frame.metadata.blackLevelPhysicalRggb = {60, 61, 62, 63};
-        frame.metadata.lensShadingMap = {1.0f, 1.25f};
+        frame.metadata.lensShadingMap = {1.0f, 1.25f, 1.5f, 1.75f};
+        frame.metadata.lensShadingMapWidth = frame.metadata.lensShadingMapHeight = 1;
+        frame.metadata.colorCorrectionGainsRggb = {2.0f, 1.0f, 1.0f, 1.5f};
+        frame.metadata.neutralColorPoint = {0.5f, 1.0f, 0.625f};
+        frame.metadata.hasNeutralColorPoint = true;
         frame.extraTsv = "rawrReferenceIndex\t1\nquoted\t\"a\\b\"\n";
         frame.read = [&source, i](std::vector<std::uint8_t>& out) {
             out.resize(source[i].size() * 2);
@@ -78,6 +82,8 @@ int main() {
     assert(reader.metaJson().find("\"cfa\":\"GRBG\"") != std::string::npos);
     assert(reader.metaJson().find("\"black_level\":[61,60,63,62]") != std::string::npos);
     assert(reader.metaJson().find("\"rawr_quad_mosaic\":true") != std::string::npos);
+    assert(reader.metaJson().find("\"photon_burst_version\":1,\"video\":{\"rotation\":0}") != std::string::npos);
+    assert(reader.metaJson().find("\"gain_map\":[1,1.25,1.5,1.75]") != std::string::npos);
 
     std::vector<bool> seen(4);
     std::int64_t previous = 0;
@@ -92,6 +98,11 @@ int main() {
         const std::size_t index = std::stoul(record.metaJson.substr(at + key.size()));
         assert(index < 4 && !seen[index]);
         seen[index] = true;
+        const auto has = [&](const std::string& text) { return record.metaJson.find(text) != std::string::npos; };
+        // Frame 1 is the reference, so it leads the merge order; GRBG keeps Camera2's green order.
+        assert(has("\"photon_merge_index\":" + std::to_string(index == 1 ? 0 : index == 0 ? 1 : index) + ","));
+        assert(has("\"awb_gains\":[2,1,1,1.5]") && has("\"asShotNeutral\":[0.5,1,0.625]"));
+        assert(has("\"lshd_ref\":1,") && has("\"lensShadingMap\":[[1],[1.25],[1.5],[1.75]]"));
         assert(jsonStringMember(record.metaJson, kMetadataTsvKey) ==
                serializeFrameMetadataTsv(frames[index].frameId, frames[index].metadata) + frames[index].extraTsv);
         craw::decodeFrame(record.payload, record.payloadSize, decoded, 4);

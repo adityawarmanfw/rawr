@@ -34,7 +34,8 @@ class ArtifactDiagnosticExporter(private val context: Context) {
 
     /** Creates `craw/<name>` for the save location (pending until [finishCrawDump]). Null without a usable target. */
     fun createCrawDump(saveLocationId: String, baseName: String): CrawDump? {
-        val name = "$baseName$CRAW_SUFFIX"
+        // Burst importers recognise a take by the _BURST ending.
+        val name = "${baseName}_BURST$CRAW_SUFFIX"
         val uri = resolveTarget(saveLocationId, CRAW_FOLDER)?.createPending(name) ?: return null
         val descriptor = runCatching { context.contentResolver.openFileDescriptor(uri, "w") }.getOrNull()
         if (descriptor == null) {

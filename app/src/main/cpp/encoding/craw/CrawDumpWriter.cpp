@@ -28,11 +28,11 @@ using rawrcam::metadata::FrameMetadataSnapshot;
 
 constexpr const char* kCfaNames[] = {"RGGB", "GRBG", "GBRG", "BGGR"};
 
-template <typename T, std::size_t N>
-std::string jsonArray(const std::array<T, N>& values) {
+template <typename Values>
+std::string jsonArray(const Values& values) {
     std::ostringstream out;
     out.precision(9);
-    for (std::size_t i = 0; i < N; ++i) out << (i ? ',' : '[') << values[i];
+    for (std::size_t i = 0; i < values.size(); ++i) out << (i ? ',' : '[') << values[i];
     out << ']';
     return out.str();
 }
@@ -46,11 +46,27 @@ void appendMatrix(std::ostringstream& out, const char* key, const rawrcam::metad
     out << ']';
 }
 
+// Whether the frame has lens shading gains (Camera2 layout: R, G even rows, G odd rows, B). The stored raw never has
+// them baked in, whatever the HAL's shading-applied flag says, so they are written like the DNG's gain map.
+bool hasShading(const FrameMetadataSnapshot& m) {
+    return !m.lensShadingMap.empty() &&
+           m.lensShadingMap.size() == std::size_t(m.lensShadingMapWidth) * m.lensShadingMapHeight * 4u;
+}
+
+// The spec's colour order is R, Gr, Gb, B with Gr the green of the red rows.
+std::vector<float> redRowOrder(std::vector<float> map, std::uint32_t cfa) {
+    if (cfa >= 2u)  // GBRG, BGGR: red is on the odd rows
+        for (std::size_t i = 0; i + 3 < map.size(); i += 4) std::swap(map[i + 1], map[i + 2]);
+    return map;
+}
+
 // META (SPEC section 2): what a reader that knows nothing about this app needs to develop the frames.
 std::string metaJson(const CrawDumpDescription& d, const FrameMetadataSnapshot& m, unsigned bitDepth) {
     std::ostringstream out;
     out.precision(17);
-    out << "{\"generator\":\"RAWR\"";
+    // Besides the spec keys, this and the flat frame keys below are what burst importers (PhotonCamera's layout) need.
+    out << "{\"generator\":\"RAWR\",\"photon_burst_version\":1,\"video\":{\"rotation\":" << (d.quarterTurns & 3u) * 90u
+        << '}';
     if (m.cameraContext)
         out << ",\"camera\":{\"camera_id\":" << jsonQuoted(m.cameraContext->cameraId) << '}';
     out << ",\"sensor\":{\"width\":" << d.width << ",\"height\":" << d.height << ",\"bit_depth\":" << bitDepth
@@ -80,16 +96,46 @@ std::string metaJson(const CrawDumpDescription& d, const FrameMetadataSnapshot& 
         if (c.color.referenceIlluminant1 >= 0) out << ",\"illuminant1\":" << c.color.referenceIlluminant1;
         if (c.color.referenceIlluminant2 >= 0) out << ",\"illuminant2\":" << c.color.referenceIlluminant2;
     }
+    if (hasShading(m))
+        out << ",\"gain_map_width\":" << m.lensShadingMapWidth << ",\"gain_map_height\":" << m.lensShadingMapHeight
+            << ",\"gain_map\":" << jsonArray(m.lensShadingMap);
     out << '}';
     if (d.quadMosaic) out << ",\"rawr_quad_mosaic\":true";
     out << '}';
     return out.str();
 }
 
-std::string frameJson(const CrawDumpFrame& frame, std::size_t bundleIndex, std::uint32_t cfa) {
+struct FramePlace {
+    std::int64_t timestamp = 0;
+    double brightness = 1.0;     // exposure x ISO over the darkest frame's
+    std::size_t mergeIndex = 0;  // the reference is 0
+    std::uint32_t shadingId = 0;  // 0: no lens shading
+};
+
+std::string frameJson(const CrawDumpFrame& frame, std::size_t bundleIndex, const CrawDumpDescription& d,
+                      const FramePlace& place) {
     const auto& m = frame.metadata;
+    const std::uint32_t cfa = d.cfa;
     std::ostringstream out;
-    out << "{\"exposure_ns\":" << m.exposureTimeNs << ",\"iso\":" << m.sensitivity << ",\"dynamic_black_level\":"
+    out.precision(9);
+    out << "{\"timestamp\":" << place.timestamp << ",\"width\":" << d.width << ",\"height\":" << d.height
+        << ",\"exposureTime\":" << m.exposureTimeNs << ",\"layer_mpy\":" << place.brightness
+        << ",\"photon_merge_index\":" << place.mergeIndex << ",\"awb_gains\":" << jsonArray(m.colorCorrectionGainsRggb);
+    if (m.hasNeutralColorPoint) out << ",\"asShotNeutral\":" << jsonArray(m.neutralColorPoint);
+    if (m.sensorNoiseProfile.size() == 8u) out << ",\"noiseProfile\":" << jsonArray(m.sensorNoiseProfile);
+    if (place.shadingId) {
+        // Plane readers take one array per colour, in the spec's order.
+        const auto gains = redRowOrder(m.lensShadingMap, cfa);
+        out << ",\"lshd_ref\":" << place.shadingId << ",\"lensShadingMapWidth\":" << m.lensShadingMapWidth
+            << ",\"lensShadingMapHeight\":" << m.lensShadingMapHeight << ",\"lensShadingMap\":[";
+        for (std::size_t colour = 0; colour < 4; ++colour) {
+            std::vector<float> plane;
+            for (std::size_t i = colour; i < gains.size(); i += 4) plane.push_back(gains[i]);
+            out << (colour ? "," : "") << jsonArray(plane);
+        }
+        out << ']';
+    }
+    out << ",\"exposure_ns\":" << m.exposureTimeNs << ",\"iso\":" << m.sensitivity << ",\"dynamic_black_level\":"
         << jsonArray(rawrcam::geometry::reorderRggbByCode(m.blackLevelPhysicalRggb, cfa))
         << ",\"dynamic_white_level\":" << m.effectiveWhiteLevel << ",\"" << kBundleIndexKey << "\":" << bundleIndex
         << ",\"" << kMetadataTsvKey
@@ -150,6 +196,14 @@ std::uint64_t writeCrawDump(OutputFd fd, const CrawDumpDescription& description,
 
     ::craw::Writer writer(file, meta);
     std::int64_t lastTimestamp = std::numeric_limits<std::int64_t>::min();
+    const auto exposure = [](const CrawDumpFrame& f) {
+        return double(f.metadata.exposureTimeNs) * f.metadata.sensitivity;
+    };
+    double darkest = 0.0;
+    for (const auto& f : frames)
+        if (exposure(f) > 0.0 && (darkest == 0.0 || exposure(f) < darkest)) darkest = exposure(f);
+    std::vector<float> shading;
+    std::uint32_t shadingId = 0;
     for (std::size_t k = 0; k < order.size(); ++k) {
         // The next frame's read overlaps this frame's encode.
         std::future<void> prefetch;
@@ -161,8 +215,26 @@ std::uint64_t writeCrawDump(OutputFd fd, const CrawDumpDescription& description,
         const auto& frame = frames[order[k]];
         lastTimestamp = std::max<std::int64_t>(static_cast<std::int64_t>(frame.metadata.timestampNs),
                                                k ? lastTimestamp + 1 : 0);
+        FramePlace place;
+        place.timestamp = lastTimestamp;
+        // HAL rounding of an equal burst (under 1/6 EV) counts as equal.
+        const double brightness = darkest > 0.0 ? exposure(frame) / darkest : 1.0;
+        place.brightness = brightness > std::pow(2.0, 1.0 / 6.0) ? brightness : 1.0;
+        place.mergeIndex = order[k] == description.referenceIndex ? 0
+                           : order[k] < description.referenceIndex ? order[k] + 1
+                                                                   : order[k];
+        if (hasShading(frame.metadata)) {
+            // A new LSHD chunk only when the map changes (SPEC section 4).
+            if (auto gains = redRowOrder(frame.metadata.lensShadingMap, description.cfa); gains != shading) {
+                shading = std::move(gains);
+                writer.addShading(lastTimestamp, ++shadingId,
+                                  static_cast<std::uint16_t>(frame.metadata.lensShadingMapWidth),
+                                  static_cast<std::uint16_t>(frame.metadata.lensShadingMapHeight), shading.data());
+            }
+            place.shadingId = shadingId;
+        }
         writer.addEncodedFrame(payload.data(), payload.size(), lastTimestamp,
-                               frameJson(frame, order[k], description.cfa));
+                               frameJson(frame, order[k], description, place));
         if (prefetch.valid()) {
             prefetch.get();
             current.swap(next);
