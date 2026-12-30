@@ -297,8 +297,11 @@ RawDevelopRecordResult RawDevelopRecorder::record(const RawDevelopRecordInput& i
                                      0, 0, nullptr, 0, nullptr, 1, &directRead);
             }
         } else {
-            releaseRawInputImage(slot.command, in.raw, in.queueFamily, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                                 VK_ACCESS_TRANSFER_READ_BIT);
+            // The ring's copy out of the camera buffer may be a compute dispatch.
+            const VkPipelineStageFlags ringStage = ringFromBuffer ? VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT : 0;
+            const VkAccessFlags ringAccess = ringFromBuffer ? VK_ACCESS_SHADER_READ_BIT : 0;
+            releaseRawInputImage(slot.command, in.raw, in.queueFamily, VK_PIPELINE_STAGE_TRANSFER_BIT | ringStage,
+                                 VK_ACCESS_TRANSFER_READ_BIT | ringAccess);
         }
         // Without the bridge the owned copy is stale; point image consumers
         // at the fresh import (compute stages read the buffer instead).
