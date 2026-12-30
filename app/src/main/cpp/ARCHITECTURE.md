@@ -133,7 +133,6 @@ cpp/
 │   ├── QueueSubmission.h             # Submission authority and mutex per actual VkQueue
 │   ├── CommandResources.{h,cpp}      # Move-only command pool/buffer ownership
 │   ├── RawAhbImporter.{h,cpp}         # AHB import/cache; takes capability options
-│   ├── RawImportOptions.h
 │   ├── Synchronization.{h,cpp}
 │   ├── VulkanDispatch.{h,cpp}
 │   ├── HostMemory.h                  # Shared coherent host-memory type selection

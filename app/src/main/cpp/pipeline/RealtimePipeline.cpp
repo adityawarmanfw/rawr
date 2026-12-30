@@ -311,8 +311,7 @@ bool RealtimePipeline::configureGeometry(uint64_t generation, uint32_t width, ui
 
         // Skip the owned R16 bridge image unless some consumer needs it: the
         // bridge fallback itself, the multiframe ring (fed from the owned
-        // copy), the copy visualizations (modes 6/9), or the sweep/oracle
-        // harnesses (modes 11-16, whose references are bridge outputs).
+        // copy).
         // Everywhere else demosaic reads the import buffer (or the
         // import image directly), so the ~25MB/slot image stays unallocated.
         // Mid-session multiframe enables allocate it in place
@@ -324,8 +323,7 @@ bool RealtimePipeline::configureGeometry(uint64_t generation, uint32_t width, ui
         const uint32_t diagMode = realtime_.diagnosticMode();
         // Multiframe needs it only for frames without an import buffer (allocated on the first such frame).
         const bool bridgeNeeded = !realtime_.experimentalZeroCopy() || !bufferImportCapable ||
-                                  (capturePort_.multiframeEnabled() && !ringSkipsBridge()) || diagMode == 6u ||
-                                  diagMode == 9u || (diagMode >= 11u && diagMode <= 16u);
+                                  (capturePort_.multiframeEnabled() && !ringSkipsBridge());
         if (audit_) {
             audit_(std::string("FRAME_SLOTS_BRIDGE_COPY ") + (bridgeNeeded ? "retained" : "released") +
                    " bufferImportCapable=" + (bufferImportCapable ? "yes" : "no") + " multiframe=" +
@@ -376,19 +374,17 @@ bool RealtimePipeline::configureGeometry(uint64_t generation, uint32_t width, ui
         }
 
         rawIntegrityProbe_.initialize(vulkanContext_.physicalDevice(), vulkanContext_.device(), rawWidth_, rawHeight_,
-                                      previewWidth_, previewHeight_, rawrcam::imaging::kRealtimeFramesInFlight);
+                                      previewWidth_, previewHeight_);
 
         {
-            std::array<VkImageView, rawrcam::imaging::kRealtimeFramesInFlight> rawCopyViews{};
             std::array<VkImageView, rawrcam::imaging::kRealtimeFramesInFlight> linearViews{};
             std::array<VkImageView, rawrcam::imaging::kRealtimeFramesInFlight> tonemappedViews{};
             for (uint32_t i = 0; i < rawrcam::imaging::kRealtimeFramesInFlight; ++i) {
-                rawCopyViews[i] = frameSlots_[i].rawCopy.view;
                 linearViews[i] = frameSlots_[i].linear.view;
                 tonemappedViews[i] = frameSlots_[i].tonemapped.view;
             }
-            pipelineDiagnostics_.initialize(vulkanContext_.device(), rawWidth_, rawHeight_, previewWidth_,
-                                            previewHeight_, rawCopyViews, linearViews, tonemappedViews);
+            pipelineDiagnostics_.initialize(vulkanContext_.device(), previewWidth_, previewHeight_, linearViews,
+                                            tonemappedViews);
         }
 
         createFrameProcessor();

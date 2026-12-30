@@ -19,7 +19,6 @@
 #include "color/ColorCalibration.h"
 #include "develop/render/DenoiseProfile.h"
 #include "diagnostics/logging/RuntimeTraceRecorder.h"
-#include "diagnostics/probes/RawImportProbeOptions.h"
 #include "diagnostics/timing/GpuTimingTracker.h"
 #include "imaging/FrameLimits.h"
 #include "imaging/FramePairer.h"
@@ -369,9 +368,8 @@ rawrcam::vulkan::ImportedRaw& FrameSubmitCoordinator::ingestRaw(const SubmitPara
         config_.cfaBlock <= 1u) {
         try {
             rawrcam::vulkan::ImportedRaw& raw =
-                resources_.importer()->import(params.ahb, config_.rawWidth, config_.rawHeight, importedRawUsage(),
-                                              diagnostics::rawImportProbeOptions(config_.diagnosticMode));
-            if (config_.diagnosticMode == 16u || config_.diagnosticMode == 0u)
+                resources_.importer()->import(params.ahb, config_.rawWidth, config_.rawHeight, importedRawUsage());
+            if (config_.diagnosticMode == 0u)
                 resources_.importer()->ensureBufferImport(params.ahb);
             return raw;
         } catch (const std::exception& e) {
@@ -1261,25 +1259,13 @@ void FrameSubmitCoordinator::releaseCompletedSlots(bool force) {
 }
 
 VkImageUsageFlags FrameSubmitCoordinator::importedRawUsage() const noexcept {
-    if (config_.diagnosticMode == 8u) return VK_IMAGE_USAGE_SAMPLED_BIT;
-    if (config_.diagnosticMode == 0u) {
-        if (!config_.experimentalZeroCopy) return VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-        // The multiframe ring is fed from the owned bridge copy via
-        // vkCmdCopyImage, which requires TRANSFER_SRC on the import. Preview
-        // itself keeps reading the import buffer (zero-copy). Request the
-        // union regardless of the multiframe toggle: reader usage is fixed
-        // at configure time and the toggle must not force a restart.
-        return VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-    }
-    if (config_.diagnosticMode == 9u) return VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-    if (config_.diagnosticMode == 11u || config_.diagnosticMode == 12u)
-        return VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    if (config_.diagnosticMode == 13u || config_.diagnosticMode == 14u)
-        return VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    if (config_.diagnosticMode == 16u) return VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-    if (config_.diagnosticMode == 15u)
-        return VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    return VK_IMAGE_USAGE_STORAGE_BIT;
+    // The screen test patterns only need the import bound.
+    if (config_.diagnosticMode != 0u) return VK_IMAGE_USAGE_STORAGE_BIT;
+    if (!config_.experimentalZeroCopy) return VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    // The multiframe ring is fed from the owned bridge copy via vkCmdCopyImage, which requires TRANSFER_SRC on the
+    // import. Preview itself keeps reading the import buffer (zero-copy). Request the union regardless of the
+    // multiframe toggle: reader usage is fixed at configure time and the toggle must not force a restart.
+    return VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 }
 
 }  // namespace rawrcam::pipeline
