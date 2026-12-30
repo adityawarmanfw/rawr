@@ -24,6 +24,7 @@
 #include "monitoring/MonitoringCoordinator.h"
 #include "pipeline/FrameSlotPool.h"
 #include "pipeline/FrameSubmitCoordinator.h"
+#include "pipeline/FrameRoute.h"
 #include "pipeline/RingFillPolicy.h"
 #include "pipeline/PreviewLookController.h"
 #include "pipeline/RawDevelopRecorder.h"
@@ -148,7 +149,8 @@ void RealtimePipeline::emit(const std::string& line) const {
 bool RealtimePipeline::ringSkipsBridge() const {
     const bool bufferImportCapable =
         (vulkanContext_.ahbExternalBufferFeatures() & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) != 0;
-    return bufferImportCapable && realtime_.diagnosticMode() == 0u && pipeline::ringFromImportBuffer();
+    return pipeline::ringSkipsBridge(realtime_.diagnosticMode() == 0u, bufferImportCapable,
+                                     pipeline::ringFromImportBuffer());
 }
 void RealtimePipeline::ensureMultiframeBridge(bool frameNeedsIt) {
     if (!configured_ || !vulkanContext_.device()) return;
@@ -322,8 +324,9 @@ bool RealtimePipeline::configureGeometry(uint64_t generation, uint32_t width, ui
             (vulkanContext_.ahbExternalBufferFeatures() & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) != 0;
         const uint32_t diagMode = realtime_.diagnosticMode();
         // Multiframe needs it only for frames without an import buffer (allocated on the first such frame).
-        const bool bridgeNeeded = !realtime_.experimentalZeroCopy() || !bufferImportCapable ||
-                                  (capturePort_.multiframeEnabled() && !ringSkipsBridge());
+        const bool bridgeNeeded = pipeline::bridgeNeededAtConfigure(
+            diagMode == 0u, bufferImportCapable, capturePort_.multiframeEnabled(), realtime_.experimentalZeroCopy(),
+            pipeline::ringFromImportBuffer());
         if (audit_) {
             audit_(std::string("FRAME_SLOTS_BRIDGE_COPY ") + (bridgeNeeded ? "retained" : "released") +
                    " bufferImportCapable=" + (bufferImportCapable ? "yes" : "no") + " multiframe=" +

@@ -57,6 +57,7 @@ cpp/
 │   ├── RealtimePipeline.{h,cpp}       # Preview GPU resources and configuration
 │   ├── RealtimeResources.h            # Borrowed importer/preview/recorder view
 │   ├── FrameSubmitCoordinator.{h,cpp} # Pair, record, submit, and retire frame slots
+│   ├── FrameRoute.h                   # Which route a camera frame takes (one place)
 │   ├── FrameSlotPool.{h,cpp}          # Slot images, commands, fences, and leases
 │   ├── FrameLifecyclePort.h           # Transition and session notifications
 │   ├── FrameCapturePort.h             # Capture handoff and ring recording contract
@@ -211,6 +212,11 @@ session implementations.
   coordinator logs `RAW_INGRESS_FALLBACK` and latches to the CPU
   lock/unpack/upload (`RawCpuUploadPool::upload`).
   `debug.rawr.force_cpu_ingress 1` and the diagnostic modes keep the CPU route.
+- Frame routes (`pipeline/FrameRoute.h`): what the viewfinder reads, how the
+  multiframe ring is filled and whether the bridge images exist are decided
+  there only. `tests/native/frame_route_test.cpp` walks every combination, and
+  `scripts/check_frame_routes` forces each route on a phone and reports how the
+  recovery backup was saved.
 - `CaptureCoordinator` owns admission and the single/multiframe coordinators.
   Per-capture state is held in top-level jobs. The frozen RAW and burst
   contracts are separate from those coordinators. ZSL recording reserves an
