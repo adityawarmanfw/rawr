@@ -297,8 +297,11 @@ void RenderResources::ensureDynamicRange() {
     if (dynamicRange_ && dynamicRange_->device() == device_) return;
     // A device change means the old one is gone; the caller has no work in flight.
     dynamicRange_.reset();
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(physicalDevice_, &properties);
+    const bool halfPyramid = stillHalfPyramid(properties.vendorID, properties.deviceName);
     dynamicRange_ = std::make_unique<DynamicRangeStage>(rawr::vk::GpuContext{physicalDevice_, device_, queueFamily_}, 1u,
-                                                        diagnostic_);
+                                                        diagnostic_, halfPyramid);
 }
 void RenderResources::ensureCaptureSharpening() {
     if (captureSharpening_ && captureSharpeningDevice_ == device_) return;
