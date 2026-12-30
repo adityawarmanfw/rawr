@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <exception>
 
 namespace rawrcam::develop::rendered {
@@ -16,6 +17,13 @@ lt::LlfConfig dynamicRangeConfig(bool halfPyramid) noexcept {
     config.baseLevel = 2;
     config.halfPyramid = halfPyramid;
     return config;
+}
+
+bool stillHalfPyramid(std::uint32_t vendorId, const char* deviceName) noexcept {
+    if (vendorId != 0x5143u || !deviceName) return true;  // not Qualcomm
+    const char* p = deviceName;
+    while (*p && (*p < '0' || *p > '9')) ++p;  // "Adreno (TM) 750"
+    return std::atoi(p) >= 800;
 }
 
 lt::LlfParams llfParams(const tonemap_integration::LookDynamicRange& dr) noexcept {

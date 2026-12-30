@@ -30,8 +30,11 @@ namespace rawrcam::develop::rendered {
 
 // One resolution for viewfinder, video and stills: the filter on Gaussian level 2 (1/4 per axis) and the
 // guided upsample, so the viewfinder matches the photo.
-// halfPyramid: the remapped pyramid in fp16 (stills) or fp32 (viewfinder, video).
+// halfPyramid: the remapped pyramid in fp16 or fp32. Viewfinder and video use fp32; stills ask stillHalfPyramid.
 rawr::local_tone::LlfConfig dynamicRangeConfig(bool halfPyramid = true) noexcept;
+// Stills keep the fp16 pyramid except on Adreno GPUs before the 800 series, where it corrupts the picture (white
+// areas, black holes): seen in photos on Adreno 750 (Galaxy S24 Ultra, Xiaomi 14 Ultra), as in the viewfinder (#241).
+bool stillHalfPyramid(std::uint32_t vendorId, const char* deviceName) noexcept;
 rawr::local_tone::LlfParams llfParams(const tonemap_integration::LookDynamicRange& dr) noexcept;
 rawr::local_tone::DehazeParams dehazeParams(const tonemap_integration::LookDynamicRange& dr) noexcept;
 // Stored camera RGB -> the luminance the filter works on (AP1 Y, as rendered).
@@ -58,8 +61,8 @@ class DynamicRangeStage final {
     using Diagnostic = std::function<void(const std::string&)>;
     // slots: frames in flight (each slot is reused only after its previous command buffer completed).
     // Processors are created on first use.
-    // halfPyramid: fp16 remapped pyramid (stills). The realtime users pass false: fp16 corrupts the live picture on
-    // Adreno 750 (white areas, black holes, posterised edges, black frames) while fp32 is clean.
+    // halfPyramid: fp16 remapped pyramid. The realtime users pass false: fp16 corrupts the live picture on Adreno 750
+    // (white areas, black holes, posterised edges, black frames) while fp32 is clean. Stills: see stillHalfPyramid.
     // reuseDehaze: recordRealtime makes the dehaze estimate on every other frame only and recovers the frame between
     // with its predecessor's (viewfinder; the haze map then trails by one frame).
     DynamicRangeStage(const rawr::vk::GpuContext& gpu, std::uint32_t slots, Diagnostic diagnostic = {},
