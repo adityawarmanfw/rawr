@@ -27,49 +27,44 @@ class ArtifactDiagnosticExporter(private val context: Context) {
 
     fun clearPrivateLatest() {
         PRIVATE_ARTIFACTS.forEach { File(privateFiles, it).delete() }
-        File(privateFiles, ZSL_BUNDLE).delete()
-        File(privateFiles, ZSL_READY).delete()
-        File(privateFiles, ZSL_FAILED).delete()
     }
 
-    data class ZslExportResult(val success: Boolean, val bytes: Long, val reason: String)
+    /** A burst's `.craw` dump file, opened for native to write. Whoever takes [fd] closes it. */
+    data class CrawDump(val uri: Uri, val fd: Int, val displayName: String)
 
-    /** Wait for native to finish the single-file bundle, then publish it next to the save location. */
-    fun exportZslLatest(baseName: String, timeoutMs: Long, saveLocationId: String): ZslExportResult {
-        val safeBase = baseName.removeSuffix(".jpg").removeSuffix(".jpeg")
-        val target =
-            resolveTarget(saveLocationId, safeBase, ZSL_FOLDER) ?: run {
-                val nativeReason = readNativeFailure().ifBlank { "No usable save location" }
-                return ZslExportResult(false, 0L, nativeReason)
-            }
-        val wait = waitForZslReady(timeoutMs)
-        if (wait != ZslWaitResult.Ready) {
-            val nativeReason = readNativeFailure()
-            val reason =
-                when (wait) {
-                    ZslWaitResult.Failed -> nativeReason.ifBlank { "Native ZSL bundle creation failed" }
-                    ZslWaitResult.Timeout -> "Timed out waiting for native ZSL bundle creation"
-                    else -> "Native ZSL bundle was not ready"
-                }
-            return ZslExportResult(false, 0L, reason)
+    /** Creates `craw/<name>` for the save location (pending until [finishCrawDump]). Null without a usable target. */
+    fun createCrawDump(saveLocationId: String, baseName: String): CrawDump? {
+        val name = "$baseName$CRAW_SUFFIX"
+        val uri = resolveTarget(saveLocationId, CRAW_FOLDER)?.createPending(name) ?: return null
+        val descriptor = runCatching { context.contentResolver.openFileDescriptor(uri, "w") }.getOrNull()
+        if (descriptor == null) {
+            finishCrawDump(uri, false)
+            return null
         }
-        val zsl = File(privateFiles, ZSL_BUNDLE)
-        if (!zsl.isFile ||
-            zsl.length() <= 0L
-        ) {
-            return ZslExportResult(false, 0L, "Native ready marker exists but bundle is missing or empty")
-        }
-        val bytes = zsl.length()
-        return if (target.publish(zsl, "$safeBase-zsl.rzsl", "application/octet-stream")) {
-            ZslExportResult(true, bytes, "")
-        } else {
-            ZslExportResult(false, 0L, "Artifact publication failed")
-        }
+        return CrawDump(uri, descriptor.detachFd(), name)
     }
 
-    fun exportLatest(baseName: String, waitForZsl: Boolean = false, saveLocationId: String) {
+    /** Publishes the written dump, or deletes it. Returns the published size, -1 when nothing was published. */
+    fun finishCrawDump(uri: Uri, success: Boolean): Long {
+        val resolver = context.contentResolver
+        val bytes =
+            if (!success) -1L
+            else runCatching { resolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull() ?: -1L
+        val published =
+            bytes > 0L && (uri.authority != MediaStore.AUTHORITY || runCatching {
+                resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) > 0
+            }.getOrDefault(false))
+        if (published) return bytes
+        runCatching {
+            if (uri.authority == MediaStore.AUTHORITY) resolver.delete(uri, null, null)
+            else DocumentsContract.deleteDocument(resolver, uri)
+        }
+        return -1L
+    }
+
+    fun exportLatest(baseName: String, saveLocationId: String) {
         val safeBase = baseName.removeSuffix(".jpg").removeSuffix(".jpeg")
-        val target = resolveTarget(saveLocationId, safeBase) ?: return
+        val target = resolveTarget(saveLocationId) ?: return
 
         val tone = File(privateFiles, POST_TONEMAP)
         val packed = File(privateFiles, PACKED_CFA)
@@ -80,7 +75,6 @@ class ArtifactDiagnosticExporter(private val context: Context) {
         val preTonemap = File(privateFiles, PRE_TONEMAP_RGB)
         val manifest = File(privateFiles, MANIFEST)
         val log = File(privateFiles, "rawrcam_validation_current.txt")
-        if (waitForZsl) waitForZslReady(30_000L)
 
         if (packed.isFile) target.publish(packed, "$safeBase-packed-cfa-rg1g2b.rgba16f", "application/octet-stream")
         if (demosaic.isFile) target.publish(demosaic, "$safeBase-post-demosaic.rgba16f", "application/octet-stream")
@@ -224,19 +218,18 @@ class ArtifactDiagnosticExporter(private val context: Context) {
      * Debug artifacts live in a `debug/` folder next to the capture save location,
      * mirroring [StillOutputStore]'s location resolution: MediaStore presets map to
      * `<preset>/debug`, SAF trees get a `debug` child created under the granted tree.
-     * RZSL bursts go to a sibling `rzsl/` folder instead.
+     * `.craw` burst dumps go to a sibling `craw/` folder instead.
      */
     private sealed interface ArtifactTarget {
         fun publish(source: File, displayName: String, mime: String): Boolean
 
+        /** An empty file for the caller to fill; MediaStore rows stay pending until published. */
+        fun createPending(displayName: String): Uri?
+
         fun publishBitmap(bitmap: Bitmap, displayName: String): Boolean
     }
 
-    private fun resolveTarget(
-        saveLocationId: String,
-        safeBase: String,
-        folder: String = DEBUG_FOLDER
-    ): ArtifactTarget? {
+    private fun resolveTarget(saveLocationId: String, folder: String = DEBUG_FOLDER): ArtifactTarget? {
         val treeUri =
             saveLocationId
                 .takeIf { it.startsWith("storage.tree:") }
@@ -314,6 +307,20 @@ class ArtifactDiagnosticExporter(private val context: Context) {
     }
 
     private inner class MediaStoreTarget(private val relativePath: String) : ArtifactTarget {
+        private val filesPath get() = "${Environment.DIRECTORY_DOWNLOADS}/RAWR/${relativePath.substringAfter('/')}"
+
+        override fun createPending(displayName: String): Uri? {
+            val values =
+                ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, filesPath)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+            return runCatching { context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) }
+                .getOrNull()
+        }
+
         override fun publish(source: File, displayName: String, mime: String): Boolean {
             // PNG previews belong in Images; everything else goes through Files so
             // binaries stay next to the captures instead of a hardcoded Downloads dir.
@@ -330,7 +337,7 @@ class ArtifactDiagnosticExporter(private val context: Context) {
                     put(MediaStore.MediaColumns.MIME_TYPE, mime)
                     put(
                         MediaStore.MediaColumns.RELATIVE_PATH,
-                        if (image) relativePath else "${Environment.DIRECTORY_DOWNLOADS}/RAWR/${relativePath.substringAfter('/')}"
+                        if (image) relativePath else filesPath
                     )
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
@@ -372,6 +379,12 @@ class ArtifactDiagnosticExporter(private val context: Context) {
     }
 
     private inner class TreeTarget(private val dirUri: Uri) : ArtifactTarget {
+        override fun createPending(displayName: String): Uri? =
+            runCatching {
+                val resolver = context.contentResolver
+                DocumentsContract.createDocument(resolver, dirUri, "application/octet-stream", displayName)
+            }.getOrNull()
+
         override fun publish(source: File, displayName: String, mime: String): Boolean {
             return runCatching {
                 val resolver = context.contentResolver
@@ -398,34 +411,6 @@ class ArtifactDiagnosticExporter(private val context: Context) {
                 } ?: error("openOutputStream returned null")
                 true
             }.getOrDefault(false)
-        }
-    }
-
-    private fun readNativeFailure(): String = File(privateFiles, ZSL_FAILED)
-        .takeIf { it.isFile }
-        ?.runCatching { readText().trim() }
-        ?.getOrNull()
-        .orEmpty()
-
-    private enum class ZslWaitResult { Ready, Failed, Timeout }
-
-    private fun waitForZslReady(timeoutMs: Long): ZslWaitResult {
-        val ready = File(privateFiles, ZSL_READY)
-        val failed = File(privateFiles, ZSL_FAILED)
-        val deadline = android.os.SystemClock.elapsedRealtime() + timeoutMs.coerceAtLeast(0L)
-        while (android.os.SystemClock.elapsedRealtime() < deadline) {
-            if (ready.isFile) return ZslWaitResult.Ready
-            if (failed.isFile) return ZslWaitResult.Failed
-            try {
-                Thread.sleep(50)
-            } catch (_: InterruptedException) {
-                return ZslWaitResult.Failed
-            }
-        }
-        return when {
-            ready.isFile -> ZslWaitResult.Ready
-            failed.isFile -> ZslWaitResult.Failed
-            else -> ZslWaitResult.Timeout
         }
     }
 
@@ -567,11 +552,9 @@ class ArtifactDiagnosticExporter(private val context: Context) {
         private const val PRE_FCC_RGB = "rawrcam_diag_pre_fcc_latest.rgba16f"
         private const val PRE_TONEMAP_RGB = "rawrcam_diag_pre_tonemap_latest.rgba16f"
         private const val MANIFEST = "rawrcam_diag_manifest_latest.txt"
-        private const val ZSL_BUNDLE = "rawrcam_zsl_bundle_latest.rzsl"
         private const val DEBUG_FOLDER = "debug"
-        private const val ZSL_FOLDER = "rzsl"
-        private const val ZSL_READY = "rawrcam_zsl_bundle_latest.ready"
-        private const val ZSL_FAILED = "rawrcam_zsl_bundle_latest.failed"
+        private const val CRAW_FOLDER = "craw"
+        const val CRAW_SUFFIX = ".craw"
         private val PRIVATE_ARTIFACTS =
             listOf(
                 POST_TONEMAP,

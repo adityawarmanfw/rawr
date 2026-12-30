@@ -580,7 +580,8 @@ class RawPreviewCoordinator(application: Application) : AutoCloseable {
         baseDngDisplayName: String,
         mergedDngDisplayName: String,
         jpegDisplayName: String,
-        dumpRzslRequested: Boolean,
+        crawDumpFd: Int,
+        crawDumpDisplayName: String,
         multiframeTuning: MultiframeTuning,
         multiframeBaseFrameMode: com.rawr.camera.settings.model.MultiframeBaseFrameMode,
         multiframeChromaDenoise: Boolean = false,
@@ -635,7 +636,8 @@ class RawPreviewCoordinator(application: Application) : AutoCloseable {
             baseDngDisplayName,
             mergedDngDisplayName,
             jpegDisplayName,
-            dumpRzslRequested,
+            crawDumpFd,
+            crawDumpDisplayName,
             // Tuning contract + chroma-denoise flag (JNI index 22) + merge values (23-28) + Rexture detail restoration (29; 0 off, 1 on, 2 on with the step at full strength) + CPU alignment mode (30).
             multiframeTuning.sanitized().let { tuning ->
                 tuning.nativeValues() + (if (multiframeChromaDenoise) 1f else 0f) + tuning.nativeMergeValues() +

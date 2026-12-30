@@ -66,6 +66,13 @@ multiframe::JournalTimings saveBurstFrames(const std::string& path, CaptureJob& 
                                            std::mutex& queueMutex, multiframe::CpuFlowAligner* cpuFlow = nullptr);
 // Reads frame i of a durable journal (opens the file and its header on the first call; thread-safe).
 std::function<void(std::size_t, std::vector<uint8_t>&)> journalFrameReader(const std::string& path);
+// A durable journal opened now: its header and a reader of frame i. The open file stays readable after the journal is
+// retired (deleted), so a reader can outlive the capture's publication.
+struct OpenJournal {
+    CaptureJob header;
+    std::function<void(std::size_t, std::vector<uint8_t>&)> readFrame;
+};
+OpenJournal openJournal(const std::string& path);
 // lazy: only the reference frame is uploaded; the rest load on demand
 // (burst.loadFrame) and drop after the merge (burst.releaseFrame).
 std::unique_ptr<multiframe::MultiframeWorkItem> loadBurst(const std::string& path, const vulkan::VulkanContext& vulkan,

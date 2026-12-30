@@ -9,6 +9,7 @@
 #include "capture/CaptureRequest.h"
 #include "capture/multiframe/MultiframeBaseFrame.h"
 #include "capture/multiframe/MultiframeTuning.h"
+#include "encoding/craw/CrawDumpDestination.h"
 #include "encoding/dng/DngCaptureContext.h"
 #include "encoding/jpeg/JpegCaptureContext.h"
 #include "monitoring/MonitoringState.h"
@@ -50,7 +51,7 @@ uint32_t prepareExperimentalMultiframe(EngineHandle handle, uint32_t maxFrames, 
 void setFlashMode(EngineHandle handle, int mode) noexcept;
 uint64_t startPreparedMultiframeCapture(EngineHandle handle, rawrcam::encoding::dng::DngCaptureContext baseDng,
                                         rawrcam::encoding::dng::DngCaptureContext mergedDng,
-                                        rawrcam::capture::JpegCaptureRequest mergedJpeg, bool dumpRzslRequested,
+                                        rawrcam::capture::JpegCaptureRequest mergedJpeg, rawrcam::encoding::craw::CrawDumpDestination crawDump,
                                         rawrcam::capture::multiframe::MultiframeTuning tuning,
                                         rawrcam::capture::multiframe::MultiframeBaseFrameMode baseFrameMode) noexcept;
 void cancelPreparedMultiframeCapture(EngineHandle handle) noexcept;

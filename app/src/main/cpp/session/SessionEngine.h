@@ -30,6 +30,7 @@
 #include "diagnostics/probes/PipelineDiagnostics.h"
 #include "diagnostics/probes/RawCpuCopyProbe.h"
 #include "diagnostics/probes/RawIntegrityProbe.h"
+#include "encoding/craw/CrawDumpDestination.h"
 #include "geometry/DisplayToSensorMapper.h"
 #include "imaging/FrameLimits.h"
 #include "imaging/FrameIngressQueue.h"
@@ -137,7 +138,7 @@ class SessionEngine {
     void setFlashMode(int mode);
     uint64_t startPreparedMultiframeCapture(rawrcam::encoding::dng::DngCaptureContext baseDng,
                                             rawrcam::encoding::dng::DngCaptureContext mergedDng,
-                                            rawrcam::capture::JpegCaptureRequest mergedJpeg, bool dumpRzslRequested,
+                                            rawrcam::capture::JpegCaptureRequest mergedJpeg, rawrcam::encoding::craw::CrawDumpDestination crawDump,
                                             rawrcam::capture::multiframe::MultiframeTuning tuning,
                                             rawrcam::capture::multiframe::MultiframeBaseFrameMode baseFrameMode =
                                                 rawrcam::capture::multiframe::MultiframeBaseFrameMode::Sharpest);

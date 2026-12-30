@@ -13,6 +13,7 @@
 #include <thread>
 
 #include "capture/CaptureRequest.h"
+#include "capture/multiframe/CrawDumpExporter.h"
 #include "capture/multiframe/MultiframeBaseFrame.h"
 #include "capture/multiframe/MultiframeTuning.h"
 #include "capture/multiframe/MultiframeWorkItem.h"
@@ -61,7 +62,8 @@ class MfsrCaptureService {
     std::uint64_t start(std::unique_ptr<PendingMultiframeCapture> capture,
                         rawrcam::encoding::dng::DngCaptureContext baseDng,
                         rawrcam::encoding::dng::DngCaptureContext mergedDng,
-                        rawrcam::capture::JpegCaptureRequest mergedJpeg, bool dumpRzslRequested,
+                        rawrcam::capture::JpegCaptureRequest mergedJpeg,
+                        rawrcam::encoding::craw::CrawDumpDestination crawDump,
                         tonemap::TonemapParams frozenTonemap, rawrcam::capture::multiframe::MultiframeTuning tuning,
                         rawrcam::capture::multiframe::MultiframeBaseFrameMode baseFrameMode, bool filmEnabled,
                         const spektrafilm_native::FilmLook& filmLook);
@@ -81,6 +83,9 @@ class MfsrCaptureService {
    private:
     void stopWorker() noexcept;
     void stopWarm() noexcept;
+    // Spool thread, with the journal durable and the burst still held.
+    void submitCrawDump(std::unique_ptr<CrawDumpTarget> target, const std::string& journalPath,
+                        const LadderFrames* ladder) noexcept;
 
     rawrcam::vulkan::VulkanContext& vulkan_;
     std::mutex& queue0Mutex_;
@@ -115,6 +120,7 @@ class MfsrCaptureService {
         bool journalOnly = false;
         std::atomic<bool> durable{false};
         JournalTimings journal;  // guarded by mutex; set with ready
+        std::unique_ptr<CrawDumpTarget> crawDump;  // the spool thread hands it on once the journal is durable
     };
     void spoolLoop();
     std::deque<std::shared_ptr<SpoolingWork>> queuedWork_, spoolQueue_;
@@ -125,6 +131,8 @@ class MfsrCaptureService {
     std::thread spoolThread_;
     StringMailbox dngBox_;
     StringMailbox jpegBox_;
+    // After the mailboxes: its targets report into dngBox_, also while it drains on destruction.
+    CrawDumpExporter crawExporter_;
     // Guards submits to the background multiframe queue (queue 0 keeps its
     // own queueSubmitMutex_). Still and preview-worker bursts share this queue.
     std::thread workerThread_;

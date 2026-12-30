@@ -377,7 +377,7 @@
   "Double-tap any parameter label to restore its default.": "Двойное касание названия параметра возвращает значение по умолчанию.",
   "Drag scale": "Масштаб перетаскивания",
   "Drop padded raw edges": "Отбрасывать пустые края RAW",
-  "Dump RZSL on Shutter": "Сбрасывать RZSL при спуске",
+  "Dump CRAW on Shutter": "Сбрасывать CRAW при спуске",
   "Duplicate DOMAIN_MAX": "Повтор DOMAIN_MAX",
   "Duplicate DOMAIN_MIN": "Повтор DOMAIN_MIN",
   "Duplicate LUT_3D_INPUT_RANGE": "Повтор LUT_3D_INPUT_RANGE",

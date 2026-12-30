@@ -16,6 +16,8 @@ set(RAW_SHARPNESS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 add_subdirectory("${RAWR_ROOT}/native/multiframe" "${CMAKE_CURRENT_BINARY_DIR}/multiframe")
 # DNG burst input decodes through the app's production DngSource.
 add_subdirectory("${RAWR_ROOT}/native/tinydng" "${CMAKE_CURRENT_BINARY_DIR}/tinydng")
+# .craw burst dumps.
+add_subdirectory("${RAWR_ROOT}/native/craw" "${CMAKE_CURRENT_BINARY_DIR}/craw" EXCLUDE_FROM_ALL)
 
 set(GEN "${CMAKE_CURRENT_BINARY_DIR}/generated")
 file(MAKE_DIRECTORY "${GEN}")
@@ -46,8 +48,9 @@ target_include_directories(rawr_multiframe_moltenvk_replay PRIVATE
   "${RAWR_ROOT}/app/src/main/cpp"
   "${RAWR_ROOT}/native/vk_common/testing"
   "${RAWR_ROOT}/tools/common"
+  "${RAWR_ROOT}/native/zsl_codec/include"
   "${RAWR_ROOT}/native/zsl_container/include")
-target_link_libraries(rawr_multiframe_moltenvk_replay PRIVATE raw_gpu_pipeline raw_multiframe_output raw_sharpness::reference rawr_tinydng Vulkan::Vulkan)
+target_link_libraries(rawr_multiframe_moltenvk_replay PRIVATE raw_gpu_pipeline raw_multiframe_output raw_sharpness::reference rawr_tinydng rawr::craw_decoder Vulkan::Vulkan)
 if(TARGET raw_align_cpu)
   target_link_libraries(rawr_multiframe_moltenvk_replay PRIVATE raw_align_cpu)
   target_compile_definitions(rawr_multiframe_moltenvk_replay PRIVATE RAWR_HAVE_ALIGN_CPU=1)

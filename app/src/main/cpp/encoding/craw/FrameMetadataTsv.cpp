@@ -1,14 +1,10 @@
-#include "encoding/rzsl/RzslBundleSink.h"
+#include "encoding/craw/FrameMetadataTsv.h"
 
-#include <filesystem>
-#include <fstream>
 #include <iomanip>
+#include <optional>
 #include <sstream>
-#include <stdexcept>
 
-#include "rawr/zsl_container/ZslContainer.h"
-
-namespace rawrcam::encoding::rzsl {
+namespace rawrcam::encoding::craw {
 namespace {
 
 template <typename T>
@@ -35,11 +31,11 @@ void writeFloatArray4(std::ostream& out, const char* key, const std::array<float
 
 }  // namespace
 
-std::string RzslBundleSink::serializeMetadata(std::uint64_t zslFrameId,
-                                              const rawrcam::metadata::FrameMetadataSnapshot& m) {
+std::string serializeFrameMetadataTsv(std::uint64_t frameId,
+                                      const rawrcam::metadata::FrameMetadataSnapshot& m) {
     std::ostringstream out;
     out << std::setprecision(9);
-    out << "zslFrameId\t" << zslFrameId << '\n'
+    out << "zslFrameId\t" << frameId << '\n'
         << "frameOrdinal\t" << m.frameOrdinal << '\n'
         << "timestampNs\t" << m.timestampNs << '\n'
         << "exposureTimeNs\t" << m.exposureTimeNs << '\n'
@@ -116,44 +112,4 @@ std::string RzslBundleSink::serializeMetadata(std::uint64_t zslFrameId,
     return out.str();
 }
 
-RzslBundleSink::BundleInfo RzslBundleSink::writeBundle(
-    const std::string& filesDir, std::uint32_t cfa, const std::vector<Frame>& frames,
-    const std::vector<std::string>& serializedMetadata,
-    std::function<bool(std::uint64_t, std::vector<std::uint8_t>&)> readPacket) {
-    if (frames.empty() || frames.size() != serializedMetadata.size()) {
-        throw std::invalid_argument("RZSL bundle frame/metadata mismatch");
-    }
-    std::vector<rawr::zsl_container::PackedFrame> containerFrames;
-    containerFrames.reserve(frames.size());
-    for (size_t i = 0; i < frames.size(); ++i) {
-        const auto& f = frames[i];
-        containerFrames.push_back(rawr::zsl_container::PackedFrame{f.frameId,
-                                                                   f.timestampNs,
-                                                                   f.width,
-                                                                   f.height,
-                                                                   f.tilesX,
-                                                                   f.tilesY,
-                                                                   f.streams,
-                                                                   f.tableBytes,
-                                                                   f.payloadBytes,
-                                                                   {},
-                                                                   serializedMetadata[i]});
-    }
-    const std::filesystem::path finalPath = std::filesystem::path(filesDir) / "rawrcam_zsl_bundle_latest.rzsl";
-    const std::filesystem::path temporaryPath = std::filesystem::path(filesDir) / "rawrcam_zsl_bundle_latest.tmp";
-    const std::filesystem::path readyPath = std::filesystem::path(filesDir) / "rawrcam_zsl_bundle_latest.ready";
-    std::error_code ec;
-    std::filesystem::remove(temporaryPath, ec);
-    std::filesystem::remove(finalPath, ec);
-    std::filesystem::remove(readyPath, ec);
-    const auto info = rawr::zsl_container::writeBundleStreaming(
-        temporaryPath.string(), cfa, containerFrames,
-        [&readPacket](std::uint64_t frameId, std::vector<std::uint8_t>& out) { return readPacket(frameId, out); });
-    std::filesystem::rename(temporaryPath, finalPath);
-    std::ofstream ready(readyPath, std::ios::trunc);
-    ready << info.frameCount << '\t' << info.bytesWritten << '\n';
-    if (!ready) throw std::runtime_error("RZSL ready marker failed");
-    return BundleInfo{info.frameCount, info.bytesWritten};
-}
-
-}  // namespace rawrcam::encoding::rzsl
+}  // namespace rawrcam::encoding::craw

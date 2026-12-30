@@ -252,7 +252,7 @@
   "Double": "Doppelt",
   "Drag scale": "Ziehskala",
   "Drop padded raw edges": "Aufgefüllte RAW-Ränder verwerfen",
-  "Dump RZSL on Shutter": "RZSL beim Auslösen ausgeben",
+  "Dump CRAW on Shutter": "CRAW beim Auslösen ausgeben",
   "Duplicate DOMAIN_MAX": "DOMAIN_MAX doppelt",
   "Duplicate DOMAIN_MIN": "DOMAIN_MIN doppelt",
   "Duplicate LUT_3D_INPUT_RANGE": "LUT_3D_INPUT_RANGE doppelt",

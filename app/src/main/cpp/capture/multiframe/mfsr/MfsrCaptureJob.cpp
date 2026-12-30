@@ -30,7 +30,6 @@
 #include "capture/multiframe/MultiframeDescription.h"
 #include "capture/multiframe/MultiframeQueueHelpers.h"
 #include "capture/multiframe/RawBurstUpload.h"
-#include "capture/multiframe/RzslCaptureWriter.h"
 #include "capture/multiframe/StripMerge.h"
 #include "capture/multiframe/mfsr/MergeProcessor.h"
 #include "capture/persistence/CaptureJob.h"
@@ -58,18 +57,14 @@
 #include "encoding/jpeg/JpegCaptureWriter.h"
 #include "encoding/jpeg/JpegLensMetadata.h"
 #include "encoding/jpeg/JpegTimingsFormat.h"
-#include "encoding/rzsl/RzslBundleSink.h"
 #include "geometry/CfaPattern.h"
 #include "geometry/OrientationTransform.h"
 #include "geometry/RawGeometry.h"
 #include "imaging/RawSnapshot.h"
 #include "raw_denoise/ChromaDenoise.hpp"
 #include "rawr/raw_gpu_pipeline/AndroidBurstCoordinator.h"
-#include "rawr/raw_gpu_pipeline/ReplayMetadata.h"
 #include "rawr/raw_multiframe_output/MultiframeOutputAdapter.h"
-#include "rawr/zsl_codec/ZslCodec.h"
 #include "rawr/zsl_ring/RawImageRing.h"
-#include "rawr/zsl_ring/ZslRing.h"
 
 namespace rawrcam::capture::multiframe {
 namespace {
@@ -271,7 +266,6 @@ void MfsrCaptureJob::runStages(Published& published) {
     // Rexture JPEG from its own RGB (setting "JPEG demosaic: Rexture native"); the DNG is the mosaic either way.
     const bool nativeRgb = work->tuning.mergeAlgorithm == kMergeAlgorithmRexture && jpegRequested &&
                            mergedJpeg.develop.multiframeNativeRgb;
-    const bool dumpRzslRequested = work->dumpRzslRequested;
     {
         // Pre-merge footprint: the arena grows with the window geometry, and
         // HDR+ Quality keeps every journaled frame resident (Rexture
@@ -432,42 +426,6 @@ void MfsrCaptureJob::runStages(Published& published) {
     bool basePublished = !baseRequested;
     bool mergedPublished = !mergedRequested;
     bool jpegPublished = !jpegRequested;
-    bool rzslDumpAttempted = false;
-    // Noise is fitted from the burst at merge time; offline replay re-fits it
-    // (--noise-source burst), so the replay record carries the legacy model.
-    rawr::raw_merge_common::Config resolvedNoise{};
-    std::ostringstream replayMetadata;
-    replayMetadata << rawr::raw_gpu_pipeline::serializeReplayNoise(resolvedNoise) << "rawrReferenceIndex\t"
-                   << job->referenceIndex << '\n';
-    auto dumpRzsl = [&]() {
-        if (!dumpRzslRequested || rzslDumpAttempted) return;
-        rzslDumpAttempted = true;
-        const std::filesystem::path failedPath =
-            std::filesystem::path(ctx.filesDir) / "rawrcam_zsl_bundle_latest.failed";
-        std::error_code removeError;
-        std::filesystem::remove(failedPath, removeError);
-        try {
-            // Normal frames first: rawrReferenceIndex points among them. Bracket frames follow; they carry a non-zero
-            // optimizedStillRequestId.
-            auto frames = job->frames;
-            auto metadata = job->metadata;
-            if (job->ladder) {
-                frames.insert(frames.end(), job->ladder->frames.begin(), job->ladder->frames.end());
-                metadata.insert(metadata.end(), job->ladder->metadata.begin(), job->ladder->metadata.end());
-            }
-            writePostShutterRzsl(ctx.vulkan, ctx.queue0Mutex, ctx.filesDir, ctx.cfa, frames, metadata,
-                                 sharpnessScores, replayMetadata.str());
-            rawrcam::diagnostics::RuntimeTraceRecorder::instance().record(
-                rawrcam::diagnostics::RuntimeTraceStage::ZslDumpComplete, 0, 0, -1, 0, 0,
-                static_cast<uint32_t>(frames.size()), 0);
-        } catch (const std::exception& e) {
-            std::ofstream failed(failedPath, std::ios::trunc);
-            failed << e.what() << '\n';
-            rawrcam::diagnostics::RuntimeTraceRecorder::instance().record(
-                rawrcam::diagnostics::RuntimeTraceStage::ZslDumpFail, 0, 0, -1, 0, 0, 1u, 0);
-            LOGE("POST_SHUTTER_RZSL_FAIL %s", e.what());
-        }
-    };
     MultiframeOutputAdapter outputAdapter;
     outputAdapter.setPreferCachedReadback(multiframeCopyFixes());
     // The JPEG's demosaicer, per capture. Configured before the merge so its GPU pipelines are built on another thread
@@ -802,7 +760,7 @@ void MfsrCaptureJob::runStages(Published& published) {
                     }
                 diagnostics::CaptureStageTimer mergeTiming("merge_strip_compute_and_load", requestId, window.y0);
                 auto merged = MergeProcessor::run(ctx.vulkan, coordinator, *job, ctx.rawWidth, window.rows, ctx.cfa,
-                                                  tuning, false, queueSubmit, mergeSubmit);
+                                                  tuning, queueSubmit, mergeSubmit);
                 mergeTiming.finish();
                 diagnostics::CaptureStageTimer projectionTiming("merge_strip_project_and_stitch", requestId, window.y0);
                 if (!outputAdapterReady) {
@@ -909,7 +867,7 @@ void MfsrCaptureJob::runStages(Published& published) {
             diagnostics::CaptureStageTimer mergeTiming("merge_whole_compute_and_load", requestId);
             setQuadBaseRows(0, ctx.rawHeight);
             mergeResult = MergeProcessor::run(ctx.vulkan, coordinator, *job, ctx.rawWidth, ctx.rawHeight, ctx.cfa,
-                                              tuning, dumpRzslRequested, queueSubmit, mergeSubmit);
+                                              tuning, queueSubmit, mergeSubmit);
             releaseQuadBase();
         }
         if (work->awaitDurable) work->awaitDurable();  // outputs follow: the journal must be durable first
@@ -976,7 +934,7 @@ void MfsrCaptureJob::runStages(Published& published) {
         // here on early exit paths that skip prepareRgb).
         bool referenceReleased = false;
         auto releaseReference = [&]() {
-            if (!dumpRzslRequested && !referenceReleased && job->snapshot &&
+            if (!referenceReleased && job->snapshot &&
                 (!job->pinsMayRelease || job->pinsMayRelease())) {
                 job->snapshot->release(job->frames[job->referenceIndex].raw.ref.frameId);
                 referenceReleased = true;
@@ -1650,7 +1608,6 @@ void MfsrCaptureJob::runStages(Published& published) {
                 jpegPublished = true;
             }
         }
-        dumpRzsl();
     } catch (const std::exception& e) {
         mergedDng.outputFd.reset();
         if (!mergedPublished) {
@@ -1666,7 +1623,6 @@ void MfsrCaptureJob::runStages(Published& published) {
             rawrcam::diagnostics::RuntimeTraceStage::MultiframeFail, 0, 0, -1, 0, 0, 1u, 0);
         LOGE("MULTIFRAME_GPU_FAIL %s", e.what());
     }
-    dumpRzsl();
 
     auto awaitDng = [&](DngCaptureWriter& writer, bool started, bool& published) {
         if (!started || published) return;

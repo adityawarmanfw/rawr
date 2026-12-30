@@ -251,7 +251,7 @@
   "Double": "Doppio",
   "Drag scale": "Scala di trascinamento",
   "Drop padded raw edges": "Scarta i bordi RAW di riempimento",
-  "Dump RZSL on Shutter": "Scarica RZSL allo scatto",
+  "Dump CRAW on Shutter": "Scarica CRAW allo scatto",
   "Duplicate DOMAIN_MAX": "DOMAIN_MAX duplicato",
   "Duplicate DOMAIN_MIN": "DOMAIN_MIN duplicato",
   "Duplicate LUT_3D_INPUT_RANGE": "LUT_3D_INPUT_RANGE duplicato",

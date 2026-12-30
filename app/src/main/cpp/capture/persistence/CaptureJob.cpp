@@ -833,6 +833,23 @@ std::function<void(std::size_t, std::vector<uint8_t>&)> journalFrameReader(const
         if (!state->file) throw std::runtime_error("capture_job_frame_read_failed");
     };
 }
+OpenJournal openJournal(const std::string& path) {
+    OpenJournal out;
+    uint64_t offset = 0;
+    out.header = loadHeader(path, offset);
+    auto file = std::make_shared<std::ifstream>(path, std::ios::binary);
+    if (!*file) throw std::runtime_error("capture_job_open_failed");
+    const std::size_t bytes = std::size_t(out.header.frame.width) * out.header.frame.height * sizeof(uint16_t);
+    const std::size_t frames = out.header.multiframe ? out.header.metadata.size() : 1u;
+    out.readFrame = [file, offset, bytes, frames](std::size_t i, std::vector<uint8_t>& pixels) {
+        if (i >= frames) throw std::out_of_range("capture_job_frame_index");
+        pixels.resize(bytes);
+        file->seekg(std::streamoff(offset + i * bytes));
+        file->read(reinterpret_cast<char*>(pixels.data()), std::streamsize(bytes));
+        if (!*file) throw std::runtime_error("capture_job_frame_read_failed");
+    };
+    return out;
+}
 namespace {
 CaptureJob loadImpl(const std::string& path,
                     const std::function<void(CaptureJob&, size_t, const std::vector<uint8_t>&)>& consume,

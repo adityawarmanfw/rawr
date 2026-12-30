@@ -248,7 +248,7 @@
   "Done": "OK",
   "Drag scale": "Échelle de glissement",
   "Drop padded raw edges": "Ignorer les bords RAW de remplissage",
-  "Dump RZSL on Shutter": "Vider RZSL au déclenchement",
+  "Dump CRAW on Shutter": "Vider CRAW au déclenchement",
   "Duplicate DOMAIN_MAX": "DOMAIN_MAX en double",
   "Duplicate DOMAIN_MIN": "DOMAIN_MIN en double",
   "Duplicate LUT_3D_INPUT_RANGE": "LUT_3D_INPUT_RANGE en double",

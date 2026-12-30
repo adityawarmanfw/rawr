@@ -15,7 +15,7 @@ constexpr std::int64_t kHotPixelMinExposureNs = 25'000'000;
 }  // namespace
 rawr::raw_gpu_pipeline::BurstRunResult MergeProcessor::run(
     vulkan::VulkanContext& context, rawr::raw_gpu_pipeline::AndroidBurstCoordinator& coordinator, FrozenBurst& burst,
-    uint32_t width, uint32_t height, uint32_t cfa, const MultiframeTuning& tuning, bool dumpRzslRequested,
+    uint32_t width, uint32_t height, uint32_t cfa, const MultiframeTuning& tuning,
     const rawr::raw_gpu_pipeline::AndroidBurstCoordinator::Submit& queueSubmit,
     const rawr::raw_gpu_pipeline::AndroidBurstCoordinator::Submit& mergeSubmit) {
     const bool useMfQueue = context.hasMultiframeQueue();
@@ -100,7 +100,7 @@ rawr::raw_gpu_pipeline::BurstRunResult MergeProcessor::run(
     else
         coordinator.setExternalFlow({}, {});
     // Hot pixel removal: long-exposure Bayer bursts; quad merges repair their frames at capture. Listed on the
-    // mean of the burst. Resident frames are shared (the ring, a second shot, the raw dump), so the merge repairs copies;
+    // mean of the burst. Resident frames are shared (the ring, a second shot), so the merge repairs copies;
     // journal-backed ones are summed from the file and repaired where they were loaded.
     struct ClearHotPixels {
         rawr::raw_gpu_pipeline::AndroidBurstCoordinator& coordinator;
@@ -118,8 +118,8 @@ rawr::raw_gpu_pipeline::BurstRunResult MergeProcessor::run(
     coordinator.setHotPixelRemoval(std::move(hotPixels));
     auto result = coordinator.run(
         ladder ? ladder->frames : burst.frames, burst.referenceIndex,
-        [&burst, dumpRzslRequested](std::uint32_t index) {
-            if (!dumpRzslRequested && burst.snapshot && index < burst.frames.size() && index != burst.referenceIndex &&
+        [&burst](std::uint32_t index) {
+            if (burst.snapshot && index < burst.frames.size() && index != burst.referenceIndex &&
                 (!burst.pinsMayRelease || burst.pinsMayRelease())) {
                 burst.snapshot->release(burst.frames[index].raw.ref.frameId);
             }

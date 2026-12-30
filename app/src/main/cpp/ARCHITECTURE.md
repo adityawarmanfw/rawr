@@ -82,7 +82,7 @@ cpp/
 │   │   ├── MultiframeCaptureCoordinator.{h,cpp} # Ring and frozen-work lifecycle
 │   │   ├── MultiframeFrameRing.{h,cpp} # Metadata/color adapter over native ZSL ring
 │   │   ├── FrozenBurst.h              # Pinned burst contract
-│   │   ├── RzslCaptureWriter.{h,cpp}   # Post-shutter compressed RAW bundle output
+│   │   ├── CrawDumpExporter.{h,cpp}   # .craw burst dump from the recovery journal
 │   │   ├── MultiframeWorkItem/Description/Tuning/QueueHelpers files
 │   │   ├── mfsr/
 │   │   │   ├── MfsrCaptureService.{h,cpp} # Background job lifecycle and completions
@@ -109,7 +109,7 @@ cpp/
 ├── encoding/
 │   ├── dng/                           # DNG writer and TinyDNG adapter
 │   ├── jpeg/                          # JPEG output options, writer, EXIF
-│   └── rzsl/                          # Streaming RAW bundle sink
+│   └── craw/                          # .craw burst dump writer and frame metadata (no Vulkan)
 ├── video/
 │   ├── VideoSession.{h,cpp}           # Settings, prewarm worker, and recording lifecycle
 │   ├── VideoOutput.{h,cpp}            # Encoder surface/swapchain/images/semaphores

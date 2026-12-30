@@ -369,7 +369,7 @@
   "Double-tap any parameter label to restore its default.": "Toque duplo em qualquer nome de parâmetro para repor o padrão.",
   "Drag scale": "Escala do arrasto",
   "Drop padded raw edges": "Descartar margens RAW de enchimento",
-  "Dump RZSL on Shutter": "Despejar RZSL ao disparar",
+  "Dump CRAW on Shutter": "Despejar CRAW ao disparar",
   "Duplicate DOMAIN_MAX": "DOMAIN_MAX duplicado",
   "Duplicate DOMAIN_MIN": "DOMAIN_MIN duplicado",
   "Duplicate LUT_3D_INPUT_RANGE": "LUT_3D_INPUT_RANGE duplicado",

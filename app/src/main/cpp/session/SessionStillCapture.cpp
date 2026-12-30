@@ -477,7 +477,7 @@ uint32_t SessionEngine::adoptCollectedBurst(
 }
 uint64_t SessionEngine::startPreparedMultiframeCapture(
     rawrcam::encoding::dng::DngCaptureContext baseDng, rawrcam::encoding::dng::DngCaptureContext mergedDng,
-    rawrcam::capture::JpegCaptureRequest mergedJpeg, bool dumpRzslRequested,
+    rawrcam::capture::JpegCaptureRequest mergedJpeg, rawrcam::encoding::craw::CrawDumpDestination crawDump,
     rawrcam::capture::multiframe::MultiframeTuning tuning,
     rawrcam::capture::multiframe::MultiframeBaseFrameMode baseFrameMode) {
     uint64_t requestId = 0;
@@ -506,7 +506,7 @@ uint64_t SessionEngine::startPreparedMultiframeCapture(
         baseDng.autoKeyEv = tone.adaptiveTone.liftEv;
         mergedDng.autoKeyEv = baseDng.autoKeyEv;
         requestId = capture_.multiframe().startPreparedMultiframeCapture(
-            std::move(baseDng), std::move(mergedDng), std::move(mergedJpeg), dumpRzslRequested, tuning, baseFrameMode,
+            std::move(baseDng), std::move(mergedDng), std::move(mergedJpeg), std::move(crawDump), tuning, baseFrameMode,
             tone, look_.requestedFilmEnabled(), look_.filmLook());
         multiframePressInFlight_ = false;
         applyMultiframeSwitchLocked();
