@@ -4,8 +4,7 @@
   "name": "vivo X300 Pro",
   "version": 1,
   "match": {
-    "models": ["V2514", "V2502A", "V2502DA"],
-    "verifiedModels": ["V2514"]
+    "models": ["V2502A", "V2502DA"]
   },
   "lenses": [
     {
