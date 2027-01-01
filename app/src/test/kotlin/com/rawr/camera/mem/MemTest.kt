@@ -170,6 +170,20 @@ class MemTest {
         assertNull(store(memory).before.value)
     }
 
+    @Test fun aReloadedStoreTakesOverWhatTheOtherViewfinderKeptForBack() {
+        val memory = Memory()
+        val first = store(memory)
+        first.setOff()
+        store(memory).rememberBefore(slot("other"))
+        first.reload()
+        assertEquals("other", first.before.value?.name)
+        assertEquals(MemMode.Unknown, first.mode)
+        // Nothing changed elsewhere: the place in use stays.
+        first.use(1)
+        first.reload()
+        assertEquals(MemMode.Slot(1), first.mode)
+    }
+
     @Test fun applyDispatchesWhatDiffersAndNearestValues() {
         val sent = mutableListOf<CaptureAction>()
         val picked = mutableListOf<RenderProfileSelection>()

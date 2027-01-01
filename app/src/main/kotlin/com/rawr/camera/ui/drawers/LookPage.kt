@@ -74,11 +74,13 @@ import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.CaptureText
 import com.rawr.camera.ui.LabelColor
 import com.rawr.camera.ui.LocalCaptureHaptics
+import com.rawr.camera.ui.LocalUnlockGate
 import com.rawr.camera.ui.MutedLabelColor
 import com.rawr.camera.ui.PanelColor
 import com.rawr.camera.ui.SelectionColor
 import com.rawr.camera.ui.TileColor
 import com.rawr.camera.ui.TileShape
+import com.rawr.camera.ui.UnlockGate
 import com.rawr.camera.ui.captureClickable
 import com.rawr.camera.ui.captureCombinedClickable
 import com.rawr.camera.ui.verticalSwipe
@@ -165,6 +167,9 @@ internal fun rememberLookSource(
     // Gesture handlers outlive recompositions, so the callbacks below read the live state, never a captured copy.
     val live by rememberUpdatedState(state)
     val liveProfiles by rememberUpdatedState(renderProfiles)
+    val unlockGate = LocalUnlockGate.current
+    // Editing in Rextone selects or copies the look first, so on the lock screen all of it waits for the unlock.
+    val unlocked: UnlockGate = unlockGate ?: { it() }
     // With the look engine on, a film is part of the look: the strip stays the look's (Render EV, Local tone, Dehaze)
     // and the film's own controls are in Rextone.
     val film = filmQuick.takeIf { state.filmSimEnabled && !videoMode && renderProfiles.look == null }
@@ -200,10 +205,12 @@ internal fun rememberLookSource(
                 title = look.tonemap.label,
                 choices = liveProfiles.looks.map { item ->
                     LookChoice(item.id, item.name, item.id == liveProfiles.activeLookId, onEdit = {
-                        onSelectRenderProfile(RenderProfileSelection.SavedLook(item.id))
-                        // A built-in look cannot be edited: its copy becomes the look in use.
-                        if (item.builtIn) onSelectRenderProfile(RenderProfileSelection.SaveLookAsNew("${item.name} copy"))
-                        onOpenRextone()
+                        unlocked {
+                            onSelectRenderProfile(RenderProfileSelection.SavedLook(item.id))
+                            // A built-in look cannot be edited: its copy becomes the look in use.
+                            if (item.builtIn) onSelectRenderProfile(RenderProfileSelection.SaveLookAsNew("${item.name} copy"))
+                            onOpenRextone()
+                        }
                     }) {
                         onSelectRenderProfile(RenderProfileSelection.SavedLook(item.id))
                     }
@@ -211,7 +218,7 @@ internal fun rememberLookSource(
                 library = LookLibraryBar(
                     modified = liveProfiles.lookModified, builtIn = liveProfiles.lookBuiltIn,
                     name = liveProfiles.looks.firstOrNull { it.id == liveProfiles.activeLookId }?.name ?: "Look",
-                    save = { onSelectRenderProfile(RenderProfileSelection.SaveLook) },
+                    save = { unlocked { onSelectRenderProfile(RenderProfileSelection.SaveLook) } },
                     saveAsNew = { name -> onSelectRenderProfile(RenderProfileSelection.SaveLookAsNew(name)) },
                     // Render EV is not stored in the look: Revert puts it back to 0 along with the look.
                     revert = {
@@ -221,11 +228,13 @@ internal fun rememberLookSource(
                     discarded = liveProfiles.lookDiscarded,
                     undoDiscard = { onSelectRenderProfile(RenderProfileSelection.UndoLookDiscard) },
                     edit = {
-                        if (liveProfiles.lookBuiltIn) {
-                            val name = liveProfiles.looks.firstOrNull { it.id == liveProfiles.activeLookId }?.name ?: "Look"
-                            onSelectRenderProfile(RenderProfileSelection.SaveLookAsNew("$name copy"))
+                        unlocked {
+                            if (liveProfiles.lookBuiltIn) {
+                                val name = liveProfiles.looks.firstOrNull { it.id == liveProfiles.activeLookId }?.name ?: "Look"
+                                onSelectRenderProfile(RenderProfileSelection.SaveLookAsNew("$name copy"))
+                            }
+                            onOpenRextone()
                         }
-                        onOpenRextone()
                     }
                 ),
                 quick = lookStripState(look, state.renderExposureTenths, look.tonemap.label, liveProfiles.savedLook), message = null,

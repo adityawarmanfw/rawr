@@ -39,12 +39,12 @@ internal fun RawPreviewSurface(coordinator: RawPreviewCoordinator, modifier: Mod
                     )
                 }
 
-                override fun surfaceDestroyed(holder: SurfaceHolder) = coordinator.onSurfaceDestroyed()
+                override fun surfaceDestroyed(holder: SurfaceHolder) = coordinator.onSurfaceDestroyed(holder.surface)
             }
         view.holder.addCallback(callback)
         onDispose {
             view.holder.removeCallback(callback)
-            coordinator.onSurfaceDestroyed()
+            coordinator.onSurfaceDestroyed(view.holder.surface)
         }
     }
     AndroidView(factory = { view }, modifier = modifier)

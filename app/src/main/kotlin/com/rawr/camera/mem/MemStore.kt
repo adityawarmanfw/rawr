@@ -39,7 +39,8 @@ class MemStore(
     private val commit: (List<MemSlot?>) -> Unit,
     private val storage: MemStorage
 ) {
-    private val mutableBefore = MutableStateFlow(storage.read(BEFORE)?.let(MemSlot::fromJson))
+    private var storedBefore = storage.read(BEFORE)
+    private val mutableBefore = MutableStateFlow(storedBefore?.let(MemSlot::fromJson))
 
     // Changes just committed, until the settings hand them back: every list the settings may still show on the way
     // (those held when the changes were made, and the ones in between), and the latest list the changes left. While
@@ -126,7 +127,20 @@ class MemStore(
 
     private fun setBefore(slot: MemSlot?) {
         mutableBefore.value = slot
-        storage.write(BEFORE, slot?.toJson())
+        storedBefore = slot?.toJson()
+        storage.write(BEFORE, storedBefore)
+    }
+
+    /**
+     * The normal and lock screen viewfinders each have a store: when the other one has changed what BACK returns to,
+     * take that over, and its slot is then unknown here.
+     */
+    fun reload() {
+        val stored = storage.read(BEFORE)
+        if (stored == storedBefore) return
+        storedBefore = stored
+        mutableBefore.value = stored?.let(MemSlot::fromJson)
+        mode = MemMode.Unknown
     }
 
     companion object {

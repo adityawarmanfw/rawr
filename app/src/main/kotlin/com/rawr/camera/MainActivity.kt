@@ -1,11 +1,15 @@
 package com.rawr.camera
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.MediaStore
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.Toast
@@ -13,7 +17,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -38,8 +41,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
-class MainActivity : ComponentActivity() {
-    private val captureViewModel: CaptureViewModel by viewModels()
+open class MainActivity : ComponentActivity() {
+    private val captureViewModel by lazy { CaptureSession.viewModel(application) }
+
+    /** True for [SecureCameraActivity], which may be on screen over the keyguard. */
+    protected open val lockScreenCamera = false
     private var started = false
     private var startGeneration = 0L
     private var diagnosticCapturePending = false
@@ -172,6 +178,7 @@ class MainActivity : ComponentActivity() {
             val filmSimQuick by captureViewModel.filmSimQuick.collectAsStateWithLifecycle()
             val viewfinderQuick by captureViewModel.viewfinderQuick.collectAsStateWithLifecycle()
             val latestGalleryImage by captureViewModel.latestGalleryImage.collectAsStateWithLifecycle()
+            val lockScreenShots by captureViewModel.lockScreenShots.newestFirst.collectAsStateWithLifecycle()
             val videoSelection = androidx.compose.runtime.remember(captureViewModel) {
                 captureViewModel.controller.state.map { it.videoResolution to it.videoFps }.distinctUntilChanged()
             }
@@ -192,17 +199,15 @@ class MainActivity : ComponentActivity() {
                     previewCoordinator = captureViewModel.previewCoordinator,
                     renderProfiles = renderProfiles,
                     onSelectRenderProfile = captureViewModel::selectRenderProfileFromCapture,
-                    onOpenSettings = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) },
-                    onOpenFilmSimSettings = {
-                        startActivity(
-                            SettingsActivity.openIntent(
-                                this@MainActivity,
-                                com.rawr.camera.settings.model.SettingsSection.FilmSim
-                            )
-                        )
+                    onOpenSettings = {
+                        whenUnlocked { open(Intent(this@MainActivity, SettingsActivity::class.java)) }
                     },
+                    onOpenFilmSimSettings = {
+                        openSettings(com.rawr.camera.settings.model.SettingsSection.FilmSim)
+                    },
+                    // Not gated here: the Look controls ask for the unlock before they copy the look to edit.
                     onOpenRextone = {
-                        startActivity(
+                        open(
                             SettingsActivity.openIntent(
                                 this@MainActivity,
                                 com.rawr.camera.settings.model.SettingsSection.Rextone
@@ -210,19 +215,20 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     onOpenLensSettings = { lensId ->
-                        startActivity(SettingsActivity.openLensIntent(this@MainActivity, lensId))
+                        whenUnlocked { open(SettingsActivity.openLensIntent(this@MainActivity, lensId)) }
                     },
                     onOpenMultiframeSettings = {
-                        startActivity(
-                            SettingsActivity.openIntent(
-                                this@MainActivity,
-                                com.rawr.camera.settings.model.SettingsSection.Multiframe
-                            )
-                        )
+                        openSettings(com.rawr.camera.settings.model.SettingsSection.Multiframe)
                     },
-                    latestImageUri = latestGalleryImage,
-                    onOpenLatestImage = { latestGalleryImage?.let(::openGalleryImage) },
-                    onOpenRenderer = { startActivity(Intent(this@MainActivity, com.rawr.camera.renderer.RendererActivity::class.java)) },
+                    // The lock screen camera shows only what was shot in this session.
+                    latestImageUri = if (lockScreenCamera) lockScreenShots.firstOrNull() else latestGalleryImage,
+                    onOpenLatestImage = ::openGallery,
+                    onOpenRenderer = {
+                        whenUnlocked {
+                            open(Intent(this@MainActivity, com.rawr.camera.renderer.RendererActivity::class.java))
+                        }
+                    },
+                    unlockGate = if (lockScreenCamera) ::whenUnlocked else null,
                     filmQuick = filmSimQuick,
                     onFilmEvent = captureViewModel::onFilmEvent,
                     quick = viewfinderQuick,
@@ -247,22 +253,55 @@ class MainActivity : ComponentActivity() {
         started = true
         // A viewfinder you are only looking at must not time out; onStop clears this.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        captureViewModel.onViewfinderStarted()
+        if (!lockScreenCamera) SecureCameraActivity.closeLeftover()
         val generation = ++startGeneration
         lifecycleScope.launch {
-            val renderer = com.rawr.camera.renderer.RendererStore.get(this@MainActivity)
-            renderer.awaitReady()
-            if (!started || generation != startGeneration) return@launch
-            if (renderer.busy.value || renderer.hasInterruptedExport()) {
-                startActivity(Intent(this@MainActivity, com.rawr.camera.renderer.RendererActivity::class.java))
-                return@launch
+            // On the lock screen the camera comes first: no redirect to the Renderer, and a running export carries on.
+            if (!isLocked()) {
+                val renderer = com.rawr.camera.renderer.RendererStore.get(this@MainActivity)
+                renderer.awaitReady()
+                if (!started || generation != startGeneration) return@launch
+                if (renderer.busy.value || renderer.hasInterruptedExport()) {
+                    open(Intent(this@MainActivity, com.rawr.camera.renderer.RendererActivity::class.java))
+                    return@launch
+                }
             }
             captureViewModel.refreshLatestGalleryImage()
             if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                 startPreviewAndMaybeDiagnosticCapture()
             } else {
-                permissionLauncher.launch(Manifest.permission.CAMERA)
+                // The system's permission dialog would open behind the lock screen. Posted: an unlock can only be
+                // asked for once the viewfinder is visible.
+                window.decorView.post { whenUnlocked { permissionLauncher.launch(Manifest.permission.CAMERA) } }
             }
         }
+    }
+
+    protected fun isLocked(): Boolean =
+        lockScreenCamera && getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    /** Opens another screen. From the lock screen camera (unlocked by then) it goes on top of normal Rawr. */
+    private fun open(intent: Intent) {
+        if (!lockScreenCamera) return startActivity(intent)
+        val viewfinder = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        startActivities(arrayOf(viewfinder, intent))
+    }
+
+    /** Runs [action] now, or on the lock screen once the user has unlocked. A cancelled unlock runs nothing. */
+    private fun whenUnlocked(action: () -> Unit) {
+        if (!isLocked()) return action()
+        getSystemService(KeyguardManager::class.java).requestDismissKeyguard(
+            this,
+            object : KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() = action()
+            }
+        )
+    }
+
+    private fun openSettings(section: com.rawr.camera.settings.model.SettingsSection) {
+        whenUnlocked { open(SettingsActivity.openIntent(this, section)) }
     }
 
     private fun startPreviewAndMaybeDiagnosticCapture() {
@@ -332,6 +371,42 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openGallery() {
+        if (isLocked() && reviewLockScreenShots()) return
+        whenUnlocked { captureViewModel.latestGalleryImage.value?.let(::openGalleryImage) }
+    }
+
+    /**
+     * This session's shots, over the keyguard, in a viewer that shows nothing else (Android's secure review). False
+     * without any shot or such a viewer.
+     */
+    private fun reviewLockScreenShots(): Boolean {
+        // Without those deleted in the gallery meanwhile.
+        val shots = captureViewModel.lockScreenShots.newestFirst.value.filter { contentResolver.getType(it) != null }
+        val first = shots.firstOrNull() ?: return false
+        val intent = Intent(MediaStore.ACTION_REVIEW_SECURE)
+            .setDataAndType(first, contentResolver.getType(first))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // Only the phone's own gallery gets the shots; a chooser would open behind the lock screen.
+        val viewer = packageManager.queryIntentActivities(
+            intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_SYSTEM_ONLY.toLong())
+        ).firstOrNull()?.activityInfo ?: return false
+        intent.setClassName(viewer.packageName, viewer.name)
+        intent.clipData = ClipData.newUri(contentResolver, null, first).apply {
+            shots.drop(1).forEach { addItem(ClipData.Item(it)) }
+        }
+        // Google Photos shows the other shots from this list instead of the clip data; other galleries ignore it.
+        val mediaIds = shots.filter { it.authority == MediaStore.AUTHORITY }.map(ContentUris::parseId)
+        if (mediaIds.isNotEmpty()) {
+            intent.putExtra("com.google.android.apps.photos.api.secure_mode", true)
+            intent.putExtra("com.google.android.apps.photos.api.secure_mode_ids", mediaIds.toLongArray())
+        }
+        startActivity(intent)
+        return true
+    }
+
+    protected val lockScreenShots get() = captureViewModel.lockScreenShots
+
     private fun openGalleryImage(uri: Uri) {
         val intent =
             Intent(Intent.ACTION_VIEW).apply {
@@ -339,7 +414,7 @@ class MainActivity : ComponentActivity() {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         try {
-            startActivity(intent)
+            open(intent)
         } catch (_: ActivityNotFoundException) {
             // No compatible gallery/photo viewer is installed; keep the camera usable.
         }
@@ -368,7 +443,7 @@ class MainActivity : ComponentActivity() {
         captureViewModel.foreground.pause(this)
         started = false
         startGeneration++
-        captureViewModel.stopPreviewAfterRecording()
+        captureViewModel.onViewfinderStopped()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onStop()
     }
@@ -400,7 +475,9 @@ class MainActivity : ComponentActivity() {
         ) {
             captureViewModel.recording.toggle()
         } else {
-            captureViewModel.recording.permissionTicket()?.let(microphoneRecordingPermission::request)
+            whenUnlocked {
+                captureViewModel.recording.permissionTicket()?.let(microphoneRecordingPermission::request)
+            }
         }
     }
 

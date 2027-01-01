@@ -112,6 +112,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     private val mutableLatestGalleryImage = MutableStateFlow<Uri?>(null)
     val latestGalleryImage: StateFlow<Uri?> = mutableLatestGalleryImage.asStateFlow()
     private val galleryRefreshGeneration = AtomicLong(0L)
+    val lockScreenShots = com.rawr.camera.storage.LockScreenShots()
     private val stillCaptureCoordinator =
         StillCaptureCoordinator(
             application = application,
@@ -119,6 +120,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             settings = { latestSettings },
             onJpegPublished = ::onJpegPublished,
             onDngPublished = ::refreshLatestGalleryImage,
+            onShotPublished = lockScreenShots::add,
             gpsSnapshot = cameraLocation::snapshot,
             levelSnapshot = levelSensor::snapshot
         )
@@ -160,14 +162,19 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     private val recordingBackend = com.rawr.camera.video.CaptureRecordingBackend(
         application, controller, previewCoordinator, { latestSettings }
     )
+    private var recordingStartedAtNs = 0L
     val recording = com.rawr.camera.video.RecordingCoordinator(
         controller = controller,
-        startRecorder = { gps -> recordingBackend.start(recordingOptions, gps) },
+        startRecorder = { gps ->
+            recordingStartedAtNs = android.os.SystemClock.elapsedRealtimeNanos()
+            recordingBackend.start(recordingOptions, gps)
+        },
         clockNs = android.os.SystemClock::elapsedRealtimeNanos,
         foregroundToken = foreground::token,
         validateAccess = cameraLocation::validateAccess,
         admitGps = { if (latestSettings.locationTagging) cameraLocation.snapshot() else null },
         onSaved = { recorder ->
+            recorder.outputUri?.let { lockScreenShots.add(it, recordingStartedAtNs, jpeg = false) }
             if (recordingOptions.inspectOutput) {
                 recordingOptions = recordingOptions.copy(inspectOutput = false)
                 recordingBackend.inspectSaved(recorder)
@@ -176,6 +183,16 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     )
     private var captureVisible = false
     private var previewStopJob: kotlinx.coroutines.Job? = null
+    private var startedViewfinders = 0
+
+    /** Switching between viewfinders starts the next one before it stops the last: only the last one stops the camera. */
+    fun onViewfinderStarted() {
+        startedViewfinders++
+    }
+
+    fun onViewfinderStopped() {
+        if (--startedViewfinders == 0) stopPreviewAfterRecording()
+    }
 
     fun startPreview() {
         captureVisible = true
@@ -187,7 +204,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
 
     fun setUiPresentationActive(active: Boolean) = previewCoordinator.setUiPresentationActive(active)
 
-    fun stopPreviewAfterRecording() {
+    private fun stopPreviewAfterRecording() {
         captureVisible = false
         val stopping = recording.stop()
         previewStopJob = viewModelScope.launch {
@@ -388,15 +405,5 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
 
     fun selectCameraIdFromIntent(cameraId: String) {
         previewCoordinator.setPreferredCameraId(cameraId)
-    }
-
-    override fun onCleared() {
-        levelSensor.setActive(false)
-        recording.closeWhenIdle {
-            stillCaptureCoordinator.closeWhenIdle {
-                controller.close()
-                previewCoordinator.close()
-            }
-        }
     }
 }

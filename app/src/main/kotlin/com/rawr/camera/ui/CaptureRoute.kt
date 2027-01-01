@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rawr.camera.architecture.CaptureFilmEvent
 import com.rawr.camera.architecture.CaptureQuickEvent
@@ -21,6 +22,12 @@ import kotlinx.coroutines.flow.map
 import com.rawr.camera.ui.controls.VideoControlState
 import com.rawr.camera.ui.viewfinder.ExposureMonitor
 import com.rawr.camera.ui.viewfinder.FaceBoxes
+
+/** Runs an action once the device is unlocked. */
+typealias UnlockGate = (action: () -> Unit) -> Unit
+
+/** Set only in the lock screen camera, where anything that opens another screen has to pass it. */
+internal val LocalUnlockGate = staticCompositionLocalOf<UnlockGate?> { null }
 
 @Composable
 fun CaptureRoute(
@@ -41,7 +48,8 @@ fun CaptureRoute(
     quick: ViewfinderQuickState = ViewfinderQuickState(),
     onQuickEvent: (CaptureQuickEvent) -> Unit = {},
     videoControls: VideoControlState = VideoControlState(),
-    onToggleVideoRecording: () -> Unit
+    onToggleVideoRecording: () -> Unit,
+    unlockGate: UnlockGate? = null
 ) {
     val controlFlow = androidx.compose.runtime.remember(controller) {
         controller.state.map { it.controlProjection().withoutLiveReadouts() }.distinctUntilChanged()
@@ -109,7 +117,7 @@ fun CaptureRoute(
             deviceRotationDegrees = it
         }
     )
-    androidx.compose.runtime.CompositionLocalProvider(LocalLiveReadouts provides live) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalLiveReadouts provides live, LocalUnlockGate provides unlockGate) {
     CaptureScreen(
         state = state,
         dispatch = controller::dispatch,
