@@ -56,10 +56,12 @@ import com.rawr.camera.ui.CaptureColors
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.CaptureText
 import com.rawr.camera.ui.LabelColor
+import com.rawr.camera.ui.LocalUnlockGate
 import com.rawr.camera.ui.MutedLabelColor
 import com.rawr.camera.ui.SelectionColor
 import com.rawr.camera.ui.TileColor
 import com.rawr.camera.ui.TileShape
+import com.rawr.camera.ui.UnlockGate
 
 /** What a place is asked before it is lost. */
 private enum class MemConfirm { Delete, Replace }
@@ -86,6 +88,7 @@ internal fun MemPage(context: DrawerContext) {
     val rawrAe = context.quick.rawrAeEnabled
     val store = context.mem.store
     val applier = context.mem.applier
+    val unlocked: UnlockGate = LocalUnlockGate.current ?: { it() }
     // The store's view, which already holds a change the settings have not handed back yet (as the MEM key reads it).
     val slots = store.slots
     val before by store.before.collectAsState()
@@ -130,7 +133,10 @@ internal fun MemPage(context: DrawerContext) {
             }
         } else {
             // The two open one at a time: the full settings to read, or the buttons that change the slot.
-            val toggleActions = { confirming = null; detailsFor = null; actionsFor = if (actionsFor == index) null else index }
+            // On the lock screen, changing a saved slot waits for the unlock.
+            val toggleActions = {
+                unlocked { confirming = null; detailsFor = null; actionsFor = if (actionsFor == index) null else index }
+            }
             val toggleDetails = { confirming = null; actionsFor = null; detailsFor = if (detailsFor == index) null else index }
             val lookLabel = looks.options.firstOrNull { it.id.key == slot.lookKey }?.label ?: "—"
             // One card: the slot, and under it, joined to it, its full settings or its buttons.

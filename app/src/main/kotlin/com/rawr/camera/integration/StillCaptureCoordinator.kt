@@ -29,6 +29,7 @@ class StillCaptureCoordinator(
     private val settings: () -> SettingsValues,
     private val onJpegPublished: (Uri) -> Unit = {},
     private val onDngPublished: () -> Unit = {},
+    private val onShotPublished: (uri: Uri, pressedAtNs: Long?, jpeg: Boolean) -> Unit = { _, _, _ -> },
     private val gpsSnapshot: () -> com.rawr.camera.location.CaptureGps?,
     private val levelSnapshot: () -> CaptureLevel? = { null }
 ) {
@@ -66,8 +67,6 @@ class StillCaptureCoordinator(
     private val fallbackAliases = ConcurrentHashMap<Long, Long>()
     private val finishedEvents = mutableListOf<CompletionEvent>()
 
-    private var closeWhenDrained: (() -> Unit)? = null
-    private var closing = false
     private data class CaptureInput(val settings: SettingsValues, val captureTime: CaptureTime, val releaseAssets: () -> Unit,
                                     var frozenAssetId: String? = null,
                                     val gps: com.rawr.camera.location.CaptureGps? = null,
@@ -90,7 +89,6 @@ class StillCaptureCoordinator(
     // IO to the capture worker. Holds camera/process ownership across immediate Home.
     @Synchronized
     fun enqueueCapture(format: CaptureOutputFormat) {
-        check(!closing) { "Capture coordinator is closing" }
         val requestedAtNs = android.os.SystemClock.elapsedRealtimeNanos()
         if (BuildConfig.DEBUG) Log.i(TAG, "CAPTURE_PRESS token=$requestedAtNs monoMs=${System.nanoTime() / 1e6} format=$format")
         StillProcessingService.acquire(application, this)
@@ -124,13 +122,6 @@ class StillCaptureCoordinator(
     }
 
     @Synchronized
-    fun closeWhenIdle(close: () -> Unit) {
-        closing = true
-        closeWhenDrained = close
-        closeIfDrained()
-    }
-
-    @Synchronized
     private fun releaseCapture() {
         // The last capture finished: nothing can still need the camera (polling may have stopped).
         if (activeCaptures.decrementAndGet() == 0) {
@@ -138,12 +129,6 @@ class StillCaptureCoordinator(
             acceptedCameraLeases = 0
         }
         StillProcessingService.release(this)
-        closeIfDrained()
-    }
-
-    private fun closeIfDrained() {
-        if (activeCaptures.get() != 0) return
-        closeWhenDrained?.also { closeWhenDrained = null }?.invoke()
     }
 
     fun capture(format: CaptureOutputFormat): Long {
@@ -463,7 +448,10 @@ class StillCaptureCoordinator(
             if (BuildConfig.DEBUG) Log.i(TAG, "CAPTURE_DNG_PUBLISHED requestId=$requestId name=$displayName success=${publication.success} " +
                 "publishMs=${(android.os.SystemClock.elapsedRealtimeNanos() - publishStartedNs) / 1e6} " +
                 "clickElapsedMs=${state.requestedAtNs?.let { (android.os.SystemClock.elapsedRealtimeNanos() - it) / 1e6 }}")
-            if (publication.success) onDngPublished()
+            if (publication.success) {
+                onDngPublished()
+                publication.uri?.let { onShotPublished(it, state.requestedAtNs, false) }
+            }
             state.let { state ->
                 state.allDngsSuccessful = state.allDngsSuccessful && publication.success
                 if (state.remainingDngs > 0) state.remainingDngs -= 1
@@ -525,7 +513,10 @@ class StillCaptureCoordinator(
                     Log.i(TAG, "CAPTURE_JPEG_PUBLISHED requestId=$requestId success=${publication.success} " +
                         "requestedNs=$requested publishedNs=$publishedAtNs elapsedMs=${(publishedAtNs - requested) / 1_000_000.0}")
                 }
-                publication.uri?.let(onJpegPublished)
+                publication.uri?.let {
+                    onJpegPublished(it)
+                    onShotPublished(it, state.requestedAtNs, true)
+                }
                 state.jpegDone = true
                 state.jpegSuccessful = !state.jpegRequested || publication.success
                 events += CompletionEvent(requestId, CompletionEvent.Artifact.Jpeg, publication.success)

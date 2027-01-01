@@ -14,6 +14,7 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -112,6 +113,7 @@ internal class RendererStore private constructor(private val context: Context) {
                 try {
                     busy.first { !it }
                     val job = edit(import(uri, library()), library())
+                    if (bulkCancelled) break
                     export(job.id, original = true)
                     busy.first { !it }
                     val left = repository.jobs.value.firstOrNull { it.id == job.id }
@@ -173,6 +175,8 @@ internal class RendererStore private constructor(private val context: Context) {
                 } }
                 Files.move(temp.toPath(), File(d, "input.dng").toPath(), StandardCopyOption.ATOMIC_MOVE)
                 val copiedAt = android.os.SystemClock.elapsedRealtime()
+                // The lock screen camera can be shooting meanwhile: inspecting fails during capture processing.
+                while (StillOutputStore.hasActiveCaptures(context.filesDir)) delay(250)
                 inspect(RenderJob(id, name), library).also(::save).also {
                     android.util.Log.i("RawrRenderer", "RENDERER_IMPORT bytes=$copied copyMs=${copiedAt - started} " +
                         "syncMs=$syncMs inspectMs=${android.os.SystemClock.elapsedRealtime() - copiedAt}")

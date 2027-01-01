@@ -6,6 +6,7 @@ import android.os.Build
 import android.provider.MediaStore
 import com.rawr.camera.settings.model.SettingsCatalog
 import com.rawr.camera.settings.model.describeFilm
+import com.rawr.camera.storage.StillOutputStore
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -85,6 +86,9 @@ internal class RendererExportCoordinator(
                 val exportBase = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date(exportMillis))
                 val displayName = "RAWR_${exportBase}_$resSuffix.jpg"
                 val decoded = RendererRecipe.decode(recipe, SettingsCatalog.initialState().values)
+                // The lock screen camera can be shooting meanwhile: wait for its processing instead of failing.
+                while (!cancelled && StillOutputStore.hasActiveCaptures(context.filesDir)) delay(250)
+                check(!cancelled) { "Cancelled" }
                 // DATE_TAKEN follows the source capture, as the JPEG EXIF does
                 // natively; persisted with the export so a resumed publish keeps it.
                 val sourceTaken = runCatching { JSONObject(native.metadata(job)).let { info ->

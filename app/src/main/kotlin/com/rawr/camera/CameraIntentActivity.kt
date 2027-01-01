@@ -11,8 +11,8 @@ import com.rawr.camera.model.CaptureMode
  * the power button, a lock screen camera shortcut once unlocked, "Open camera" in other apps) and VIDEO_CAMERA. This
  * brings Rawr's viewfinder to the front in Photo or Video: a running Rawr's task comes to the front, never a second
  * viewfinder that would fight it for the camera. Opened on a locked phone, it asks to unlock first and opens the
- * viewfinder once unlocked; cancelled, nothing opens. Rawr does not run over the lock screen (no secure mode: its
- * gallery, settings and Renderer would be open).
+ * viewfinder once unlocked; cancelled, nothing opens. Only the secure camera action runs over the lock screen
+ * ([SecureCameraActivity]).
  */
 class CameraIntentActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {

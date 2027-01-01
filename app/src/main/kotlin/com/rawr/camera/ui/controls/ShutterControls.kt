@@ -68,6 +68,7 @@ import com.rawr.camera.ui.ToggleKey
 import com.rawr.camera.ui.CaptureColors
 import com.rawr.camera.ui.CaptureTestTags
 import com.rawr.camera.ui.LocalCaptureHaptics
+import com.rawr.camera.ui.LocalUnlockGate
 import com.rawr.camera.ui.captureCombinedClickable
 
 @Composable
@@ -259,6 +260,8 @@ internal fun Thumbnail(
     }
     val corner = UtilityCorner
     val shape = RoundedCornerShape(corner)
+    // The lock screen camera has no image to show, but its gallery button still opens one after unlocking.
+    val lockScreen = LocalUnlockGate.current != null
     // Layout-stable loader: the outer Box is always exactly Thumbnail size.
     // Processing/failed states only change border drawing + semantics, never
     // add/remove measured children, so the MERGED pill and shutter row can't shift.
@@ -311,7 +314,7 @@ internal fun Thumbnail(
                 .clip(shape)
                 .background(CaptureColors.KeyFill, shape)
                 .border(width = borderWidth, color = borderColor, shape = shape)
-                .captureCombinedClickable(shape = shape, enabled = enabled, onClick = { if (imageUri != null) onClick() }, onLongClickLabel = "Open Renderer", onLongClick = onLongClick)
+                .captureCombinedClickable(shape = shape, enabled = enabled, onClick = onClick, onLongClickLabel = "Open Renderer", onLongClick = onLongClick)
                 .semantics {
                     role = Role.Button
                     contentDescription =
@@ -320,6 +323,7 @@ internal fun Thumbnail(
                             hasFailed -> "Last save failed"
                             isSaved -> "Image saved"
                             imageUri != null -> "Open last image"
+                            lockScreen -> "Open gallery"
                             else -> "No captured image yet"
                         }
                 },

@@ -214,6 +214,11 @@ internal fun PhysicalCaptureLayout(
             }
         ))
     }
+    // The other viewfinder (normal or lock screen) may have used MEM since this one was last on screen.
+    androidx.lifecycle.compose.LifecycleStartEffect(mem) {
+        mem.store.reload()
+        onStopOrDispose {}
+    }
     val drawers = DrawerContext(
         state = state,
         dispatch = dispatch,

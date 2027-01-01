@@ -150,8 +150,9 @@ class RawPreviewCoordinator(application: Application) : AutoCloseable {
     }
 
     @Synchronized
-    fun onSurfaceDestroyed() {
-        if (closed || lastSurface == null) return
+    fun onSurfaceDestroyed(surface: Surface) {
+        // A viewfinder being covered loses its surface after the next one has attached its own.
+        if (closed || lastSurface !== surface) return
         lastSurface = null
         lastSurfaceRotation = -1
         lastSurfaceWidth = -1

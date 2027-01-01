@@ -136,7 +136,7 @@ class StillOutputStore(
             scratch = recoveryScratch.remove(output.jobName).orEmpty())
     }
 
-    data class DngCompletion(val allDone: Boolean, val success: Boolean)
+    data class DngCompletion(val allDone: Boolean, val success: Boolean, val uri: android.net.Uri? = null)
     data class JpegCompletion(val uri: Uri?, val success: Boolean)
 
     @Synchronized
@@ -149,7 +149,7 @@ class StillOutputStore(
         val published = finishTarget(item, target.uri.toUri(), success)
         val allDone = dngDone(item)
         retireIfDone(requestId, item)
-        return DngCompletion(allDone, published)
+        return DngCompletion(allDone, published, target.uri.toUri())
     }
 
     private fun dngDone(item: PendingCapture) = item.journal.targets.filter { it.role != "jpeg" }

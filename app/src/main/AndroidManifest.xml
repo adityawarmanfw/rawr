@@ -23,6 +23,11 @@
             <action android:name="android.intent.action.GET_CONTENT" />
             <data android:mimeType="*/*" />
         </intent>
+        <!-- The lock screen camera looks for the system gallery that can show its shots over the keyguard. -->
+        <intent>
+            <action android:name="android.provider.action.REVIEW_SECURE" />
+            <data android:scheme="content" android:mimeType="image/*" />
+        </intent>
     </queries>
 
     <application
@@ -75,6 +80,21 @@
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
+        </activity>
+        <!-- The lock screen camera: the viewfinder over the keyguard, in a task of its own. -->
+        <activity
+            android:name=".SecureCameraActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.lockscreen"
+            android:showWhenLocked="true"
+            android:screenOrientation="portrait"
+            tools:ignore="LockedOrientationActivity,DiscouragedApi">
+            <intent-filter>
+                <action android:name="android.media.action.STILL_IMAGE_CAMERA_SECURE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
         <!-- Rawr in Android's camera list: the double press on the power button opens it in Photo, the video camera
              action in Video. It only brings the viewfinder to the front (CameraIntentActivity). -->
