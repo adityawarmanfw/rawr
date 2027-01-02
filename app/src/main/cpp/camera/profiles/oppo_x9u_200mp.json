@@ -31,6 +31,16 @@
       },
       "request": {
         "defaults": "minimal"
+      },
+      "image": {
+        "distortion": {
+          "model": "rational",
+          "width": 4096,
+          "height": 3072,
+          "intrinsic": [1639.56, 1639.45, 2054.58, 1537.862],
+          "coefficients": [-0.957673, 0.459012, 0, 0, -0.022725, -0.922028, 0.404667, 0],
+          "outputScale": 0.9923
+        }
       }
     },
     {
